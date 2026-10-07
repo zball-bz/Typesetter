@@ -66,6 +66,15 @@ class TsmPreview {
     this.docRoots.set('/__doc/', docDir + path.sep);
     this.docRoots.set('__fallback', roots);
     if (!this.panel) {
+      // the server listens where the extension host runs; the webview renders
+      // in the client. Under Remote-SSH/WSL/containers those are different
+      // machines: asExternalUri forwards the port and names it client-side
+      // (on a local host it returns the URI unchanged). Resolved per panel,
+      // never cached: the user may close the forward
+      const frame = await vscode.env.asExternalUri(
+        vscode.Uri.parse(`http://127.0.0.1:${this.server.port}/preview.html`));
+      const src = frame.toString(true);
+      const origin = `${frame.scheme}://${frame.authority}`;
       this.panel = vscode.window.createWebviewPanel(
         'tsmPreview', 'TSM Preview', vscode.ViewColumn.Beside,
         { enableScripts: true, retainContextWhenHidden: true });
@@ -76,10 +85,9 @@ class TsmPreview {
         this.status.hide();
       });
       this.panel.webview.onDidReceiveMessage((m) => this.onMessage(m));
-      const src = `http://127.0.0.1:${this.server.port}/preview.html`;
       this.panel.webview.html = [
         '<!doctype html><html><head><meta charset="utf-8">',
-        `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src http://127.0.0.1:*; script-src 'unsafe-inline'; style-src 'unsafe-inline';">`,
+        `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; script-src 'unsafe-inline'; style-src 'unsafe-inline';">`,
         '<style>html,body{margin:0;padding:0;height:100%;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>',
         `</head><body><iframe id="f" src="${src}"></iframe><script>`,
         'const vscode = acquireVsCodeApi();',
