@@ -47,3 +47,4 @@ for (const f of readdirSync(dir).filter((f) => f.endsWith('.tsm')).sort()) {
 }
 console.log(`corpus: ${pass} pass, ${findings.length} findings`);
 for (const x of findings) console.log(`  [${x.kind}] ${x.f}: ${x.detail}`);
+if (findings.length) process.exit(1);

@@ -36,7 +36,7 @@ window.__tsr = {
   async update(source) {
     const r = await handle.update(source);
     return { diags: r.diags, diagnostics: r.diagnostics, heightPx: r.heightPx, timings: r.timings,
-             upgrades: r.upgrades.length, patched: r.patched,
+             upgrades: r.upgrades.length, patched: r.patched, kept: r.kept,
              html: document.getElementById('out').innerHTML };
   },
   async relayout(widthPx) {

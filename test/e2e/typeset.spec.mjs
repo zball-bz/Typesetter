@@ -887,7 +887,7 @@ test('paginate: fixed sheets, keep-rules, live doc restored', async ({ page }) =
     const h = await window.__tsr.relayout(300);
     return h.heightPx;
   });
-  expect(Math.abs(heightAfter * 0 + heightBefore - heightBefore)).toBe(0);
+  expect(Math.abs(heightAfter - heightBefore)).toBeLessThan(1);
   expect(heightAfter).toBeGreaterThan(0);
 });
 
@@ -965,19 +965,48 @@ test('update: an edit between a #let and its splice patches only the edited para
 });
 
 test('update: failing edit keeps the last good document', async ({ page }) => {
+  await page.route('**/test/e2e/provider-fail-on-token.mjs', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: [
+      'export default {',
+      '  match: (row) => typeof row.text === "string" && row.text.includes("TRIGGER_WORKER_FAIL"),',
+      '  resolve() { throw new Error("simulated worker provider failure"); },',
+      '};',
+    ].join('\n'),
+  }));
   await page.goto('/test/e2e/harness.html');
   await page.waitForFunction(() => window.__tsrReady);
-  await page.evaluate(async () =>
-    await window.__tsr.typeset('好文档段落。', { widthPx: 300, progressive: false }));
-  // an update that renders fine but with diags still succeeds; a hard error
-  // (worker throw) must leave the previous doc usable for relayout
+  // A hard worker rejection (e.g. an unhandled resource provider failure)
+  // must reject update() without destroying s.doc so relayout() on the last good
+  // document still succeeds, as does a subsequent recovering edit.
   const r = await page.evaluate(async () => {
-    const out = await window.__tsr.update('第二版内容，仍然有效。');
-    const h = await window.__tsr.relayout(280);
-    return { html: out.html, heightPx: h.heightPx };
+    const { createEngine } = await import('/runtime/src/main/shell.mjs');
+    const engine = createEngine({
+      providers: [{ kind: 'textWidth', module: '/test/e2e/provider-fail-on-token.mjs' }],
+    });
+    const el = document.getElementById('out2');
+    const handle = await engine.typeset('好文档段落。', el, { widthPx: 300, progressive: false });
+    let err = null;
+    try {
+      await handle.update('TRIGGER_WORKER_FAIL 失效更新。');
+    } catch (e) {
+      err = String(e?.message ?? e);
+    }
+    const h = await handle.relayout(280);
+    const relayoutHtml = h.html;
+    const heightPx = h.heightPx;
+    const live = el.textContent;
+    const recovered = await handle.update('第二版内容，仍然有效。');
+    const recoveredHtml = recovered.html;
+    engine.dispose();
+    return { err, relayoutHtml, heightPx, live, recoveredHtml };
   });
-  expect(r.html).toContain('第二版');
+  await page.unroute('**/test/e2e/provider-fail-on-token.mjs');
+  expect(r.err).toContain('simulated worker provider failure');
+  expect(r.relayoutHtml).toContain('好文档段落');
+  expect(r.live).toContain('好文档段落');
   expect(r.heightPx).toBeGreaterThan(0);
+  expect(r.recoveredHtml).toContain('第二版');
 });
 
 // plan P3-05: the RenderResult commit path — a result carries only the blocks

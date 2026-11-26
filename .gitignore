@@ -28,3 +28,4 @@ examples/real-world/.cache/
 .gate-logs/
 .review/
 .fuzz/
+.v1-freeze/

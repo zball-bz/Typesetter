@@ -1,0 +1,345 @@
+top pid=0 units=1
+ unit text indent=0su
+  ju=257su
+  box Ideo "设" w=1025su wt=0.6 r0 @[0,3)
+  glue inter w=0su x=0.6 st=154su r0 @[0,3)
+  box Ideo "序" w=1025su wt=0.6 r0 @[3,6)
+  glue inter w=0su x=0.6 st=154su r0 @[3,6)
+  box Ideo "列" w=1025su wt=0.6 r0 @[6,9)
+  pen 0 r0
+  glue word w=257su x=1 st=257su src r1 @[9,9)
+  box object o0 math part=0 asc=477su desc=215su "a_1, a_2, ..., a_n" w=5368su r2 @[10,30)
+  pen 0 r2
+  glue word w=257su x=1 st=257su src r3 @[31,31)
+  box Ideo "的" w=1025su wt=0.6 r4 @[31,34)
+  glue inter w=0su x=0.6 st=154su r4 @[31,34)
+  box Ideo "部" w=1025su wt=0.6 r4 @[34,37)
+  glue inter w=0su x=0.6 st=154su r4 @[34,37)
+  box Ideo "分" w=1025su wt=0.6 r4 @[37,40)
+  glue inter w=0su x=0.6 st=154su r4 @[37,40)
+  box Ideo "和" w=1025su wt=0.6 r4 @[40,43)
+  glue inter w=0su x=0.6 st=154su r4 @[40,43)
+  box Ideo "满" w=1025su wt=0.6 r4 @[43,46)
+  glue inter w=0su x=0.6 st=154su r4 @[43,46)
+  box Ideo "足" w=1025su wt=0.6 r4 @[46,49)
+  pen 0 r4
+  glue word w=257su x=1 st=257su src r5 @[49,49)
+  box object o1 math part=0 asc=719su desc=161su "S_n = sum_(k=1)^n a_k = a_1 + a_2 + cdots + a_n" w=1097su r6 @[50,99)
+  pen 0.85 r7
+  glue objspace w=284su x=0 r7 @[50,99)
+  box object o1 math part=1 asc=377su desc=0su w=774su r8 @[50,99)
+  pen 0.8 r9
+  glue objspace w=284su x=0 r9 @[50,99)
+  box object o1 math part=2 asc=853su desc=312su w=3674su r10 @[50,99)
+  pen 0.85 r11
+  glue objspace w=284su x=0 r11 @[50,99)
+  box object o1 math part=3 asc=377su desc=0su w=774su r12 @[50,99)
+  pen 0.8 r13
+  glue objspace w=284su x=0 r13 @[50,99)
+  box object o1 math part=4 asc=600su desc=162su w=2034su r14 @[50,99)
+  pen 0.95 r15
+  glue objspace w=228su x=0 r15 @[50,99)
+  box object o1 math part=5 asc=600su desc=154su w=2034su r16 @[50,99)
+  pen 0.95 r17
+  glue objspace w=228su x=0 r17 @[50,99)
+  box object o1 math part=6 asc=600su desc=76su w=1787su r18 @[50,99)
+  pen 0.95 r19
+  glue objspace w=228su x=0 r19 @[50,99)
+  box object o1 math part=7 asc=477su desc=161su w=1151su r20 @[50,99)
+  box CommaW "，" w=513su blank=R r21 @[99,102)
+  glue blank w=512su x=0 r21 @[99,102)
+  box Ideo "在" w=1025su wt=0.6 r22 @[102,105)
+  glue inter w=0su x=0.6 st=154su r22 @[102,105)
+  box Ideo "较" w=1025su wt=0.6 r22 @[105,108)
+  glue inter w=0su x=0.6 st=154su r22 @[105,108)
+  box Ideo "窄" w=1025su wt=0.6 r22 @[108,111)
+  glue inter w=0su x=0.6 st=154su r22 @[108,111)
+  box Ideo "版" w=1025su wt=0.6 r22 @[111,114)
+  glue inter w=0su x=0.6 st=154su r22 @[111,114)
+  box Ideo "心" w=1025su wt=0.6 r22 @[114,117)
+  glue inter w=0su x=0.6 st=154su r22 @[114,117)
+  box Ideo "中" w=1025su wt=0.6 r22 @[117,120)
+  glue inter w=0su x=0.6 st=154su r22 @[117,120)
+  box Ideo "应" w=1025su wt=0.6 r22 @[120,123)
+  glue inter w=0su x=0.6 st=154su r22 @[120,123)
+  box Ideo "当" w=1025su wt=0.6 r22 @[123,126)
+  glue inter w=0su x=0.6 st=154su r22 @[123,126)
+  box Ideo "能" w=1025su wt=0.6 r22 @[126,129)
+  glue inter w=0su x=0.6 st=154su r22 @[126,129)
+  box Ideo "够" w=1025su wt=0.6 r22 @[129,132)
+  glue inter w=0su x=0.6 st=154su r22 @[129,132)
+  box Ideo "于" w=1025su wt=0.6 r22 @[132,135)
+  glue inter w=0su x=0.6 st=154su r22 @[132,135)
+  box Ideo "二" w=1025su wt=0.6 r22 @[135,138)
+  glue inter w=0su x=0.6 st=154su r22 @[135,138)
+  box Ideo "元" w=1025su wt=0.6 r22 @[138,141)
+  glue inter w=0su x=0.6 st=154su r22 @[138,141)
+  box Ideo "运" w=1025su wt=0.6 r22 @[141,144)
+  glue inter w=0su x=0.6 st=154su r22 @[141,144)
+  box Ideo "算" w=1025su wt=0.6 r22 @[144,147)
+  glue inter w=0su x=0.6 st=154su r22 @[144,147)
+  box Ideo "符" w=1025su wt=0.6 r22 @[147,150)
+  glue inter w=0su x=0.6 st=154su r22 @[147,150)
+  box Ideo "与" w=1025su wt=0.6 r22 @[150,153)
+  glue inter w=0su x=0.6 st=154su r22 @[150,153)
+  box Ideo "关" w=1025su wt=0.6 r22 @[153,156)
+  glue inter w=0su x=0.6 st=154su r22 @[153,156)
+  box Ideo "系" w=1025su wt=0.6 r22 @[156,159)
+  glue inter w=0su x=0.6 st=154su r22 @[156,159)
+  box Ideo "符" w=1025su wt=0.6 r22 @[159,162)
+  glue inter w=0su x=0.6 st=154su r22 @[159,162)
+  box Ideo "处" w=1025su wt=0.6 r22 @[162,165)
+  glue inter w=0su x=0.6 st=154su r22 @[162,165)
+  box Ideo "平" w=1025su wt=0.6 r22 @[165,168)
+  glue inter w=0su x=0.6 st=154su r22 @[165,168)
+  box Ideo "顺" w=1025su wt=0.6 r22 @[168,171)
+  glue inter w=0su x=0.6 st=154su r22 @[168,171)
+  box Ideo "断" w=1025su wt=0.6 r22 @[171,174)
+  glue inter w=0su x=0.6 st=154su r22 @[171,174)
+  box Ideo "行" w=1025su wt=0.6 r22 @[174,177)
+  pen INF r22
+  glue inter w=0su x=0.6 st=154su r22 @[174,177)
+  box CommaW "，" w=513su blank=R r23 @[177,180)
+  glue blank w=512su x=0 r23 @[177,180)
+  box Ideo "且" w=1025su wt=0.6 r24 @[180,183)
+  glue inter w=0su x=0.6 st=154su r24 @[180,183)
+  box Ideo "不" w=1025su wt=0.6 r24 @[183,186)
+  glue inter w=0su x=0.6 st=154su r24 @[183,186)
+  box Ideo "破" w=1025su wt=0.6 r24 @[186,189)
+  glue inter w=0su x=0.6 st=154su r24 @[186,189)
+  box Ideo "坏" w=1025su wt=0.6 r24 @[189,192)
+  glue inter w=0su x=0.6 st=154su r24 @[189,192)
+  box Ideo "行" w=1025su wt=0.6 r24 @[192,195)
+  glue inter w=0su x=0.6 st=154su r24 @[192,195)
+  box Ideo "内" w=1025su wt=0.6 r24 @[195,198)
+  glue inter w=0su x=0.6 st=154su r24 @[195,198)
+  box Ideo "微" w=1025su wt=0.6 r24 @[198,201)
+  glue inter w=0su x=0.6 st=154su r24 @[198,201)
+  box Ideo "商" w=1025su wt=0.6 r24 @[201,204)
+  pen 0 r24
+  glue word w=257su x=1 st=257su src r25 @[204,204)
+  box object o2 math part=0 asc=721su desc=209su "f(x + h) - f(x) = g'(x) h + o(h)" w=4507su r26 @[205,239)
+  pen 0.95 r27
+  glue objspace w=228su x=0 r27 @[205,239)
+  box object o2 math part=1 asc=721su desc=209su w=1640su r28 @[205,239)
+  pen 0.85 r29
+  glue objspace w=284su x=0 r29 @[205,239)
+  box object o2 math part=2 asc=377su desc=0su w=774su r30 @[205,239)
+  pen 0.8 r31
+  glue objspace w=284su x=0 r31 @[205,239)
+  box object o2 math part=3 asc=991su desc=239su w=3641su r32 @[205,239)
+  pen 0.95 r33
+  glue objspace w=228su x=0 r33 @[205,239)
+  box object o2 math part=4 asc=721su desc=209su w=1885su r34 @[205,239)
+  pen 0 r34
+  glue word w=257su x=1 st=257su src r35 @[240,240)
+  box Ideo "与" w=1025su wt=0.6 r36 @[240,243)
+  glue inter w=0su x=0.6 st=154su r36 @[240,243)
+  box Ideo "前" w=1025su wt=0.6 r36 @[243,246)
+  glue inter w=0su x=0.6 st=154su r36 @[243,246)
+  box Ideo "后" w=1025su wt=0.6 r36 @[246,249)
+  glue inter w=0su x=0.6 st=154su r36 @[246,249)
+  box Ideo "中" w=1025su wt=0.6 r36 @[249,252)
+  glue inter w=0su x=0.6 st=154su r36 @[249,252)
+  box Ideo "文" w=1025su wt=0.6 r36 @[252,255)
+  glue inter w=0su x=0.6 st=154su r36 @[252,255)
+  box Ideo "标" w=1025su wt=0.6 r36 @[255,258)
+  glue inter w=0su x=0.6 st=154su r36 @[255,258)
+  box Ideo "点" w=1025su wt=0.6 r36 @[258,261)
+  glue inter w=0su x=0.6 st=154su r36 @[258,261)
+  box Ideo "的" w=1025su wt=0.6 r36 @[261,264)
+  glue inter w=0su x=0.6 st=154su r36 @[261,264)
+  box Ideo "紧" w=1025su wt=0.6 r36 @[264,267)
+  glue inter w=0su x=0.6 st=154su r36 @[264,267)
+  box Ideo "密" w=1025su wt=0.6 r36 @[267,270)
+  glue inter w=0su x=0.6 st=154su r36 @[267,270)
+  box Ideo "贴" w=1025su wt=0.6 r36 @[270,273)
+  glue inter w=0su x=0.6 st=154su r36 @[270,273)
+  box Ideo "合" w=1025su wt=0.6 r36 @[273,276)
+  pen INF r36
+  glue inter w=0su x=0.6 st=154su r36 @[273,276)
+  box FullStopW "。" w=513su blank=R r37 @[276,279)
+  glue blank w=512su x=0 r37 @[276,279)
+  obj o0 math parts=1 edges=Alpha/Alpha src="a_1, a_2, ..., a_n" [w=5368su asc=477su desc=215su]
+  obj o1 math parts=8 edges=Alpha/Alpha src="S_n = sum_(k=1)^n a_k = a_1 + a_2 + cdots + a_n" [w=1097su asc=719su desc=161su] [w=774su asc=377su desc=0su glue=284su] [w=3674su asc=853su desc=312su glue=284su] [w=774su asc=377su desc=0su glue=284su] [w=2034su asc=600su desc=162su glue=284su] [w=2034su asc=600su desc=154su glue=228su] [w=1787su asc=600su desc=76su glue=228su] [w=1151su asc=477su desc=161su glue=228su]
+  obj o2 math parts=5 edges=Alpha/Alpha src="f(x + h) - f(x) = g'(x) h + o(h)" [w=4507su asc=721su desc=209su] [w=1640su asc=721su desc=209su glue=228su] [w=774su asc=377su desc=0su glue=284su] [w=3641su asc=991su desc=239su glue=284su] [w=1885su asc=721su desc=209su glue=228su]
+  run r0 letter-spaced CJK
+  run r1 plain
+  run r2 object
+  run r3 plain
+  run r4 letter-spaced CJK
+  run r5 plain
+  run r6 object
+  run r7 plain
+  run r8 object
+  run r9 plain
+  run r10 object
+  run r11 plain
+  run r12 object
+  run r13 plain
+  run r14 object
+  run r15 plain
+  run r16 object
+  run r17 plain
+  run r18 object
+  run r19 plain
+  run r20 object
+  run r21 blank-bearing CJK
+  run r22 letter-spaced CJK
+  run r23 blank-bearing CJK
+  run r24 letter-spaced CJK
+  run r25 plain
+  run r26 object
+  run r27 plain
+  run r28 object
+  run r29 plain
+  run r30 object
+  run r31 plain
+  run r32 object
+  run r33 plain
+  run r34 object
+  run r35 plain
+  run r36 letter-spaced CJK
+  run r37 blank-bearing CJK
+top pid=1 units=1
+ unit text indent=0su
+  ju=257su
+  box Ideo "当" w=1025su wt=0.6 r0 @[281,284)
+  glue inter w=0su x=0.6 st=154su r0 @[281,284)
+  box Ideo "约" w=1025su wt=0.6 r0 @[284,287)
+  glue inter w=0su x=0.6 st=154su r0 @[284,287)
+  box Ideo "束" w=1025su wt=0.6 r0 @[287,290)
+  glue inter w=0su x=0.6 st=154su r0 @[287,290)
+  box Ideo "条" w=1025su wt=0.6 r0 @[290,293)
+  glue inter w=0su x=0.6 st=154su r0 @[290,293)
+  box Ideo "件" w=1025su wt=0.6 r0 @[293,296)
+  glue inter w=0su x=0.6 st=154su r0 @[293,296)
+  box Ideo "写" w=1025su wt=0.6 r0 @[296,299)
+  glue inter w=0su x=0.6 st=154su r0 @[296,299)
+  box Ideo "成" w=1025su wt=0.6 r0 @[299,302)
+  pen 0 r0
+  glue word w=257su x=1 st=257su src r1 @[302,302)
+  box object o0 math part=0 asc=600su desc=162su "x_1 + x_2 + x_3 + x_4 = y_1 + y_2 + y_3 + y_4" w=1949su r2 @[303,350)
+  pen 0.95 r3
+  glue objspace w=228su x=0 r3 @[303,350)
+  box object o0 math part=1 asc=600su desc=154su w=1949su r4 @[303,350)
+  pen 0.95 r5
+  glue objspace w=228su x=0 r5 @[303,350)
+  box object o0 math part=2 asc=600su desc=166su w=1949su r6 @[303,350)
+  pen 0.95 r7
+  glue objspace w=228su x=0 r7 @[303,350)
+  box object o0 math part=3 asc=475su desc=159su w=948su r8 @[303,350)
+  pen 0.85 r9
+  glue objspace w=284su x=0 r9 @[303,350)
+  box object o0 math part=4 asc=377su desc=0su w=774su r10 @[303,350)
+  pen 0.8 r11
+  glue objspace w=284su x=0 r11 @[303,350)
+  box object o0 math part=5 asc=600su desc=239su w=2017su r12 @[303,350)
+  pen 0.95 r13
+  glue objspace w=228su x=0 r13 @[303,350)
+  box object o0 math part=6 asc=600su desc=239su w=2017su r14 @[303,350)
+  pen 0.95 r15
+  glue objspace w=228su x=0 r15 @[303,350)
+  box object o0 math part=7 asc=600su desc=239su w=2017su r16 @[303,350)
+  pen 0.95 r17
+  glue objspace w=228su x=0 r17 @[303,350)
+  box object o0 math part=8 asc=479su desc=239su w=1016su r18 @[303,350)
+  pen 0 r18
+  glue word w=257su x=1 st=257su src r19 @[351,351)
+  box Ideo "时" w=1025su wt=0.6 r20 @[351,354)
+  pen INF r20
+  glue inter w=0su x=0.6 st=154su r20 @[351,354)
+  box CommaW "，" w=513su blank=R r21 @[354,357)
+  glue blank w=512su x=0 r21 @[354,357)
+  box Ideo "关" w=1025su wt=0.6 r22 @[357,360)
+  glue inter w=0su x=0.6 st=154su r22 @[357,360)
+  box Ideo "系" w=1025su wt=0.6 r22 @[360,363)
+  glue inter w=0su x=0.6 st=154su r22 @[360,363)
+  box Ideo "符" w=1025su wt=0.6 r22 @[363,366)
+  glue inter w=0su x=0.6 st=154su r22 @[363,366)
+  box Ideo "号" w=1025su wt=0.6 r22 @[366,369)
+  glue inter w=0su x=0.6 st=154su r22 @[366,369)
+  box Ideo "前" w=1025su wt=0.6 r22 @[369,372)
+  glue inter w=0su x=0.6 st=154su r22 @[369,372)
+  box Ideo "后" w=1025su wt=0.6 r22 @[372,375)
+  glue inter w=0su x=0.6 st=154su r22 @[372,375)
+  box Ideo "可" w=1025su wt=0.6 r22 @[375,378)
+  glue inter w=0su x=0.6 st=154su r22 @[375,378)
+  box Ideo "自" w=1025su wt=0.6 r22 @[378,381)
+  glue inter w=0su x=0.6 st=154su r22 @[378,381)
+  box Ideo "然" w=1025su wt=0.6 r22 @[381,384)
+  glue inter w=0su x=0.6 st=154su r22 @[381,384)
+  box Ideo "折" w=1025su wt=0.6 r22 @[384,387)
+  glue inter w=0su x=0.6 st=154su r22 @[384,387)
+  box Ideo "行" w=1025su wt=0.6 r22 @[387,390)
+  pen INF r22
+  glue inter w=0su x=0.6 st=154su r22 @[387,390)
+  box CommaW "，" w=513su blank=R r23 @[390,393)
+  glue blank w=512su x=0 r23 @[390,393)
+  box Ideo "而" w=1025su wt=0.6 r24 @[393,396)
+  glue inter w=0su x=0.6 st=154su r24 @[393,396)
+  box Ideo "括" w=1025su wt=0.6 r24 @[396,399)
+  glue inter w=0su x=0.6 st=154su r24 @[396,399)
+  box Ideo "住" w=1025su wt=0.6 r24 @[399,402)
+  glue inter w=0su x=0.6 st=154su r24 @[399,402)
+  box Ideo "的" w=1025su wt=0.6 r24 @[402,405)
+  glue inter w=0su x=0.6 st=154su r24 @[402,405)
+  box Ideo "子" w=1025su wt=0.6 r24 @[405,408)
+  glue inter w=0su x=0.6 st=154su r24 @[405,408)
+  box Ideo "式" w=1025su wt=0.6 r24 @[408,411)
+  pen 0 r24
+  glue word w=257su x=1 st=257su src r25 @[411,411)
+  box object o1 math part=0 asc=974su desc=209su "(u + v)^2" w=3474su r26 @[412,423)
+  pen 0 r26
+  glue word w=257su x=1 st=257su src r27 @[424,424)
+  box Ideo "保" w=1025su wt=0.6 r28 @[424,427)
+  glue inter w=0su x=0.6 st=154su r28 @[424,427)
+  box Ideo "持" w=1025su wt=0.6 r28 @[427,430)
+  glue inter w=0su x=0.6 st=154su r28 @[427,430)
+  box Ideo "整" w=1025su wt=0.6 r28 @[430,433)
+  glue inter w=0su x=0.6 st=154su r28 @[430,433)
+  box Ideo "体" w=1025su wt=0.6 r28 @[433,436)
+  glue inter w=0su x=0.6 st=154su r28 @[433,436)
+  box Ideo "不" w=1025su wt=0.6 r28 @[436,439)
+  glue inter w=0su x=0.6 st=154su r28 @[436,439)
+  box Ideo "可" w=1025su wt=0.6 r28 @[439,442)
+  glue inter w=0su x=0.6 st=154su r28 @[439,442)
+  box Ideo "拆" w=1025su wt=0.6 r28 @[442,445)
+  glue inter w=0su x=0.6 st=154su r28 @[442,445)
+  box Ideo "分" w=1025su wt=0.6 r28 @[445,448)
+  pen INF r28
+  glue inter w=0su x=0.6 st=154su r28 @[445,448)
+  box FullStopW "。" w=513su blank=R r29 @[448,451)
+  glue blank w=512su x=0 r29 @[448,451)
+  obj o0 math parts=9 edges=Alpha/Alpha src="x_1 + x_2 + x_3 + x_4 = y_1 + y_2 + y_3 + y_4" [w=1949su asc=600su desc=162su] [w=1949su asc=600su desc=154su glue=228su] [w=1949su asc=600su desc=166su glue=228su] [w=948su asc=475su desc=159su glue=228su] [w=774su asc=377su desc=0su glue=284su] [w=2017su asc=600su desc=239su glue=284su] [w=2017su asc=600su desc=239su glue=228su] [w=2017su asc=600su desc=239su glue=228su] [w=1016su asc=479su desc=239su glue=228su]
+  obj o1 math parts=1 edges=Alpha/Alpha src="(u + v)^2" [w=3474su asc=974su desc=209su]
+  run r0 letter-spaced CJK
+  run r1 plain
+  run r2 object
+  run r3 plain
+  run r4 object
+  run r5 plain
+  run r6 object
+  run r7 plain
+  run r8 object
+  run r9 plain
+  run r10 object
+  run r11 plain
+  run r12 object
+  run r13 plain
+  run r14 object
+  run r15 plain
+  run r16 object
+  run r17 plain
+  run r18 object
+  run r19 plain
+  run r20 letter-spaced CJK
+  run r21 blank-bearing CJK
+  run r22 letter-spaced CJK
+  run r23 blank-bearing CJK
+  run r24 letter-spaced CJK
+  run r25 plain
+  run r26 object
+  run r27 plain
+  run r28 letter-spaced CJK
+  run r29 blank-bearing CJK

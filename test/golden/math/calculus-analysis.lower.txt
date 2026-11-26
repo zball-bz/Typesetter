@@ -1,0 +1,42 @@
+lower v1 abi 3d3ccfbb docEnd 638 holes 0 module none
+block 0 content [0,60)
+  CALL para [0,60)
+    TEXT "微积分与级数展开中的典型公式与渐近表示：" [0,60)
+block 1 content [62,192)
+  CALL para [62,192)
+    TEXT "设高斯积分与伽马函数在实轴上的极限关系成立，导数符号 " [62,140) raw=0:0,79:78
+    CALL math [141,148)
+      CALL mathsrc [142,147) src="f'(x)"
+    TEXT " 与二阶导 " [149,161) raw=0:0,1:0,14:12
+    CALL math [162,170)
+      CALL mathsrc [163,169) src="f''(x)"
+    TEXT " 记作高阶微商：" [171,192) raw=0:0,1:0
+block 2 content [194,232)
+  CALL para [194,232)
+    CALL math [194,232) display=true
+      CALL mathsrc [196,230) src="int_0^oo e^(-x^2) d x = sqrt(pi)/2"
+block 3 content [234,289)
+  CALL para [234,289)
+    CALL math [234,289) display=true
+      CALL mathsrc [236,287) src="sum_(n=1)^oo (-1)^(n-1)/n^s = (1 - 2^(1-s)) zeta(s)"
+block 4 content [291,325)
+  CALL para [291,325)
+    CALL math [291,325) display=true
+      CALL mathsrc [293,323) src="lim_(h -> 0) (f(x+h) - f(x))/h"
+block 5 content [327,506)
+  CALL para [327,506)
+    TEXT "复合根式与分块分段函数 " [327,360) raw=0:0,34:33
+    CALL math [361,412)
+      CALL mathsrc [362,411) src="f(x) = cases(x^2 & \"if\" x >= 0; -x & \"otherwise\")"
+    TEXT " 满足连续性，且方根 " [413,440) raw=0:0,1:0,29:27
+    CALL math [441,475)
+      CALL mathsrc [442,474) src="root(3, (a^2 + b^2)/(c^2 + d^2))"
+    TEXT " 与括号标注保持均衡。" [476,506) raw=0:0,1:0
+block 6 content [508,578)
+  CALL para [508,578)
+    CALL math [508,578) display=true
+      CALL mathsrc [510,576) src="overbrace(x_1 + cdots + x_n, n) + underbrace(y_1 + ldots + y_k, k)"
+block 7 content [580,637)
+  CALL para [580,637)
+    CALL math [580,637) display=true
+      CALL mathsrc [582,635) src="det(bmat(a_1, b_1; c_2, d_2)) = prod_(j=1)^m lambda_j"

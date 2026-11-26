@@ -1,0 +1,15 @@
+微积分与级数展开中的典型公式与渐近表示：
+
+设高斯积分与伽马函数在实轴上的极限关系成立，导数符号 $f'(x)$ 与二阶导 $f''(x)$ 记作高阶微商：
+
+$ int_0^oo e^(-x^2) d x = sqrt(pi)/2 $
+
+$ sum_(n=1)^oo (-1)^(n-1)/n^s = (1 - 2^(1-s)) zeta(s) $
+
+$ lim_(h -> 0) (f(x+h) - f(x))/h $
+
+复合根式与分块分段函数 $f(x) = cases(x^2 & "if" x >= 0; -x & "otherwise")$ 满足连续性，且方根 $root(3, (a^2 + b^2)/(c^2 + d^2))$ 与括号标注保持均衡。
+
+$ overbrace(x_1 + cdots + x_n, n) + underbrace(y_1 + ldots + y_k, k) $
+
+$ det(bmat(a_1, b_1; c_2, d_2)) = prod_(j=1)^m lambda_j $

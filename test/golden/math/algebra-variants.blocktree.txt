@@ -1,0 +1,17 @@
+top pid=0 leaves=1
+  stack root gap=1/1 @[0,109)
+    paragraph para unit=0 @[0,109)
+top pid=1 leaves=2
+  stack root gap=1/1 @[111,221)
+    stack equations gap=307su @[111,221)
+      replaced math math unit=0 centered anchor="eq-mat" @[111,167)
+      replaced math math unit=1 centered anchor="eq-det" @[168,221)
+top pid=2 leaves=1
+  stack root gap=1/1 @[223,391)
+    paragraph para unit=0 @[223,391)
+top pid=3 leaves=1
+  stack root gap=1/1 @[393,497)
+    replaced math math unit=0 centered anchor="eq-stretch" @[393,497)
+top pid=4 leaves=1
+  stack root gap=1/1 @[499,578)
+    paragraph para unit=0 @[499,578)

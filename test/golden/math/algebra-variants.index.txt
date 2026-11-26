@@ -1,0 +1,6 @@
+instance equation 1 label=eq-mat @[111,167)
+instance equation 2 label=eq-det @[168,221)
+instance equation 3 label=eq-stretch @[393,497)
+label eq-mat -> equation 1 @[111,167)
+label eq-det -> equation 2 @[168,221)
+label eq-stretch -> equation 3 @[393,497)

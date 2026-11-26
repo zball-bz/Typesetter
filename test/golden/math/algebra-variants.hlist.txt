@@ -1,0 +1,232 @@
+top pid=0 units=1
+ unit text indent=0su
+  ju=257su
+  box Alpha "Lin" w=1537su r0 @[0,3)
+  disc pen=0.7 w=0su pre="-" 513su kern="ne" r0 @[3,3)
+  box Alpha "ear" w=1537su r0 @[3,6)
+  glue word w=257su x=1 st=257su kern="r a" src r0 @[6,7)
+  box Alpha "al" w=1025su r0 @[7,9)
+  disc pen=0.7 w=0su pre="-" 513su kern="lg" r0 @[9,9)
+  box Alpha "ge" w=1025su r0 @[9,11)
+  disc pen=0.7 w=0su pre="-" 513su kern="eb" r0 @[11,11)
+  box Alpha "bra" w=1537su r0 @[11,14)
+  glue word w=257su x=1 st=257su kern="a o" src r0 @[14,15)
+  box Alpha "over" w=2049su r0 @[15,19)
+  glue word w=257su x=1 st=257su src r0 @[19,19)
+  box object o0 math part=0 asc=702su desc=0su "RR" w=637su r1 @[20,24)
+  box Infix "," w=513su r2 @[24,25)
+  glue word w=257su x=1 st=257su src r2 @[25,25)
+  box object o1 math part=0 asc=715su desc=12su "CC" w=653su r3 @[26,30)
+  box Infix "," w=513su r4 @[30,31)
+  glue word w=257su x=1 st=257su src r4 @[31,31)
+  box object o2 math part=0 asc=702su desc=0su "ZZ" w=674su r5 @[32,36)
+  box Infix "," w=513su r6 @[36,37)
+  glue word w=257su x=1 st=257su kern=", a" src r6 @[37,38)
+  box Alpha "and" w=1537su r6 @[38,41)
+  glue word w=257su x=1 st=257su src r6 @[41,41)
+  box object o3 math part=0 asc=702su desc=0su "NN" w=726su r7 @[42,46)
+  pen 0 r7
+  glue word w=257su x=1 st=257su src r8 @[47,47)
+  box Alpha "uses" w=2049su r8 @[47,51)
+  glue word w=257su x=1 st=257su src r8 @[51,51)
+  box object o4 math part=0 asc=703su desc=14su "bold(A)" w=849su r9 @[52,61)
+  box Infix "," w=513su r10 @[61,62)
+  glue word w=257su x=1 st=257su src r10 @[62,62)
+  box object o5 math part=0 asc=716su desc=15su "cal(F)" w=665su r11 @[63,71)
+  box Infix "," w=513su r12 @[71,72)
+  glue word w=257su x=1 st=257su src r12 @[72,72)
+  box object o6 math part=0 asc=481su desc=214su "frak(g)" w=515su r13 @[73,82)
+  box Infix "," w=513su r14 @[82,83)
+  glue word w=257su x=1 st=257su src r14 @[83,83)
+  box object o7 math part=0 asc=705su desc=0su "sans(T)" w=586su r15 @[84,93)
+  box Infix "," w=513su r16 @[93,94)
+  glue word w=257su x=1 st=257su kern=", a" src r16 @[94,95)
+  box Alpha "and" w=1537su r16 @[95,98)
+  glue word w=257su x=1 st=257su src r16 @[98,98)
+  box object o8 math part=0 asc=493su desc=0su "mono(x)" w=599su r17 @[99,108)
+  box Infix ":" w=513su r18 @[108,109)
+  obj o0 math parts=1 edges=Alpha/Alpha src="RR" [w=637su asc=702su desc=0su]
+  obj o1 math parts=1 edges=Alpha/Alpha src="CC" [w=653su asc=715su desc=12su]
+  obj o2 math parts=1 edges=Alpha/Alpha src="ZZ" [w=674su asc=702su desc=0su]
+  obj o3 math parts=1 edges=Alpha/Alpha src="NN" [w=726su asc=702su desc=0su]
+  obj o4 math parts=1 edges=Alpha/Alpha src="bold(A)" [w=849su asc=703su desc=14su]
+  obj o5 math parts=1 edges=Alpha/Alpha src="cal(F)" [w=665su asc=716su desc=15su]
+  obj o6 math parts=1 edges=Alpha/Alpha src="frak(g)" [w=515su asc=481su desc=214su]
+  obj o7 math parts=1 edges=Alpha/Alpha src="sans(T)" [w=586su asc=705su desc=0su]
+  obj o8 math parts=1 edges=Alpha/Alpha src="mono(x)" [w=599su asc=493su desc=0su]
+  run r0 plain
+  run r1 object
+  run r2 plain
+  run r3 object
+  run r4 plain
+  run r5 object
+  run r6 plain
+  run r7 object
+  run r8 plain
+  run r9 object
+  run r10 plain
+  run r11 object
+  run r12 plain
+  run r13 object
+  run r14 plain
+  run r15 object
+  run r16 plain
+  run r17 object
+  run r18 plain
+top pid=1 units=2
+ unit math indent=0su anchor="eq-mat" w=12662su asc=1484su desc=973su centered
+  cell 0
+   ju=257su
+   box OpenN "(1)" w=1537su r0 @[111,167)
+   run r0 plain
+ unit math indent=0su anchor="eq-det" w=12662su asc=1485su desc=973su centered
+  cell 0
+   ju=257su
+   box OpenN "(2)" w=1537su r0 @[168,221)
+   run r0 plain
+top pid=2 units=1
+ unit text indent=0su
+  ju=257su
+  box Alpha "For" w=1537su r0 @[223,226)
+  glue word w=257su x=1 st=257su kern="r n" src r0 @[226,227)
+  box Alpha "nor" w=1537su r0 @[227,230)
+  disc pen=0.7 w=0su pre="-" 513su kern="rm" r0 @[230,230)
+  box Alpha "mal" w=1537su r0 @[230,233)
+  disc pen=0.7 w=0su pre="-" 513su kern="li" r0 @[233,233)
+  box Alpha "ized" w=2049su r0 @[233,237)
+  glue word w=257su x=1 st=257su kern="d v" src r0 @[237,238)
+  box Alpha "vec" w=1537su r0 @[238,241)
+  disc pen=0.7 w=0su pre="-" 513su kern="ct" r0 @[241,241)
+  box Alpha "tors" w=2049su r0 @[241,245)
+  glue word w=257su x=1 st=257su src r0 @[245,245)
+  box object o0 math part=0 asc=721su desc=209su "norm(u) != 0" w=1459su r1 @[246,260)
+  pen 0.85 r2
+  glue objspace w=284su x=0 r2 @[246,260)
+  box object o0 math part=1 asc=512su desc=0su w=774su r3 @[246,260)
+  pen 0.8 r4
+  glue objspace w=284su x=0 r4 @[246,260)
+  box object o0 math part=2 asc=721su desc=14su w=511su r5 @[246,260)
+  pen 0 r5
+  glue word w=257su x=1 st=257su src r6 @[261,261)
+  box Alpha "and" w=1537su r6 @[261,264)
+  glue word w=257su x=1 st=257su kern="d b" src r6 @[264,265)
+  box Alpha "bi" w=1025su r6 @[265,267)
+  disc pen=0.7 w=0su pre="-" 513su kern="in" r6 @[267,267)
+  box Alpha "no" w=1025su r6 @[267,269)
+  disc pen=0.7 w=0su pre="-" 513su kern="om" r6 @[269,269)
+  box Alpha "mi" w=1025su r6 @[269,271)
+  disc pen=0.7 w=0su pre="-" 513su kern="ia" r6 @[271,271)
+  box Alpha "al" w=1025su r6 @[271,273)
+  glue word w=257su x=1 st=257su kern="l w" src r6 @[273,274)
+  box Alpha "weights" w=3585su r6 @[274,281)
+  glue word w=257su x=1 st=257su src r6 @[281,281)
+  box object o1 math part=0 asc=870su desc=358su "binom(n, k)" w=1230su r7 @[282,295)
+  box Infix "," w=513su r8 @[295,296)
+  glue word w=257su x=1 st=257su kern=", s" src r8 @[296,297)
+  box Alpha "stretched" w=4609su r8 @[297,306)
+  glue word w=257su x=1 st=257su kern="d b" src r8 @[306,307)
+  box Alpha "brack" w=2561su r8 @[307,312)
+  disc pen=0.7 w=0su pre="-" 513su kern="ke" r8 @[312,312)
+  box Alpha "ets" w=1537su r8 @[312,315)
+  glue word w=257su x=1 st=257su kern="s a" src r8 @[315,316)
+  box Alpha "adapt" w=2561su r8 @[316,321)
+  glue word w=257su x=1 st=257su kern="t t" src r8 @[321,322)
+  box Alpha "to" w=1025su r8 @[322,324)
+  glue word w=257su x=1 st=257su kern="o t" src r8 @[324,325)
+  box Alpha "tall" w=2049su r8 @[325,329)
+  glue word w=257su x=1 st=257su kern="l f" src r8 @[329,330)
+  box Alpha "frac" w=2049su r8 @[330,334)
+  disc pen=0.7 w=0su pre="-" 513su kern="ct" r8 @[334,334)
+  box Alpha "tions" w=2561su r8 @[334,339)
+  glue word w=257su x=1 st=257su kern="s a" src r8 @[339,340)
+  box Alpha "and" w=1537su r8 @[340,343)
+  glue word w=257su x=1 st=257su kern="d c" src r8 @[343,344)
+  box Alpha "ceil" w=2049su r8 @[344,348)
+  disc pen=0.7 w=0su pre="-" 513su kern="li" r8 @[348,348)
+  box Alpha "ing" w=1537su r8 @[348,351)
+  glue word w=257su x=1 st=257su kern="g b" src r8 @[351,352)
+  box Alpha "bounds" w=3073su r8 @[352,358)
+  glue word w=257su x=1 st=257su src r8 @[358,358)
+  box object o2 math part=0 asc=870su desc=358su "ceil(alpha/2) + floor(beta/3)" w=2643su r9 @[359,390)
+  pen 0.95 r10
+  glue objspace w=228su x=0 r10 @[359,390)
+  box object o2 math part=1 asc=1178su desc=666su w=1759su r11 @[359,390)
+  box Infix ":" w=513su r12 @[390,391)
+  obj o0 math parts=3 edges=Alpha/Alpha src="norm(u) != 0" [w=1459su asc=721su desc=209su] [w=774su asc=512su desc=0su glue=284su] [w=511su asc=721su desc=14su glue=284su]
+  obj o1 math parts=1 edges=Alpha/Alpha src="binom(n, k)" [w=1230su asc=870su desc=358su]
+  obj o2 math parts=2 edges=Alpha/Alpha src="ceil(alpha/2) + floor(beta/3)" [w=2643su asc=870su desc=358su] [w=1759su asc=1178su desc=666su glue=228su]
+  run r0 plain
+  run r1 object
+  run r2 plain
+  run r3 object
+  run r4 plain
+  run r5 object
+  run r6 plain
+  run r7 object
+  run r8 plain
+  run r9 object
+  run r10 plain
+  run r11 object
+  run r12 plain
+top pid=3 units=1
+ unit math indent=0su anchor="eq-stretch" w=14522su asc=1792su desc=1280su centered
+  cell 0
+   ju=257su
+   box OpenN "(3)" w=1537su r0 @[393,497)
+   run r0 plain
+top pid=4 units=1
+ unit text indent=0su
+  ju=257su
+  box Alpha "By" w=1025su r0 @[499,501)
+  glue word w=257su x=1 st=257su src r0 @[501,501)
+  box Ideo "式" w=1025su wt=0.6 r1 @[502,509)
+  pen 0 r1
+  glue word w=257su x=1 st=257su src r2 @[502,509)
+  box OpenN "(1)" w=1537su r2 @[502,509)
+  glue word w=257su x=1 st=257su kern=") a" src r3 @[510,510)
+  box Alpha "and" w=1537su r3 @[510,513)
+  glue word w=257su x=1 st=257su src r3 @[513,513)
+  box Ideo "式" w=1025su wt=0.6 r4 @[514,521)
+  pen 0 r4
+  glue word w=257su x=1 st=257su src r5 @[514,521)
+  box OpenN "(2)" w=1537su r5 @[514,521)
+  box Infix "," w=513su r6 @[521,522)
+  glue word w=257su x=1 st=257su kern=", t" src r6 @[522,523)
+  box Alpha "the" w=1537su r6 @[523,526)
+  glue word w=257su x=1 st=257su kern="e o" src r6 @[526,527)
+  box Alpha "op" w=1025su r6 @[527,529)
+  disc pen=0.7 w=0su pre="-" 513su kern="pe" r6 @[529,529)
+  box Alpha "er" w=1025su r6 @[529,531)
+  disc pen=0.7 w=0su pre="-" 513su kern="ra" r6 @[531,531)
+  box Alpha "a" w=513su r6 @[531,532)
+  disc pen=0.7 w=0su pre="-" 513su kern="at" r6 @[532,532)
+  box Alpha "tor" w=1537su r6 @[532,535)
+  glue word w=257su x=1 st=257su kern="r n" src r6 @[535,536)
+  box Alpha "norm" w=2049su r6 @[536,540)
+  glue word w=257su x=1 st=257su kern="m b" src r6 @[540,541)
+  box Alpha "bound" w=2561su r6 @[541,546)
+  glue word w=257su x=1 st=257su kern="d i" src r6 @[546,547)
+  box Alpha "in" w=1025su r6 @[547,549)
+  glue word w=257su x=1 st=257su src r6 @[549,549)
+  box Ideo "式" w=1025su wt=0.6 r7 @[550,561)
+  pen 0 r7
+  glue word w=257su x=1 st=257su src r8 @[550,561)
+  box OpenN "(3)" w=1537su r8 @[550,561)
+  glue word w=257su x=1 st=257su kern=") h" src r9 @[562,562)
+  box Alpha "holds" w=2561su r9 @[562,567)
+  glue word w=257su x=1 st=257su kern="s u" src r9 @[567,568)
+  box Alpha "uni" w=1537su r9 @[568,571)
+  disc pen=0.7 w=0su pre="-" 513su kern="if" r9 @[571,571)
+  box Alpha "form" w=2049su r9 @[571,575)
+  disc pen=0.7 w=0su pre="-" 513su kern="ml" r9 @[575,575)
+  box Alpha "ly." w=1537su r9 @[575,578)
+  run r0 plain
+  run r1 letter-spaced ref LINK CJK link="#tsr-eq-mat"
+  run r2 plain ref LINK link="#tsr-eq-mat"
+  run r3 plain
+  run r4 letter-spaced ref LINK CJK link="#tsr-eq-det"
+  run r5 plain ref LINK link="#tsr-eq-det"
+  run r6 plain
+  run r7 letter-spaced ref LINK CJK link="#tsr-eq-stretch"
+  run r8 plain ref LINK link="#tsr-eq-stretch"
+  run r9 plain

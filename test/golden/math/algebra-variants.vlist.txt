@@ -1,0 +1,16 @@
+vlist pid=0 y=0su h=3072su
+  box unit=0 para y=0su h=3072su
+vlist pid=1 y=4301su h=5222su
+  glue 1229su
+  box unit=0 math y=0su h=2457su
+  glue 307su
+  box unit=1 math y=2764su h=2458su
+vlist pid=2 y=10752su h=6452su
+  glue 1229su
+  box unit=0 para y=0su h=6452su
+vlist pid=3 y=18433su h=4608su
+  glue 1229su
+  box unit=0 math y=0su h=4608su
+vlist pid=4 y=24270su h=3072su
+  glue 1229su
+  box unit=0 para y=0su h=3072su

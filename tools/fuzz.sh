@@ -13,20 +13,41 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 BUILD=engine/build-fuzz
-TARGETS=(fuzz_linepass fuzz_inline fuzz_opreader fuzz_settings fuzz_resanswer fuzz_lower fuzz_fragment fuzz_inputs fuzz_tsmf)
+TARGETS=(fuzz_linepass fuzz_inline fuzz_opreader fuzz_settings fuzz_resanswer fuzz_lower fuzz_fragment fuzz_inputs fuzz_tsmf fuzz_math fuzz_hyphen fuzz_registry_cascade fuzz_paginate_grid fuzz_typeset_full)
 
 if [ ! -f "$BUILD/CMakeCache.txt" ]; then
   GEN="Unix Makefiles"; command -v ninja >/dev/null && GEN=Ninja
   CC=clang CXX=clang++ cmake -S engine -B "$BUILD" -G "$GEN" -DTSR_FUZZ=ON \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null
 fi
-cmake --build "$BUILD" -j"$(nproc)" --target "${TARGETS[@]}" >/dev/null
+mkdir -p .fuzz
+if ! cmake --build "$BUILD" -j"$(nproc)" --target "${TARGETS[@]}" tsrc >".fuzz/build.log" 2>&1; then
+  cat ".fuzz/build.log"
+  exit 1
+fi
 
 seed() {
   local t=$1 dir=".fuzz/corpus/$t"
   mkdir -p "$dir" .fuzz/crashes
   local ext=tsm
   [ "$t" = fuzz_opreader ] && ext=ops
+  [ "$t" = fuzz_paginate_grid ] && ext=ops
+  [ "$t" = fuzz_typeset_full ] && ext=ops
+  if [ "$t" = fuzz_math ]; then
+    cp -n test/fixtures/math/*.tsm "$dir/" 2>/dev/null || true
+    printf 'sum_(i=1)^n x_i = frac(n(n+1), 2)' > "$dir/seed-sum.txt"
+    printf 'cases(x & "if" x >= 0; -x & "else")' > "$dir/seed-cases.txt"
+    return
+  fi
+  if [ "$t" = fuzz_hyphen ]; then
+    printf '\x02\x02.ach4\na1b\n4tion\0as-so-ci-ate\n' > "$dir/seed-en.bin"
+    return
+  fi
+  if [ "$t" = fuzz_registry_cascade ]; then
+    cat engine/data/elements.json > "$dir/seed-builtin.bin"
+    printf '\0[["para",{"parIndent":1.5}]]' >> "$dir/seed-builtin.bin"
+    return
+  fi
   if [ "$t" = fuzz_resanswer ]; then
     # well-formed answers (the JS codec): empty, a width row, a token row, a failed image
     node --input-type=module -e "
@@ -89,7 +110,10 @@ run() {
 
 MODE=${1:---smoke}
 case "$MODE" in
-  --smoke) for t in "${TARGETS[@]}"; do run "$t" 10; done ;;
+  --smoke)
+    for t in "${TARGETS[@]}"; do run "$t" 10; done
+    TSRC="$BUILD/tsrc" node tools/fuzz-lower-js.mjs
+    ;;
   --long)
     MIN=${2:-30}
     per=$(( MIN * 60 / ${#TARGETS[@]} ))

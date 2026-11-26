@@ -1,0 +1,11 @@
+doc h=13517su
+para pid=0 y=0su w=19200su h=7680su
+  L0 y=0su left=0su w=19200su dw=235su dc=141su join=none items=[0,27) @[0,99)
+  L1 y=1536su left=0su w=19200su dw=146su dc=88su join=none items=[29,56) @[50,117)
+  L2 y=3072su left=0su w=19200su dw=75su dc=45su join=none items=[57,92) @[117,171)
+  L3 y=4608su left=0su w=19200su dw=39su dc=23su join=none items=[93,124) @[171,239)
+  L4 y=6144su left=0su w=19200su dw=0su dc=0su join=last items=[126,158) @[205,279)
+para pid=1 y=8909su w=19200su h=4608su
+  L0 y=0su left=0su w=19200su dw=204su dc=122su join=none items=[0,31) @[281,350)
+  L1 y=1536su left=0su w=19200su dw=-47su dc=-28su join=none items=[33,71) @[303,393)
+  L2 y=3072su left=0su w=19200su dw=0su dc=0su join=last items=[72,106) @[393,451)

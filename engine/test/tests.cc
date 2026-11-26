@@ -33,6 +33,7 @@
 #include "../src/math/env.h"
 #include "../src/api/driver.h"
 #include "../src/render/html_writer.h"
+#include "../src/render/math_html.h"
 #include "../src/code/native_tokens.h"
 #include "../src/measure/mock.h"
 #include "contract.h"
@@ -309,6 +310,131 @@ static void unitMathSegments() {
   none.after.fill(-1);
   none.before.fill(-1);
   CHECK(layoutMathSegments("a + b = c", false, 16, a, strs, d, {}, none).size() == 1);
+}
+
+static void unitMathComprehensive() {
+  // 1. Nested calculus, matrices, cases, overbrace/underbrace, radicals, and HTML writer
+  const char* const validFormulas[] = {
+      "int_0^oo e^(-x^2) " "\"d\"" " x = sqrt(pi)/2",
+      "sum_(n=1)^oo (-1)^(n-1)/n^s = (1 - 2^(1-s)) zeta(s)",
+      "lim_(h -> 0) (f(x+h) - f(x))/h",
+      "root(3, (a^2 + b^2)/(c^2 + d^2))",
+      "f(x) = cases(x^2 & \"if\" x >= 0; -x & \"otherwise\")",
+      "A = bmat(1, 0; 0, 1), det(A) = vmat(a, b; c, d)",
+      "overbrace(x_1 + cdots + x_n, n) + underbrace(y_1 + ldots + y_k, k)",
+      "binom(n, k) = n!/(k! (n-k)!)",
+      "lr((, sum_(k=1)^n a_k/k | norm(x), ))",
+      "hat(a b c) + vec(v) + bar(z) + dot(q) + ddot(q) + tilde(u)",
+      "bold(A) + cal(F) + frak(g) + sans(T) + mono(x) + italic(h)",
+      "a != b, x !in S, p !<= q",
+  };
+  for (const char* src : validFormulas) {
+    for (const bool display : {false, true}) {
+      Arena a;
+      Interner strs{a};
+      DiagSink d;
+      MathBox* b = layoutMathFormula(src, display, 16, a, strs, d, Span{0, (u32)std::strlen(src)});
+      CHECK(b != nullptr && d.items.empty());
+      CHECK(b->w > 0 && b->asc >= 0 && b->desc >= 0);
+      std::string html;
+      MathSpanOpts o;
+      o.display = display;
+      o.label = true;
+      o.span = Span{0, (u32)std::strlen(src)};
+      writeMathSpan(html, b, src, strs, o);
+      CHECK(html.find("class=\"tsr-math\"") != std::string::npos);
+      CHECK(html.find("data-copy=") != std::string::npos);
+      CHECK(html.find("role=\"math\"") != std::string::npos);
+    }
+  }
+  // 2. Unary Bin -> Ord demotion after start, Open, Bin, Rel, Punct
+  {
+    std::string afterRel = mathDump("x = -y");
+    std::string afterOpen = mathDump("(-a + +b)");
+    std::string afterComma = mathDump("f(x, -y)");
+    CHECK(afterRel.find("\xE2\x88\x92\" Ord") != std::string::npos);
+    CHECK(afterOpen.find("\xE2\x88\x92\" Ord") != std::string::npos);
+    CHECK(afterComma.find("\xE2\x88\x92\" Ord") != std::string::npos && afterComma.find("Bin") == std::string::npos);
+  }
+  // 3. Custom MathEnv epoch visibility: op + sym + fn
+  {
+    Arena a;
+    Interner strs{a};
+    DiagSink d;
+    auto declId = [](std::string_view name) -> u16 {
+      for (u16 i = 1; i < DECL_COUNT; i++)
+        if (kDecls[i].name && kDecls[i].name == name) return i;
+      return 0;
+    };
+    std::vector<Decl> decls;
+    {
+      Decl op;
+      op.type = declId("math.op");
+      op.flowIndex = 1;
+      op.name = strs.intern("esssup");
+      op.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("always"), strs.intern("limits")});
+      decls.push_back(std::move(op));
+    }
+    {
+      Decl sym;
+      sym.type = declId("math.symbol");
+      sym.flowIndex = 2;
+      sym.name = strs.intern("defeq");
+      sym.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("\xE2\x89\x9D"), strs.intern("char")});
+      sym.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("rel"), strs.intern("class")});
+      decls.push_back(std::move(sym));
+    }
+    {
+      Decl fn;
+      fn.type = declId("math.fn");
+      fn.flowIndex = 2;
+      fn.name = strs.intern("pair");
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("u,v"), strs.intern("params")});
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("lr((, #u + #v, ))"), strs.intern("body")});
+      decls.push_back(std::move(fn));
+    }
+    MathEnv env;
+    env.build(decls, strs, d);
+    CHECK(d.items.empty());
+    CHECK(env.find("esssup", 0) == nullptr && env.find("esssup", 1) != nullptr);
+    CHECK(env.find("defeq", 1) == nullptr && env.find("defeq", 2) != nullptr);
+    const MathScope s0{&env, 0, 0}, s3{&env, 3, 0};
+    MathIR before = parseMath("a defeq b", a, &s0);
+    MathIR after = parseMath("pair(x, y) defeq esssup_(x in X) f(x)", a, &s3);
+    CHECK(!before.diags.empty());  // math-implicit-name before epoch 2
+    CHECK(after.diags.empty());
+  }
+  // 4. Inline math break segments with multiple breakable sites + opaque groups
+  {
+    Arena a;
+    Interner strs{a};
+    DiagSink d;
+    MathBreaks br;
+    br.after.fill(-1);
+    br.before.fill(-1);
+    br.after[kRel] = 0.8f;
+    br.after[kBin] = 0.95f;
+    br.before[kRel] = 0.85f;
+    auto segs = layoutMathSegments("sum_(i=1)^n x_i + frac(a, b) = c - d", false, 16, a, strs, d, {}, br);
+    CHECK(segs.size() == 5);  // [sum... +][frac][=][c -][d]
+    for (const MathSeg& s : segs) CHECK(s.box != nullptr && s.box->w > 0);
+  }
+  // 5. Malformed formulas produce diagnostics cleanly without null box
+  {
+    const char* const bad[] = {"frac(a)", "root(2)", "(a + ", "sqrt(a, b)", "a^2^3", "a / ", "^2"};
+    for (const char* src : bad) {
+      Arena a;
+      Interner strs{a};
+      DiagSink d;
+      MathBox* b = layoutMathFormula(src, false, 16, a, strs, d, Span{0, (u32)std::strlen(src)});
+      CHECK(b != nullptr && !d.items.empty());
+    }
+    Arena a;
+    Interner strs{a};
+    DiagSink d;
+    MathBox* emptySqrt = layoutMathFormula("sqrt()", false, 16, a, strs, d, Span{0, 6});
+    CHECK(emptySqrt != nullptr);
+  }
 }
 
 static void unitGrid() {
@@ -1795,6 +1921,7 @@ static void unitOpsWindow(const fs::path& root) {
 static void fuzzRegressions(const fs::path& root) {
   fs::path dir = root / "test" / "fuzz";
   if (!fs::exists(dir)) return;
+  const std::string hyphDir = (root / "test" / "hyph").string();
   for (auto& e : fs::recursive_directory_iterator(dir)) {
     if (!e.is_regular_file()) continue;
     std::string target = e.path().parent_path().filename().string();
@@ -1830,12 +1957,187 @@ static void fuzzRegressions(const fs::path& root) {
         std::string why;
         CHECK(readLowerProgram(codegenFragments(texts, nullptr).program, prog, why));
       }
-    } else {
+    } else if (target == "fuzz_settings") {
+      Config c;
+      DiagSink d;
+      applySettings(c, data, d);
+      std::string j = settingsJson(c);
+      Config back;
+      DiagSink d2;
+      SettingsPatch p = applySettings(back, j, d2);
+      CHECK(p.ok && d2.items.empty() && settingsJson(back) == j);
+    } else if (target == "fuzz_lower") {
+      LowerProgram p;
+      std::string why;
+      const bool ok = readLowerProgram(data, p, why);
+      CHECK(ok || !why.empty());
+      std::string dump = dumpLowerProgram(data);
+      CHECK(ok == (dump.rfind("invalid: ", 0) != 0));
+    } else if (target == "fuzz_resanswer") {
+      std::string ops;
+      const char* rel = !data.empty() && (data.back() & 1) ? "test/fixtures/figure/w-only.ops" : "test/fixtures/code/json-hl.ops";
+      CHECK(readFile(root / rel, ops));
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+      ProviderSet honest = mockProviders(hyphDir);
+      for (int round = 0; round < 2 && doc.typeset() != Doc::Status::Ok; round++) {
+        std::string req;
+        doc.requests(req);
+        std::string ans = data;
+        if (ans.size() >= 12) std::memcpy(&ans[8], &doc.rt.batch.id, 4);
+        doc.provide((const u8*)ans.data(), ans.size());
+        if (round == 0 && doc.rt.barrierPending()) answerRound(doc, honest);
+      }
+      CHECK(driveToCompletion(doc, honest));
+      (void)doc.render();
+    } else if (target == "fuzz_inputs") {
+      ExternalLabels ext;
+      std::string err, ops;
+      (void)decodeLabelManifests(data, "ch2", ext, err);
+      CHECK(readFile(root / "test/fixtures/project/ch2.ops", ops));
+      doc.configure(R"({"project":{"doc":"ch2","starts":{"ch1":{"heading":1}},"urls":{"ch1":"ch1.html"}}})");
+      doc.setInput("labels", data);
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+      CHECK(driveToCompletion(doc, mockProviders(hyphDir)));
+      (void)doc.render();
+      const std::string own = "[" + doc.product("labels") + "]";
+      ExternalLabels back;
+      CHECK(decodeLabelManifests(own, "", back, err));
+    } else if (target == "fuzz_linepass") {
+      SourceText src;
+      src.init(data);
+      Arena arena;
+      DiagSink diags;
+      (void)linepass(src, arena, diags);
+    } else if (target == "fuzz_inline") {
       doc.compile(data);
       (void)dumpAst(doc.ast, doc.src, doc.strs);
-      LowerProgram prog;  // the program codegen wrote reads back (as fuzz_inline checks)
+      LowerProgram prog;
       std::string why;
       CHECK(readLowerProgram(doc.js.program, prog, why));
+      u32 covered = 0;
+      for (const CodeToken& t : syntaxTokens(doc.ast, doc.src, doc.strs)) {
+        CHECK(t.start >= covered && t.end > t.start && t.end <= data.size() && t.tag < kTokenTagCount);
+        covered = t.end;
+      }
+    } else if (target == "fuzz_math") {
+      MathEnv env;
+      Arena envArena;
+      Interner envStrs{envArena};
+      DiagSink envDiags;
+      auto declId = [](std::string_view name) -> u16 {
+        for (u16 i = 1; i < DECL_COUNT; i++)
+          if (kDecls[i].name && kDecls[i].name == name) return i;
+        return 0;
+      };
+      std::vector<Decl> decls;
+      {
+        Decl d;
+        d.type = declId("math.op");
+        d.name = envStrs.intern("colim");
+        d.args.push_back({ArgK::ext, ArgTag::Str, 0.0, envStrs.intern("display"), envStrs.intern("limits")});
+        decls.push_back(std::move(d));
+      }
+      {
+        Decl d;
+        d.type = declId("math.fn");
+        d.name = envStrs.intern("pair");
+        d.args.push_back({ArgK::ext, ArgTag::Str, 0.0, envStrs.intern("a,b"), envStrs.intern("params")});
+        d.args.push_back({ArgK::ext, ArgTag::Str, 0.0, envStrs.intern("lr((, #a + #b, ))"), envStrs.intern("body")});
+        decls.push_back(std::move(d));
+      }
+      env.build(decls, envStrs, envDiags);
+      const MathScope scope{&env, 2, 0};
+      MathBreaks br;
+      br.after.fill(-1);
+      br.before.fill(-1);
+      br.after[kRel] = 0.8f;
+      br.after[kBin] = 0.95f;
+      br.before[kRel] = 0.85f;
+      for (const bool withEnv : {false, true}) {
+        const MathScope* sc = withEnv ? &scope : nullptr;
+        for (const bool display : {false, true}) {
+          Arena arena;
+          Interner strs{arena};
+          DiagSink diags;
+          MathIR ir = parseMath(data, arena, sc);
+          (void)dumpMathIR(ir, data);
+          MathBox* mb = layoutMathFormula(data, display, 16.0, arena, strs, diags, Span{0, (u32)data.size()}, nullptr, true, sc);
+          CHECK(mb != nullptr);
+          (void)dumpMathBox(mb, strs);
+          std::string html;
+          MathSpanOpts o;
+          o.display = display;
+          o.label = true;
+          o.span = Span{0, (u32)data.size()};
+          writeMathSpan(html, mb, data, strs, o);
+        }
+        Arena segArena;
+        Interner segStrs{segArena};
+        DiagSink segDiags;
+        (void)layoutMathSegments(data, false, 16.0, segArena, segStrs, segDiags, Span{0, (u32)data.size()}, br, nullptr, true, sc);
+      }
+    } else if (target == "fuzz_hyphen") {
+      const u8 lmin = !data.empty() ? (u8)data[0] : 2;
+      const u8 rmin = data.size() > 1 ? (u8)data[1] : 2;
+      const std::string_view payload = data.size() > 2 ? std::string_view(data).substr(2) : std::string_view{};
+      const size_t nul = payload.find('\0');
+      HyphenDict dict;
+      std::string err;
+      if (HyphenDict::compile("zz", payload.substr(0, nul),
+                               nul == std::string_view::npos ? std::string_view{} : payload.substr(nul + 1),
+                               lmin, rmin, "-", dict, err)) {
+        std::vector<u32> cps, pts;
+        for (const char* w : {"", "a", "hyphenation", "internationalization"}) {
+          cps.clear();
+          pts.clear();
+          const std::string_view sv(w);
+          for (u32 i = 0; i < sv.size();) {
+            const u32 cp = utf8Next(sv, i);
+            (void)dict.has(cp);
+            cps.push_back(cp);
+          }
+          dict.points(cps.data(), (u32)cps.size(), pts);
+        }
+        (void)dict.bytes();
+      }
+    } else if (target == "fuzz_registry_cascade") {
+      const size_t sep = data.find('\0');
+      std::string err;
+      if (auto reg = Registry::fromJson(std::string_view(data).substr(0, sep), err)) {
+        (void)reg->reservedShape("fn-1");
+        (void)reg->collector("toc");
+      }
+      Arena arena;
+      Interner strs{arena};
+      DiagSink diags;
+      Cascade cas(strs);
+      cas.setBase({}, parseRules(sep == std::string_view::npos ? data : std::string_view(data).substr(sep + 1), strs, diags, "fuzz"));
+      RuleEnvId env = cas.baseRules().empty() ? 0 : cas.extend(0, cas.baseRules()[0]);
+      Styling st{};
+      NodeProps np{};
+      for (Kind k : {Kind::doc, Kind::para, Kind::heading, Kind::text}) {
+        Cascade::NodeView view{k};
+        cas.fold(st, np, view, env, {});
+      }
+    } else if (target == "fuzz_paginate_grid") {
+      doc.cfg.widthPx = (data.size() & 1) ? 180.0 : 320.0;
+      if (doc.ingest((const u8*)data.data(), data.size()) && driveToCompletion(doc, mockProviders(hyphDir), 8)) {
+        (void)doc.renderPaged(180.0);
+        (void)doc.renderPaged(420.0);
+      }
+    } else if (target == "fuzz_typeset_full") {
+      doc.cfg.widthPx = (data.size() & 1) ? 200.0 : 360.0;
+      if (doc.ingest((const u8*)data.data(), data.size())) {
+        (void)doc.renderFallback();
+        if (driveToCompletion(doc, mockProviders(hyphDir), 8)) {
+          (void)doc.render();
+          (void)doc.renderPaged(260.0);
+          (void)doc.renderResult(nullptr, 0);
+        }
+      }
+    } else {
+      printf("FAIL unknown fuzz target directory %s in %s\n", target.c_str(), e.path().string().c_str());
+      failures++;
     }
   }
 }
@@ -2684,6 +2986,7 @@ int main(int argc, char** argv) {
   unitMathLayout();
   unitMathStretch();
   unitMathSegments();
+  unitMathComprehensive();
   unitGrid();
   unitFragment();
   unitImageSrc();

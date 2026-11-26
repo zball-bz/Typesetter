@@ -24,6 +24,19 @@ for a in "$@"; do
     *) echo "usage: tools/gate.sh [--quick|--full|--only G1,G2,...]"; exit 2 ;;
   esac
 done
+if [ "$MODE" = only ]; then
+  if [ -z "$ONLY" ]; then
+    echo "usage: tools/gate.sh --only G1,G2,..."
+    exit 2
+  fi
+  IFS=',' read -ra _PARTS <<< "$ONLY"
+  for _p in "${_PARTS[@]}"; do
+    if [[ ! "$_p" =~ ^G([1-9]|10)$ ]]; then
+      echo "usage: tools/gate.sh [--quick|--full|--only G1,G2,...] (unknown gate: $_p)"
+      exit 2
+    fi
+  done
+fi
 
 declare -a RESULTS=()
 FAIL=0
@@ -56,7 +69,7 @@ run() {
 na() { want "$1" && RESULTS+=("n/a  $1 $2"); return 0; }
 
 g1() {
-  cmake --build engine/build && ./engine/build/tsr_tests . || return 1
+  cmake --build engine/build -j"$(nproc)" && ./engine/build/tsr_tests . || return 1
   node tools/check-spans.mjs || return 1  # runs and lines point at their source (P4-03)
   node tools/check-tsrc.mjs --check  # tsrc --profile=golden reproduces every golden (P1-03)
 }
@@ -67,7 +80,7 @@ g2() {
 }
 g3() { node tools/record-fixtures.mjs --check; }
 g4() {
-  cmake --build engine/build-wasm || return 1
+  cmake --build engine/build-wasm -j"$(nproc)" || return 1
   node tools/wasm-goldens.mjs --check || return 1  # WASM breaks == native goldens (P0-12)
   node tools/check-domains.mjs --check               # JS value validators == C++ (P1-02)
 }
@@ -84,14 +97,22 @@ g6() {
   if [ -f tools/review-corpus.mjs ]; then node tools/review-corpus.mjs --check; fi
 }
 
+g9() {
+  node tools/gen-all.mjs --check || return 1
+  node tools/rules-diff.mjs --b engine/rules/locale/default.def --allow test/golden/RULES --check || return 1
+}
+
 run G1 "native build + goldens (+ contract checks G7)" g1
 run G2 "ASan/UBSan debug goldens" g2
 run G3 "recordings current" g3
 run G4 "wasm build + WASM/native parity" g4
 run G5 "playwright e2e" g5
 run G6 "corpus + review corpus" g6
+if [ "$MODE" = only ] && want G7 && ! want G1; then
+  run G7 "contract checks (via G1)" g1
+fi
 if [ -x tools/fuzz.sh ]; then run G8 "fuzz smoke" tools/fuzz.sh --smoke; else na G8 "fuzz smoke"; fi
-if [ -f tools/gen-all.mjs ]; then run G9 "generated files fresh" node tools/gen-all.mjs --check; else na G9 "generated files fresh"; fi
+if [ -f tools/gen-all.mjs ]; then run G9 "generated files fresh" g9; else na G9 "generated files fresh"; fi
 if [ -f tools/lint-arch.mjs ]; then run G10 "architecture lint" node tools/lint-arch.mjs; else na G10 "architecture lint"; fi
 
 printf '%s\n' "${RESULTS[@]}"

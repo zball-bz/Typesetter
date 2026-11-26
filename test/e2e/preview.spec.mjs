@@ -106,7 +106,7 @@ test('preview page: panel resize relayouts at the new measure', async ({ page })
 });
 
 test('preview server: site-root asset srcs resolve via SSG static dirs', async ({ page }) => {
-  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const site = mkdtempSync(join(tmpdir(), 'tsm-site-'));
   mkdirSync(join(site, 'public', 'images'), { recursive: true });
@@ -133,5 +133,6 @@ test('preview server: site-root asset srcs resolve via SSG static dirs', async (
     expect((await page.request.get(base + '/../../etc/passwd')).status()).toBe(404);
   } finally {
     own.close();
+    rmSync(site, { recursive: true, force: true });
   }
 });

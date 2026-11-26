@@ -1,0 +1,10 @@
+Linear algebra over $RR$, $CC$, $ZZ$, and $NN$ uses $bold(A)$, $cal(F)$, $frak(g)$, $sans(T)$, and $mono(x)$:
+
+$ A &= bmat(1, 2; 3, 4) in MM_(2 times 2)(RR) $ <eq-mat>
+$ abs(det(A)) &= abs(vmat(1, 2; 3, 4)) = 2 $ <eq-det>
+
+For normalized vectors $norm(u) != 0$ and binomial weights $binom(n, k)$, stretched brackets adapt to tall fractions and ceiling bounds $ceil(alpha/2) + floor(beta/3)$:
+
+$ lr((, sum_(k=0)^n binom(n, k) frac(x^k, k + 1) | hat(f)(xi) + tilde(g)(xi) + vec(v), )) $ <eq-stretch>
+
+By @eq-mat and @eq-det, the operator norm bound in @eq-stretch holds uniformly.

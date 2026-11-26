@@ -1,0 +1,63 @@
+lower v1 abi 3d3ccfbb docEnd 579 holes 0 module none
+block 0 content [0,109)
+  CALL para [0,109)
+    TEXT "Linear algebra over " [0,19) raw=0:0,20:19
+    CALL math [20,24)
+      CALL mathsrc [21,23) src="RR"
+    TEXT ", " [24,25) raw=0:0,2:1
+    CALL math [26,30)
+      CALL mathsrc [27,29) src="CC"
+    TEXT ", " [30,31) raw=0:0,2:1
+    CALL math [32,36)
+      CALL mathsrc [33,35) src="ZZ"
+    TEXT ", and " [36,41) raw=0:0,6:5
+    CALL math [42,46)
+      CALL mathsrc [43,45) src="NN"
+    TEXT " uses " [47,51) raw=0:0,1:0,6:4
+    CALL math [52,61)
+      CALL mathsrc [53,60) src="bold(A)"
+    TEXT ", " [61,62) raw=0:0,2:1
+    CALL math [63,71)
+      CALL mathsrc [64,70) src="cal(F)"
+    TEXT ", " [71,72) raw=0:0,2:1
+    CALL math [73,82)
+      CALL mathsrc [74,81) src="frak(g)"
+    TEXT ", " [82,83) raw=0:0,2:1
+    CALL math [84,93)
+      CALL mathsrc [85,92) src="sans(T)"
+    TEXT ", and " [93,98) raw=0:0,6:5
+    CALL math [99,108)
+      CALL mathsrc [100,107) src="mono(x)"
+    TEXT ":" [108,109)
+block 1 content [111,221)
+  CALL para [111,221)
+    CALL math [111,167) display=true label="eq-mat"
+      CALL mathsrc [113,156) src="A &= bmat(1, 2; 3, 4) in MM_(2 times 2)(RR)"
+    TEXT "\n" [111,111) raw=0:0,1:0
+    CALL math [168,221) display=true label="eq-det"
+      CALL mathsrc [170,210) src="abs(det(A)) &= abs(vmat(1, 2; 3, 4)) = 2"
+block 2 content [223,391)
+  CALL para [223,391)
+    TEXT "For normalized vectors " [223,245) raw=0:0,23:22
+    CALL math [246,260)
+      CALL mathsrc [247,259) src="norm(u) != 0"
+    TEXT " and binomial weights " [261,281) raw=0:0,1:0,22:20
+    CALL math [282,295)
+      CALL mathsrc [283,294) src="binom(n, k)"
+    TEXT ", stretched brackets adapt to tall fractions and ceiling bounds " [295,358) raw=0:0,64:63
+    CALL math [359,390)
+      CALL mathsrc [360,389) src="ceil(alpha/2) + floor(beta/3)"
+    TEXT ":" [390,391)
+block 3 content [393,497)
+  CALL para [393,497)
+    CALL math [393,497) display=true label="eq-stretch"
+      CALL mathsrc [395,482) src="lr((, sum_(k=0)^n binom(n, k) frac(x^k, k + 1) | hat(f)(xi) + tilde(g)(xi) + vec(v), ))"
+block 4 content [499,578)
+  CALL para [499,578)
+    TEXT "By " [499,501) raw=0:0,3:2
+    CALL ref [502,509) target="eq-mat"
+    TEXT " and " [510,513) raw=0:0,1:0,5:3
+    CALL ref [514,521) target="eq-det"
+    TEXT ", the operator norm bound in " [521,549) raw=0:0,29:28
+    CALL ref [550,561) target="eq-stretch"
+    TEXT " holds uniformly." [562,578) raw=0:0,1:0

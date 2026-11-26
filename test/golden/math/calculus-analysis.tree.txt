@@ -1,0 +1,29 @@
+doc @[0,637) [base]
+  para @[0,60) [base]
+    text @[0,60) [base] str="微积分与级数展开中的典型公式与渐近表示："
+  para @[62,192) [base]
+    text @[62,140) [base] str="设高斯积分与伽马函数在实轴上的极限关系成立，导数符号 " raw=0:0,79:78
+    mathinline @[141,148) [base]
+      mathsrc @[142,147) [base] src="f'(x)"
+    text @[149,161) [base] str=" 与二阶导 " raw=0:0,1:0,14:12
+    mathinline @[162,170) [base]
+      mathsrc @[163,169) [base] src="f''(x)"
+    text @[171,192) [base] str=" 记作高阶微商：" raw=0:0,1:0
+  mathblock @[194,232) [base]
+    mathsrc @[196,230) [base] src="int_0^oo e^(-x^2) d x = sqrt(pi)/2"
+  mathblock @[234,289) [base]
+    mathsrc @[236,287) [base] src="sum_(n=1)^oo (-1)^(n-1)/n^s = (1 - 2^(1-s)) zeta(s)"
+  mathblock @[291,325) [base]
+    mathsrc @[293,323) [base] src="lim_(h -> 0) (f(x+h) - f(x))/h"
+  para @[327,506) [base]
+    text @[327,360) [base] str="复合根式与分块分段函数 " raw=0:0,34:33
+    mathinline @[361,412) [base]
+      mathsrc @[362,411) [base] src="f(x) = cases(x^2 & \"if\" x >= 0; -x & \"otherwise\")"
+    text @[413,440) [base] str=" 满足连续性，且方根 " raw=0:0,1:0,29:27
+    mathinline @[441,475) [base]
+      mathsrc @[442,474) [base] src="root(3, (a^2 + b^2)/(c^2 + d^2))"
+    text @[476,506) [base] str=" 与括号标注保持均衡。" raw=0:0,1:0
+  mathblock @[508,578) [base]
+    mathsrc @[510,576) [base] src="overbrace(x_1 + cdots + x_n, n) + underbrace(y_1 + ldots + y_k, k)"
+  mathblock @[580,637) [base]
+    mathsrc @[582,635) [base] src="det(bmat(a_1, b_1; c_2, d_2)) = prod_(j=1)^m lambda_j"

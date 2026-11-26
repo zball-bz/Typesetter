@@ -1,0 +1,1 @@
+{"headings":[],"regions":[],"fences":[],"labels":[{"id":"eq-mat","rule":"math","span":[159,167]},{"id":"eq-det","rule":"math","span":[213,221]},{"id":"eq-stretch","rule":"math","span":[485,497]}],"diagnostics":[]}
