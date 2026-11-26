@@ -176,6 +176,7 @@ class FaceTable {
   }
   std::string_view family(FaceId f) const { return strs_->get(keys_[f].family); }
   size_t count() const { return keys_.size(); }
+  void clear() { keys_.clear(); index_.clear(); memo_.clear(); }
 
  private:
   static constexpr FaceId kNone = 0xFFFFFFFFu;

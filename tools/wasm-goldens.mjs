@@ -117,3 +117,72 @@ for (const tsm of walk(fixtures)) {
 for (const d of diffs) console.log('DIFF ' + d);
 console.log(`wasm-goldens: ${checked} fixtures, ${diffs.length} differences`);
 if (diffs.length && process.argv.includes('--check')) process.exit(1);
+
+// Phase 1A C ABI & tsr2_get contract check against release runtime typesetter.js
+{
+  const relPath = join(root, 'engine/build-wasm/typesetter.js');
+  if (!existsSync(relPath)) {
+    console.error('wasm-goldens: engine/build-wasm/typesetter.js missing');
+    process.exit(1);
+  }
+  const { default: createRelease } = await import(pathToFileURL(relPath).href);
+  const R = await createRelease();
+  const readBin = (ptr) => {
+    const len = new DataView(R.HEAPU8.buffer).getUint32(ptr, true);
+    return R.HEAPU8.slice(ptr + 4, ptr + 4 + len);
+  };
+  const readStr = (ptr) => new TextDecoder().decode(readBin(ptr));
+  const emptyDoc = readBin(R._tsr2_get(0, 0, 0));
+  if (emptyDoc.length !== 0) throw new Error('tsr2_get(0, 0, 0) returned non-empty bytes');
+  if (R._tsr_ingest(0, 0, -1) !== 1) throw new Error('tsr_ingest(0, 0, -1) did not return 1');
+
+  const doc = R._tsr_doc_new();
+  try {
+    const sampleTsm = join(root, 'test/fixtures/style/theorem.tsm');
+    const sampleOps = readFileSync(sampleTsm.replace(/\.tsm$/, '.ops'));
+    const cfgP = R.stringToNewUTF8(JSON.stringify({ host: { width: 320 } }));
+    R._tsr2_set_config(doc, cfgP);
+    R._free(cfgP);
+    const srcP = R.stringToNewUTF8(readFileSync(sampleTsm, 'utf8'));
+    R._tsr_compile(doc, srcP);
+    R._free(srcP);
+    const opP = R._malloc(sampleOps.length);
+    R.HEAPU8.set(sampleOps, opP);
+    if (R._tsr_ingest(doc, opP, sampleOps.length) !== 0) throw new Error('abi check ingest failed');
+    R._free(opP);
+    for (let round = 0; round < 32 && R._tsr_typeset(doc) !== 0; round++) {
+      const rp = R._tsr2_requests(doc, 0);
+      const rBytes = readBin(rp);
+      const req = decodeRequest(rBytes);
+      const kinds = {};
+      if (req.kinds.textWidth?.length) kinds.textWidth = req.kinds.textWidth.map((r) => ({ resId: r.resId, px: 18 }));
+      if (req.kinds.fontVmet?.length) kinds.fontVmet = req.kinds.fontVmet.map((r) => ({ resId: r.resId, asc: 14, desc: 4 }));
+      if (req.kinds.fontInk?.length) kinds.fontInk = req.kinds.fontInk.map((r) => ({ resId: r.resId, asc: 11, desc: 3 }));
+      const ans = encodeAnswer({ batch: req.batch, kinds });
+      const ap = R._malloc(ans.length);
+      R.HEAPU8.set(ans, ap);
+      R._tsr2_provide(doc, ap, ans.length);
+      R._free(ap);
+    }
+    if (R._tsr_typeset(doc) !== 0) throw new Error('abi check did not converge');
+    for (const prod of ['html', 'dl', 'paged']) {
+      const pn = R.stringToNewUTF8(prod);
+      const txt = readStr(R._tsr2_get(doc, pn, 0));
+      R._free(pn);
+      if (!txt.length) throw new Error(`tsr2_get(doc, ${JSON.stringify(prod)}, 0) returned empty`);
+    }
+    const pnHtml = R.stringToNewUTF8('html');
+    const badOpts = R.stringToNewUTF8('{');
+    const badOut = readBin(R._tsr2_get(doc, pnHtml, badOpts));
+    R._free(badOpts);
+    if (badOut.length !== 0) throw new Error('tsr2_get accepted malformed optsJson');
+    const updP = R.stringToNewUTF8(JSON.stringify({ render: { idPrefix: 'x-' } }));
+    R._tsr2_set_config(doc, updP);
+    R._free(updP);
+    const htmlAfter = readStr(R._tsr2_get(doc, pnHtml, 0));
+    R._free(pnHtml);
+    if (!htmlAfter.includes('x-')) throw new Error('tsr2_get("html") did not reflect render.idPrefix update');
+  } finally {
+    R._tsr_doc_free(doc);
+  }
+}

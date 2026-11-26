@@ -88,7 +88,7 @@ if(EMSCRIPTEN)
   target_link_libraries(typesetter tsr_core)
   target_link_options(typesetter PRIVATE
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker,node
-    -sALLOW_MEMORY_GROWTH=1
+    -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=524288
     -sEXPORTED_FUNCTIONS=_malloc,_free
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,stringToNewUTF8,UTF8ToString,lengthBytesUTF8
     -sEXPORT_NAME=createTypesetter)
@@ -98,7 +98,7 @@ if(EMSCRIPTEN)
   target_link_libraries(typesetter_debug tsr_core)
   target_link_options(typesetter_debug PRIVATE
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node
-    -sALLOW_MEMORY_GROWTH=1
+    -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=524288
     -sEXPORTED_FUNCTIONS=_malloc,_free
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,stringToNewUTF8,UTF8ToString,lengthBytesUTF8
     -sEXPORT_NAME=createTypesetterDebug)

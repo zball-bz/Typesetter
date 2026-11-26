@@ -100,6 +100,8 @@ class BreakMemo {
   size_t bytes() const { return bytes_; }
 
  private:
+  friend BreakResult breakLinesCached(const HList& h, const ParShape& shape, const BreakParams& params,
+                                      BreakMemo* memo);
   struct Entry {
     std::string key;
     BreakResult result;
@@ -109,6 +111,8 @@ class BreakMemo {
   void erase(std::unordered_map<u64, Entry>::iterator it);
   std::unordered_map<u64, Entry> map_;
   std::list<u64> lru_;
+  std::vector<BItem> scratchItems_;
+  std::string scratchKey_;
   size_t bytes_ = 0;
   size_t budget_ = kBudgetBytes;
 };

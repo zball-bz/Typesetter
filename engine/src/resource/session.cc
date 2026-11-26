@@ -39,10 +39,21 @@ bool Session::configure(std::string_view json) {
 }
 
 u32 Session::metricKey(std::string_view canonical) {
-  auto it = mkIds_.find(std::string(canonical));
+  auto it = mkIds_.find(canonical);
   if (it != mkIds_.end()) return it->second;
+  const size_t cap = std::max<size_t>(4096, budget_ / 16);
+  if (mkIds_.size() >= 65536 || mkBytes_ > cap) {
+    mkIds_.clear();
+    vmets_.clear();
+    inks_.clear();
+    widths_[0].clear();
+    widths_[1].clear();
+    mkBytes_ = 0;
+    widthBytes_ = 0;
+  }
   const u32 id = (u32)mkIds_.size();
   mkIds_.emplace(std::string(canonical), id);
+  mkBytes_ += canonical.size() + 48;
   return id;
 }
 
@@ -89,7 +100,11 @@ bool Session::vmet(u32 mk, double& asc, double& desc) const {
   desc = it->second.second;
   return true;
 }
-void Session::putVmet(u32 mk, double asc, double desc) { vmets_[mk] = {asc, desc}; }
+void Session::putVmet(u32 mk, double asc, double desc) {
+  auto [it, fresh] = vmets_.try_emplace(mk, asc, desc);
+  if (fresh) mkBytes_ += 32;
+  else it->second = {asc, desc};
+}
 bool Session::ink(u32 mk, double& asc, double& desc) const {
   auto it = inks_.find(mk);
   if (it == inks_.end()) return false;
@@ -97,34 +112,61 @@ bool Session::ink(u32 mk, double& asc, double& desc) const {
   desc = it->second.second;
   return true;
 }
-void Session::putInk(u32 mk, double asc, double desc) { inks_[mk] = {asc, desc}; }
+void Session::putInk(u32 mk, double asc, double desc) {
+  auto [it, fresh] = inks_.try_emplace(mk, asc, desc);
+  if (fresh) mkBytes_ += 32;
+  else it->second = {asc, desc};
+}
 
 bool Session::tokens(std::string_view lang, std::string_view body, std::vector<CodeToken>& out) {
-  std::string k(lang);
-  k += '\0';
-  k.append(body);
-  auto it = tokens_.find(k);
+  tokProbe_.assign(lang);
+  tokProbe_ += '\0';
+  tokProbe_.append(body);
+  auto it = tokens_.find(std::string_view(tokProbe_));
   if (it == tokens_.end()) return false;
   out = it->second;
   return true;
 }
 void Session::putTokens(std::string_view lang, std::string_view body, const std::vector<CodeToken>& toks) {
-  if (tokens_.size() > 4096) tokens_.clear();  // bounded: eviction only costs a re-request
-  std::string k(lang);
-  k += '\0';
-  k.append(body);
-  tokens_[k] = toks;
+  const size_t cap = std::max<size_t>(4096, budget_ / 8);
+  if (tokens_.size() >= 4096 || tokenBytes_ > cap) {
+    tokens_.clear();
+    tokenBytes_ = 0;
+  }
+  tokProbe_.assign(lang);
+  tokProbe_ += '\0';
+  tokProbe_.append(body);
+  const size_t entryBytes = tokProbe_.size() + toks.size() * sizeof(CodeToken) + 64;
+  auto [it, fresh] = tokens_.try_emplace(tokProbe_, toks);
+  if (fresh) {
+    tokenBytes_ += entryBytes;
+  } else {
+    const size_t prevBytes = it->first.size() + it->second.size() * sizeof(CodeToken) + 64;
+    it->second = toks;
+    tokenBytes_ = tokenBytes_ >= prevBytes ? tokenBytes_ - prevBytes + entryBytes : entryBytes;
+  }
 }
 
 bool Session::hyph(std::string_view lang, std::shared_ptr<const HyphenDict>& out) const {
-  auto it = hyph_.find(std::string(lang));
+  auto it = hyph_.find(lang);
   if (it == hyph_.end()) return false;
   out = it->second;
   return true;
 }
 void Session::putHyph(std::string_view lang, std::shared_ptr<const HyphenDict> dict) {
-  if (hyph_.size() > 64) hyph_.clear();  // bounded: eviction only costs a re-request
-  hyph_[std::string(lang)] = std::move(dict);
+  const size_t cap = std::max<size_t>(4096, budget_ / 16);
+  if (hyph_.size() >= 64 || hyphBytes_ > cap) {
+    hyph_.clear();
+    hyphBytes_ = 0;
+  }
+  const size_t entryBytes = lang.size() + (dict ? dict->bytes() : 0) + 64;
+  auto [it, fresh] = hyph_.try_emplace(std::string(lang), std::move(dict));
+  if (fresh) {
+    hyphBytes_ += entryBytes;
+  } else {
+    const size_t prevBytes = it->first.size() + (it->second ? it->second->bytes() : 0) + 64;
+    hyphBytes_ = hyphBytes_ >= prevBytes ? hyphBytes_ - prevBytes + entryBytes : entryBytes;
+  }
 }
 
 bool Session::answerTokens(std::string_view lang, std::string_view body, std::vector<CodeToken>& out) const {

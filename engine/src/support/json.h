@@ -4,6 +4,7 @@
 // and its byte offset. Depth and size are bounded (hostile input is fuzzed:
 // fuzz_settings).
 #pragma once
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -215,6 +216,7 @@ class JsonReader {
     std::string tmp(s_.substr(st, i_ - st));
     v.t = JsonValue::T::Num;
     v.num = std::strtod(tmp.c_str(), nullptr);
+    if (!std::isfinite(v.num)) return fail("number out of range");
     return true;
   }
 };
@@ -242,7 +244,10 @@ inline void jsonDump(std::string& out, const JsonValue& v) {
   switch (v.t) {
     case JsonValue::T::Null: out += "null"; return;
     case JsonValue::T::Bool: out += v.b ? "true" : "false"; return;
-    case JsonValue::T::Num: appendf(out, "%.17g", v.num); return;
+    case JsonValue::T::Num:
+      if (!std::isfinite(v.num)) out += "null";
+      else appendf(out, "%.17g", v.num);
+      return;
     case JsonValue::T::Str: jsonString(out, v.str); return;
     case JsonValue::T::Arr:
       out += '[';

@@ -189,9 +189,13 @@ struct Sem {
       style += ";";
     } else if (st.sizeMul != 1.0f) {
       char buf[32];
-      style += "font-size:";
-      style.append(buf, (size_t)std::snprintf(buf, sizeof buf, "%gem", (double)st.sizeMul));
-      style += ";";
+      const int n = std::snprintf(buf, sizeof buf, "%gem", (double)st.sizeMul);
+      const size_t len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 1) : 0;
+      if (len) {
+        style += "font-size:";
+        style.append(buf, len);
+        style += ";";
+      }
     }
     if (st.weight && st.weight != 400 && st.weight != 700) {
       style += "font-weight:";

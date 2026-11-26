@@ -502,7 +502,8 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
 
 std::string dumpDisplayList(const LayoutResult& lr, const std::vector<TopBlock>& tops, const StyleTable& styles,
                             const Interner& strs, const PaintSettings& cfg) {
-  static const char* const kKind[] = {"line", "rule", "code", "raw", "math", "image"};
+  static const char* const kKind[] = {"line", "rule", "code", "raw", "math", "image", "frame"};
+  static_assert(std::size(kKind) == (size_t)FragKind::Frame + 1);
   static const char* const kRun[] = {"words", "chars", "glyph", "hyphen", "spacer",
                                      "math",  "image", "raw",   "code",   "cont"};
   (void)styles;

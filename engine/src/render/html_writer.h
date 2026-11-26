@@ -15,8 +15,10 @@
 // - Element ids are spelled by AnchorNamer only.
 #pragma once
 #include <unordered_map>
+#include <algorithm>
 #include <cassert>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -53,18 +55,23 @@ inline void escapeHtml(std::string& out, std::string_view s) {
 // with m·1000 < 2^63. The paint path formats every position and width; the
 // printf machinery was ~1.5 ms of an 87K document update in WASM.
 inline size_t fmtPxBuf(char (&buf)[48], double px) {
+  if (!std::isfinite(px)) {
+    std::memcpy(buf, "0px", 3);
+    return 3;
+  }
   u64 bits;
   std::memcpy(&bits, &px, 8);
   const bool neg = bits >> 63;
   const int bexp = (int)((bits >> 52) & 0x7FF);
   const u64 mant = bits & ((1ull << 52) - 1);
   size_t len = 0;
-  if (bexp == 0x7FF || bexp >= 1075) {  // inf, nan, or |px| >= 2^52: printf's own
+  if (bexp >= 1075) {  // |px| >= 2^52: printf's own
     int n = std::snprintf(buf, sizeof buf - 2, "%.3f", px);
-    len = n > 0 ? (size_t)n : 0;
-    if (len > sizeof buf - 3) len = sizeof buf - 3;
-    while (len > 0 && buf[len - 1] == '0') len--;
-    if (len > 0 && buf[len - 1] == '.') len--;
+    len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 3) : 0;
+    if (std::memchr(buf, '.', len)) {
+      while (len > 0 && buf[len - 1] == '0') len--;
+      if (len > 0 && buf[len - 1] == '.') len--;
+    }
   } else {
     const u64 m = bexp ? (mant | (1ull << 52)) : mant;
     const int shift = 1075 - (bexp ? bexp : 1);  // px = m / 2^shift

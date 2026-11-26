@@ -26,7 +26,7 @@ inline u64 fmix128(u64 k) {  // MurmurHash3's finalizer
 struct Hasher {  // MurmurHash3 x64_128's block step over 8-byte words
   u64 h1 = 0x9E3779B97F4A7C15ull, h2 = 0xC2B2AE3D27D4EB4Full;
   u64 len = 0;
-  void word(u64 k) {
+  void mixWord(u64 k) {
     u64 k1 = k * 0x87C37B91114253D5ull;
     k1 = rotl128(k1, 31) * 0x4CF5AD432745937Full;
     h1 ^= k1;
@@ -37,6 +37,9 @@ struct Hasher {  // MurmurHash3 x64_128's block step over 8-byte words
     h2 ^= k2;
     h2 = rotl128(h2, 31) + h1;
     h2 = h2 * 5 + 0x38495AB5;
+  }
+  void word(u64 k) {
+    mixWord(k);
     len += 8;
   }
   void bytes(const void* p, size_t nb) {
@@ -51,7 +54,8 @@ struct Hasher {  // MurmurHash3 x64_128's block step over 8-byte words
     if (nb) {
       u64 k = 0;
       std::memcpy(&k, c, nb);
-      word(k ^ ((u64)nb << 56));
+      mixWord(k ^ ((u64)nb << 56));
+      len += nb;
     }
   }
   void dbl(double v) {

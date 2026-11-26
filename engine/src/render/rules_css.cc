@@ -12,8 +12,9 @@ namespace {
 // could end it, its rule or the <style> element
 bool cssSafe(std::string_view v) {
   if (v.empty()) return false;
-  for (char c : v)
-    if (c == '{' || c == '}' || c == ';' || c == '<' || c == '>' || c == '\\' || c == '\n' || c == '\r' ||
+  if (v.find("/*") != std::string_view::npos || v.find("*/") != std::string_view::npos) return false;
+  for (unsigned char c : v)
+    if (c < 0x20 || c == '{' || c == '}' || c == ';' || c == '<' || c == '>' || c == '\\' ||
         c == '@' || c == '!')
       return false;
   return true;
@@ -195,7 +196,7 @@ struct Writer {
         case PropId::textSize:
           if (!sized) {  // one slot: the fold's last value
             sized = true;
-            if (st.sizePx > 0) decl("font-size", num("%gpx", st.sizePx));
+            if (st.sizePx > 0) decl("font-size", num("%gpx", st.sizePx * st.sizeMul));
             else if (st.sizeMul != 1.0f) decl("font-size", num("%gem", st.sizeMul));
           }
           break;
@@ -222,7 +223,12 @@ struct Writer {
         case PropId::blockIndent: decl("padding-inline-start", len(np.blockIndent)); break;
         case PropId::blockKeepWithNext: decl("break-after", np.keepWithNext ? "avoid" : "auto"); break;
         case PropId::listMarker:
-          if (np.listMarker) decl("list-style-type", strs.get(np.listMarker));
+          if (np.listMarker) {
+            const std::string_view mv = strs.get(np.listMarker);
+            const bool quotedSafe = cssSafe(mv) && mv.find('"') == std::string_view::npos &&
+                                    mv.find('\'') == std::string_view::npos;
+            if (quotedSafe) decl("list-style-type", "\"" + std::string(mv) + "\"");
+          }
           break;
         // (plan P3-14) the block trait group's CSS forms
         case PropId::keep:

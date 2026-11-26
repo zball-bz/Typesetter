@@ -29,8 +29,9 @@ inline void runCss(Tag& t, const Styling& st, double basePx, const Interner& str
     t.decl("text-decoration", std::string_view(buf, n));
   }
   if (st.weight && st.weight != 400 && st.weight != 700) {
-    char w[8];
-    t.decl("font-weight", std::string_view(w, (size_t)std::snprintf(w, sizeof w, "%u", (unsigned)st.weight)));
+    char w[16];
+    const int n = std::snprintf(w, sizeof w, "%u", (unsigned)st.weight);
+    if (n > 0) t.decl("font-weight", std::string_view(w, std::min<size_t>((size_t)n, sizeof w - 1)));
   }
 }
 

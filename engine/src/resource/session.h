@@ -64,6 +64,9 @@ class Session {
   struct Stats {
     u64 widthHits = 0, widthMisses = 0;
   } stats;
+  size_t liveBytes() const {
+    return widthBytes_ + mkBytes_ + tokenBytes_ + hyphBytes_ + breakMemo.bytes();
+  }
 
  private:
   struct SvHash {
@@ -76,11 +79,13 @@ class Session {
   // the previous generation moves to the current one (an LRU approximation)
   Map widths_[2];
   size_t widthBytes_ = 0;
-  std::string probe_;  // the lookup key: mk bytes + text
-  std::unordered_map<std::string, u32> mkIds_;
+  size_t mkBytes_ = 0, tokenBytes_ = 0, hyphBytes_ = 0;
+  std::string probe_;     // the lookup key: mk bytes + text
+  std::string tokProbe_;  // reusable lookup key for code tokens
+  std::unordered_map<std::string, u32, SvHash, std::equal_to<>> mkIds_;
   std::unordered_map<u32, std::pair<double, double>> vmets_, inks_;
-  std::unordered_map<std::string, std::vector<CodeToken>> tokens_;
-  std::unordered_map<std::string, std::shared_ptr<const HyphenDict>> hyph_;
+  std::unordered_map<std::string, std::vector<CodeToken>, SvHash, std::equal_to<>> tokens_;
+  std::unordered_map<std::string, std::shared_ptr<const HyphenDict>, SvHash, std::equal_to<>> hyph_;
   size_t budget_;
 };
 

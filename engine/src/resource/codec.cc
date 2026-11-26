@@ -162,7 +162,12 @@ bool decodeWire(const u8* p, size_t n, bool answer, WireBatch& out, std::string&
     out.strings.emplace_back((const char*)p + s.at, len);
     s.at += len;
   }
-  if (out.strings.empty()) out.strings.emplace_back();
+  if (out.strings.empty()) {
+    out.strings.emplace_back();
+  } else if (!out.strings[0].empty()) {
+    err = "string 0 must be empty";
+    return false;
+  }
   auto strOk = [&](u64 i) { return i < out.strings.size(); };
   if (!answer) {
     const u32 nMk = s.count(4 + 8 + 8 + 2 + 1 + 4 + 4 + 8);
@@ -193,19 +198,32 @@ bool decodeWire(const u8* p, size_t n, bool answer, WireBatch& out, std::string&
       err = "unknown resource kind " + std::to_string(k.kind);
       return false;
     }
-    const u32 rows = s.count(4);
+    const u8 nCols = answer ? info->nAns : info->nKey;
+    const ResCol* cols = answer ? info->ans : info->key;
+    size_t rowMin = 4 + (answer ? 6 : 0);
+    for (u8 c = 0; c < nCols; c++) rowMin += colSize(cols[c].type);
+    const u32 rows = s.count(rowMin);
+    if (!s.ok) break;
     k.rows.resize(rows);
     for (WireRow& r : k.rows) r.resId = s.u32_();
     if (answer) {
-      if ((size_t)rows * 2 > n - s.at) s.ok = false;
-      for (WireRow& r : k.rows) r.status = s.u8_();
+      if ((size_t)rows > (n - s.at) / 2) {
+        s.ok = false;
+        break;
+      }
+      for (WireRow& r : k.rows) {
+        r.status = s.u8_();
+        if (s.ok && r.status > 1) {
+          err = "invalid answer status";
+          return false;
+        }
+      }
       for (WireRow& r : k.rows) r.flags = s.u8_();
     }
-    const u8 nCols = answer ? info->nAns : info->nKey;
-    const ResCol* cols = answer ? info->ans : info->key;
     for (u8 c = 0; c < nCols && s.ok; c++) {
       const ColType t = cols[c].type;
-      if ((size_t)rows * colSize(t) > n - s.at) {
+      const size_t cs = colSize(t);
+      if (cs && (size_t)rows > (n - s.at) / cs) {
         s.ok = false;
         break;
       }
@@ -240,7 +258,10 @@ bool decodeWire(const u8* p, size_t n, bool answer, WireBatch& out, std::string&
         }
     }
     if (answer) {
-      if ((size_t)rows * 4 > n - s.at) s.ok = false;
+      if ((size_t)rows > (n - s.at) / 4) {
+        s.ok = false;
+        break;
+      }
       for (WireRow& r : k.rows) {
         r.msg = s.u32_();
         if (s.ok && !strOk(r.msg)) {

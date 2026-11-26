@@ -65,7 +65,9 @@ LineFit fitLine(i64 natural, i64 stretch, i64 shrink, bool fil, i64 width, const
     if (shrink <= 0) return {0, true};
     x = (double)slack / (double)shrink;
   }
-  if (x < -p.shrinkThreshold) return {0, true};
+  const double thresh = std::min(1.0, p.shrinkThreshold);
+  if (x < -thresh) return {0, true};
+  if (x < 0 && 1.0 + x <= 1e-12) return {p.cap, false};
   const double mapped = x < 0 ? p.shrinkCoeff * (1.0 / (1.0 + x) - 1.0) : x;
   const double c = powi(mapped, p.exponent < 1 ? 1 : p.exponent > 4 ? 4 : p.exponent);
   return {c < p.cap ? c : p.cap, false};
@@ -216,6 +218,13 @@ struct Search {
           pool.push_back({bi, s.line, s.val, s.parent, s.overfull});
           next.push_back((u32)pool.size() - 1);
         }
+      static constexpr size_t kMaxActiveNodes = 256;
+      if (next.size() > kMaxActiveNodes) {
+        std::nth_element(next.begin(), next.begin() + kMaxActiveNodes, next.end(), [&](u32 a, u32 b) {
+          return better(pool[a].val, pool[a].line, a, pool[b].val, pool[b].line, b);
+        });
+        next.resize(kMaxActiveNodes);
+      }
       active.swap(next);
       if (active.empty()) return ~0u;  // nothing reaches further
     }
@@ -254,7 +263,7 @@ BreakResult breakItems(const std::vector<BItem>& it, u32 nItems, const ParShape&
     res.pass = 2;
   }
   if (best == ~0u) {
-    best = search.run(kNoTolerance, params.emergencyStretch, true);
+    best = search.run(kNoTolerance, tol ? params.emergencyStretch : 0, true);
     res.pass = 3;
   }
   if (best == ~0u) {  // only an empty active list: nothing to break
@@ -351,12 +360,16 @@ void BreakMemo::erase(std::unordered_map<u64, Entry>::iterator it) {
 }
 
 BreakResult breakLinesCached(const HList& h, const ParShape& shape, const BreakParams& params, BreakMemo* memo) {
-  static std::vector<BItem> items;  // scratch: rebuilt per call
-  hlistToItems(h, items);
   const u32 nItems = (u32)h.items.size();
-  if (!memo) return breakItems(items, nItems, shape, params);
+  if (!memo) {
+    std::vector<BItem> items;
+    hlistToItems(h, items);
+    return breakItems(items, nItems, shape, params);
+  }
+  std::vector<BItem>& items = memo->scratchItems_;
+  hlistToItems(h, items);
   // the complete input, serialized: the key bytes compared on a hit
-  static std::string key;
+  std::string& key = memo->scratchKey_;
   key.assign((const char*)items.data(), items.size() * sizeof(BItem));  // no padding (items.h static_assert)
   auto put = [&](const void* p, size_t n) { key.append((const char*)p, n); };
   put(&nItems, 4);

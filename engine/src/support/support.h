@@ -213,21 +213,41 @@ struct DiagSink {
 };
 
 // --- utf8 ---
-// Decodes the codepoint at i, advances i. Invalid bytes decode as themselves.
+// Decodes the codepoint at i, advances i. Rejects overlong sequences,
+// surrogates, and out-of-range scalars, advancing 1 byte and returning U+FFFD.
 inline u32 utf8Next(std::string_view s, u32& i) {
-  u8 c = (u8)s[i++];
+  const u32 start = i;
+  const u8 c = (u8)s[i++];
   if (c < 0x80) return c;
-  u32 cp = 0;
+  u32 cp = 0, minCp = 0;
   int extra = 0;
-  if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; extra = 1; }
-  else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; }
-  else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; }
-  else return c;
+  if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; extra = 1; minCp = 0x80; }
+  else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; minCp = 0x800; }
+  else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; minCp = 0x10000; }
+  else { return 0xFFFDu; }
+  if (start + 1u + (u32)extra > s.size()) {
+    i = start + 1;
+    return 0xFFFDu;
+  }
   for (int k = 0; k < extra; k++) {
-    if (i >= s.size() || ((u8)s[i] & 0xC0) != 0x80) return c;
-    cp = (cp << 6) | ((u8)s[i++] & 0x3F);
+    const u8 b = (u8)s[i++];
+    if ((b & 0xC0) != 0x80) {
+      i = start + 1;
+      return 0xFFFDu;
+    }
+    cp = (cp << 6) | (b & 0x3F);
+  }
+  if (cp < minCp || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+    i = start + 1;
+    return 0xFFFDu;
   }
   return cp;
+}
+
+inline u32 utf16Len(std::string_view s) {
+  u32 n = 0;
+  for (u32 i = 0; i < s.size();) n += utf8Next(s, i) > 0xFFFF ? 2u : 1u;
+  return n;
 }
 
 // (Character classes: shape/textrules.h, plan P1-11.)

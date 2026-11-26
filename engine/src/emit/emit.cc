@@ -1631,11 +1631,21 @@ struct Emitter {
         }
         const GridData& full = it->second;
         const u32 lo = std::min(ls.lineLo, (u32)full.lines.size()), hi = std::min(ls.lineHi, (u32)full.lines.size());
-        g = full;
+        g.features = full.features;
+        g.codeStyle = full.codeStyle;
+        g.wrap = full.wrap;
+        g.chRef = full.chRef;
+        g.cjkChRef = full.cjkChRef;
+        g.lineNo = full.lineNo;
+        g.hlLines = full.hlLines;
+        g.snap = full.snap;
         g.lines.assign(full.lines.begin() + lo, full.lines.begin() + hi);
         g.lineSpans.clear();
         if (full.lineSpans.size() == full.lines.size())
           g.lineSpans.assign(full.lineSpans.begin() + lo, full.lineSpans.begin() + hi);
+        g.wideFlips.clear();
+        if (full.wideFlips.size() == full.lines.size())
+          g.wideFlips.assign(full.wideFlips.begin() + lo, full.wideFlips.begin() + hi);
         g.firstLine = lo;
         return;
       }

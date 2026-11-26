@@ -31,9 +31,14 @@
 #include "../src/math/ir.h"
 #include "../src/math/font.h"
 #include "../src/math/env.h"
+#include <cmath>
+#include <limits>
+#include <memory>
+
 #include "../src/api/driver.h"
 #include "../src/render/html_writer.h"
 #include "../src/render/math_html.h"
+#include "../src/render/rules_css.h"
 #include "../src/code/native_tokens.h"
 #include "../src/measure/mock.h"
 #include "contract.h"
@@ -599,26 +604,26 @@ static void unitResources(const fs::path& root) {
     // the Session (plan P1-21): a second document on a warm Session asks
     // its host for nothing it already answered — widths, vertical metrics,
     // the image's size aside (a Host-cached kind) — and breaks from the memo
-    Session sess;
+    auto sess = std::make_shared<Session>();
     ProviderSet p = mockProviders();
     Doc a, b;
-    a.attach(&sess);
-    b.attach(&sess);
-    CHECK(fresh(a) && driveToCompletion(a, p) && sess.refs == 2);
+    a.attach(sess);
+    b.attach(sess);
+    CHECK(fresh(a) && driveToCompletion(a, p) && sess->refs == 2);
     CHECK(fresh(b) && b.typeset() == Doc::Status::NeedMeasure);
     std::string req, err;
     b.requests(req);
     WireBatch q;
     CHECK(decodeWire((const u8*)req.data(), req.size(), false, q, err));
     for (const WireKind& k : q.kinds) CHECK(k.kind == (u16)ResKind::boxInfo);
-    const size_t memoBytes = sess.breakMemo.bytes();
-    CHECK(driveToCompletion(b, p) && b.render() == a.render() && sess.breakMemo.bytes() == memoBytes);
-    CHECK(sess.stats.widthHits > 0);
+    const size_t memoBytes = sess->breakMemo.bytes();
+    CHECK(driveToCompletion(b, p) && b.render() == a.render() && sess->breakMemo.bytes() == memoBytes);
+    CHECK(sess->stats.widthHits > 0);
     // an answerer the host disables leaves the kind to the host
     Session own;
     CHECK(own.configure(R"({"answerers":{"codeTokens.tsm":false}})"));
     std::vector<CodeToken> toks;
-    CHECK(!own.answerTokens("tsm", "= a", toks) && sess.answerTokens("tsm", "= a", toks) && !toks.empty());
+    CHECK(!own.answerTokens("tsm", "= a", toks) && sess->answerTokens("tsm", "= a", toks) && !toks.empty());
   }
   {
     // (plan P4-06; D-X09) a language's patterns: asked for before anything
@@ -627,7 +632,7 @@ static void unitResources(const fs::path& root) {
     // host has none for included
     std::string hops;
     readFile(root / "test" / "fixtures" / "doc" / "hyphen-langs-diag.ops", hops);
-    Session sess;
+    auto sess = std::make_shared<Session>();
     ProviderSet p = mockProviders((root / "test" / "hyph").string());
     std::vector<std::string> asked;
     auto inner = p.hyph;
@@ -636,7 +641,7 @@ static void unitResources(const fs::path& root) {
       return inner(lang, out);
     };
     auto ingest = [&](Doc& d) {
-      d.attach(&sess);
+      d.attach(sess);
       d.configure(R"({"host": {"width": 300}, "doc": {"lang": "en"}})");
       return d.ingest((const u8*)hops.data(), hops.size());
     };
@@ -2969,6 +2974,352 @@ static void unitHtmlWriter() {
 #endif
 }
 
+static void unitPhase1AFixes(const fs::path& root) {
+  auto makeParaOps = [](std::string_view text) {
+    std::string body;
+    auto varint = [&](std::string& dst, u64 x) {
+      while (x > 127) {
+        dst += (char)((x & 127) | 128);
+        x >>= 7;
+      }
+      dst += (char)x;
+    };
+    body += (char)Op::MAKE_TEXT;
+    varint(body, 0);
+    body += (char)Op::MAKE_NODE;
+    varint(body, (u64)Kind::para);
+    varint(body, 0);  // nargs
+    varint(body, 1);  // nkids
+    varint(body, 0);
+    body += (char)Op::EMIT;
+    varint(body, 1);
+
+    std::string out = "TSOP";
+    out += (char)OPS_VERSION;
+    varint(out, 1);  // nStrings
+    varint(out, text.size());
+    varint(out, 3);  // nOps
+    out.append(text.data(), text.size());
+    varint(out, text.size());
+    out += body;
+    return out;
+  };
+  auto makeSpanTableOps = []() {
+    std::vector<std::string_view> strs = {"a", "b", "c", "d"};
+    std::string blob = "abcd";
+    std::string ops;
+    u64 nOps = 0;
+    auto varint = [&](std::string& dst, u64 x) {
+      while (x > 127) {
+        dst += (char)((x & 127) | 128);
+        x >>= 7;
+      }
+      dst += (char)x;
+    };
+    auto mkText = [&](u64 s) {
+      ops += (char)Op::MAKE_TEXT;
+      varint(ops, s);
+      nOps++;
+    };
+    auto mkNode = [&](Kind k, const std::vector<std::pair<ArgK, double>>& args, const std::vector<u64>& kids) {
+      ops += (char)Op::MAKE_NODE;
+      varint(ops, (u64)k);
+      varint(ops, args.size());
+      for (const auto& [ak, val] : args) {
+        varint(ops, (u64)ak);
+        ops += (char)ArgTag::Num;
+        char buf[8];
+        std::memcpy(buf, &val, 8);
+        ops.append(buf, 8);
+      }
+      varint(ops, kids.size());
+      for (u64 id : kids) varint(ops, id);
+      nOps++;
+    };
+    for (u64 i = 0; i < 4; i++) mkText(i);                // 0..3
+    for (u64 i = 0; i < 4; i++) mkNode(Kind::para, {}, {i});  // 4..7
+    mkNode(Kind::tcell, {}, {4});                             // 8: (0,0)
+    mkNode(Kind::tcell, {{ArgK::rowspan, 999999.0}}, {5});    // 9: (0,1), clamped to totalRows-0 = 2
+    mkNode(Kind::tcell, {{ArgK::colspan, 2.0}}, {6});         // 10: skips col 0..1 because col 1 busy -> (1,2)
+    mkNode(Kind::tcell, {{ArgK::colspan, 999999.0}}, {7});    // 11: schema clamps to 64 -> (1,4)
+    mkNode(Kind::trow, {}, {8, 9});                           // 12
+    mkNode(Kind::trow, {}, {10, 11});                         // 13
+    mkNode(Kind::table, {{ArgK::cols, 2.0}}, {12, 13});       // 14
+    ops += (char)Op::EMIT;
+    varint(ops, 14);
+    nOps++;
+
+    std::string out = "TSOP";
+    out += (char)OPS_VERSION;
+    varint(out, strs.size());
+    varint(out, blob.size());
+    varint(out, nOps);
+    out += blob;
+    u64 off = 0;
+    for (std::string_view s : strs) {
+      off += s.size();
+      varint(out, off);
+    }
+    out += ops;
+    return out;
+  };
+
+  // 1. hash128 distinguishes differing tail lengths with identical prefix bytes
+  {
+    const char b1[] = {0x07};
+    const char b2[] = {0x07, 0x07};
+    CHECK(!(hash128(std::string_view(b1, 1)) == hash128(std::string_view(b2, 2))));
+  }
+
+  // 2. JsonReader rejects overflow numbers (non-finite) and raw NUL, round-trips escaped \u0000
+  {
+    JsonReader rd;
+    JsonValue v;
+    CHECK(!rd.parse(R"({"a":1e500})", v));
+    CHECK(!rd.parse(R"({"a":-1e500})", v));
+    CHECK(!rd.parse(std::string_view("{\"a\":\"\0\"}", 9), v));
+    CHECK(rd.parse("{\"a\":\"\\u0000\"}", v) && v.get("a") && v.get("a")->str.size() == 1 &&
+          v.get("a")->str[0] == '\0');
+  }
+
+  // 3. utf8Next rejects overlongs, lone surrogates, >U+10FFFF; utf16Len handles BMP + supplementary
+  {
+    u32 i = 0;
+    CHECK(utf8Next("\xC0\x80", i) == 0xFFFDu && i == 1);
+    i = 0;
+    CHECK(utf8Next("\xED\xA0\x80", i) == 0xFFFDu && i == 1);
+    i = 0;
+    CHECK(utf8Next("\xF4\x90\x80\x80", i) == 0xFFFDu && i == 1);
+    CHECK(utf16Len("a\xF0\x9D\x90\x80z") == 4);
+  }
+
+  // 4. decodeWire rejects non-empty strings[0] and invalid status values (> 1)
+  {
+    WireBatch bad0, out;
+    bad0.batch = 1;
+    bad0.strings[0] = "evil";
+    std::string enc, err;
+    encodeWire(bad0, true, enc);
+    CHECK(!decodeWire((const u8*)enc.data(), enc.size(), true, out, err));
+
+    WireBatch badStatus;
+    badStatus.batch = 2;
+    WireKind& wk = badStatus.kinds.emplace_back();
+    wk.kind = (u16)ResKind::codeTokens;
+    wk.rows.resize(1);
+    wk.rows[0].status = 2;
+    enc.clear();
+    encodeWire(badStatus, true, enc);
+    CHECK(!decodeWire((const u8*)enc.data(), enc.size(), true, out, err));
+  }
+
+  // 5. Shared shared_ptr<Session> outlives destroyed parent Doc via forkInto & enforces byte budget
+  {
+    ProviderSet p = mockProviders();
+    Doc child;
+    auto sess = std::make_shared<Session>(8192);
+    {
+      Doc parent;
+      parent.attach(sess);
+      CHECK(parent.configure(R"({"host":{"width":360}})") == 0);
+      const std::string ops = makeParaOps("Alpha beta gamma delta.");
+      CHECK(parent.ingest((const u8*)ops.data(), ops.size()));
+      CHECK(driveToCompletion(parent, p));
+      CHECK(parent.forkInto(child, R"({"host":{"width":280}})"));
+    }
+    CHECK(driveToCompletion(child, p) && !child.render().empty());
+
+    // Heavy key churn stays bounded near the 8 KiB budget
+    for (int k = 0; k < 120; k++) {
+      Doc churn;
+      churn.attach(sess);
+      CHECK(churn.configure(R"({"host":{"width":360}})") == 0);
+      std::string word(64, 'a');
+      word += std::to_string(k * 997);
+      const std::string ops = makeParaOps("Churn " + word + " end.");
+      CHECK(churn.ingest((const u8*)ops.data(), ops.size()));
+      CHECK(driveToCompletion(churn, p));
+    }
+    CHECK(sess->liveBytes() < 64u * 1024u);
+  }
+
+  // 6 & 8 & 9. Fixture-backed branch invalidation, Frame DL, and snapKerning grid paging
+  if (!root.empty()) {
+    ProviderSet p = mockProviders(g_hyphDir);
+    std::string thmOps;
+    CHECK(readFile(root / "test" / "fixtures" / "style" / "theorem.ops", thmOps));
+
+    // 6. Keyed branch invalidation + partial Measure reset
+    {
+      Doc doc;
+      doc.attach(std::make_shared<Session>());
+      CHECK(doc.configure(R"({"host":{"width":360}})") == 0);
+      CHECK(doc.ingest((const u8*)thmOps.data(), thmOps.size()));
+      CHECK(driveToCompletion(doc, p));
+      const std::string h1 = doc.render();
+      CHECK(h1.find("alt-") == std::string::npos);
+
+      CHECK(doc.configure(R"({"render":{"idPrefix":"alt-"}})") == 0);
+      const std::string h2 = doc.render();
+      CHECK(h2.find("alt-") != std::string::npos && h2 != h1);
+
+      const std::string p1 = doc.renderPaged(180.0);
+      CHECK(doc.productReady("paged"));
+      CHECK(doc.configure(R"({"page":{"height":420}})") == 0);
+      const std::string p2 = doc.renderPaged(420.0);
+      CHECK(p2 != p1);
+
+      CHECK(doc.faces.count() > 0);
+      CHECK(doc.configure(R"({"host":{"loadedFaces":"Crimson Text|400|normal|mock.woff2"}})") == Doc::kRebuild);
+
+      // Partial Emit/Measure reset while validThrough == BoxTree (mid-pull)
+      Doc partial;
+      CHECK(partial.configure(R"({"host":{"width":360}})") == Doc::kApplied);
+      CHECK(partial.ingest((const u8*)thmOps.data(), thmOps.size()));
+      CHECK(partial.typeset() == Doc::Status::NeedMeasure);
+      CHECK(partial.faces.count() > 0);
+      CHECK(partial.configure(R"({"host":{"loadedFaces":"Crimson Text|400|normal|mock.woff2"}})") == Doc::kApplied);
+      CHECK(partial.faces.count() == 0);
+      CHECK(driveToCompletion(partial, p) && !partial.render().empty());
+
+      Doc partialEmit;
+      CHECK(partialEmit.configure(R"({"host":{"width":360}})") == Doc::kApplied);
+      CHECK(partialEmit.ingest((const u8*)thmOps.data(), thmOps.size()));
+      CHECK(partialEmit.typeset() == Doc::Status::NeedMeasure);
+      CHECK(partialEmit.done(Stage::Emit));
+      CHECK(partialEmit.configure(R"({"doc":{"cjkJustify":0.5}})") == Doc::kRebuild);
+
+      std::string rawOps;
+      CHECK(readFile(root / "test" / "fixtures" / "region" / "raw-host-diag.ops", rawOps));
+      Doc partialMidEmit;
+      CHECK(partialMidEmit.configure(R"({"host":{"width":360}})") == Doc::kApplied);
+      CHECK(partialMidEmit.ingest((const u8*)rawOps.data(), rawOps.size()));
+      CHECK(partialMidEmit.typeset() == Doc::Status::NeedMeasure);
+      CHECK(!partialMidEmit.done(Stage::Emit) && !partialMidEmit.emitted.empty());
+      CHECK(partialMidEmit.configure(R"({"doc":{"cjkJustify":0.5}})") == Doc::kApplied);
+      CHECK(partialMidEmit.tops.empty() && partialMidEmit.emitted.empty() && partialMidEmit.faces.count() == 0);
+      CHECK(driveToCompletion(partialMidEmit, p) && !partialMidEmit.render().empty());
+    }
+
+    // 8. dumpDisplayList handles FragKind::Frame without OOB access
+    {
+      Doc doc;
+      CHECK(doc.configure(R"({"host":{"width":400}})") == 0);
+      CHECK(doc.ingest((const u8*)thmOps.data(), thmOps.size()));
+      CHECK(driveToCompletion(doc, p));
+      const std::string dl = doc.product("dl");
+      CHECK(dl.find("frame") != std::string::npos);
+    }
+
+    // 9. Two-track codeTable with CJK + Latin snapKerning slices wideFlips cleanly across pages
+    {
+      std::string snapOps;
+      CHECK(readFile(root / "test" / "fixtures" / "code" / "snap.ops", snapOps));
+      Doc doc;
+      CHECK(doc.configure(R"({"host":{"width":220},"code":{"snapKerning":true}})") == 0);
+      CHECK(doc.ingest((const u8*)snapOps.data(), snapOps.size()));
+      CHECK(driveToCompletion(doc, p));
+      const std::string paged = doc.renderPaged(45.0);
+      CHECK(paged.find("tsr-page") != std::string::npos && !paged.empty());
+    }
+  }
+
+  // 7. penThousandths saturation & BreakMemo extreme shrink guard (1 + x <= 1e-12)
+  {
+    CHECK(penThousandths(1e9f) == 100000000 && penThousandths(-1e9f) == -100000000);
+    BreakParams bp;
+    bp.cost.shrinkThreshold = 2.0;  // clamped to <= 1.0
+    HB hb(256);
+    hb.box(10000).glue(256, 1.0f).box(9744);  // natural 20000, max shrink 256 -> x = -1.0 at width 19744
+    BreakResult rExact = breakLinesCached(hb.h, ParShape{19744}, bp, nullptr);
+    BreakResult rOver = breakLinesCached(hb.h, ParShape{19743}, bp, nullptr);
+    CHECK(std::isfinite(rExact.cost) && std::isfinite(rOver.cost));
+  }
+
+  // 10. Table clamps huge colspan/rowspan and avoids overlapping spanned cells via rangeBusy
+  {
+    ProviderSet p = mockProviders();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":400}})") == 0);
+    const std::string ops = makeSpanTableOps();
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+    CHECK(driveToCompletion(doc, p) && !doc.render().empty());
+    CHECK(doc.boxtree.tops.size() == 1 && doc.boxtree.tops[0].tables.size() == 1);
+    const auto& pl = doc.boxtree.tops[0].tables[0].place;
+    bool hasTall = false, hasShift = false, hasWide = false, overlapsBusy = false;
+    for (const CellPlace& cp : pl) {
+      if (cp.row == 0 && cp.col == 1 && cp.rowspan == 2) hasTall = true;
+      if (cp.row == 1 && cp.col == 2 && cp.colspan == 2) hasShift = true;
+      if (cp.row == 1 && cp.col == 4 && cp.colspan == 64) hasWide = true;
+      if (cp.row == 1 && cp.col <= 1 && cp.col + cp.colspan > 1) overlapsBusy = true;
+    }
+    CHECK(hasTall && hasShift && hasWide && !overlapsBusy);
+  }
+
+  // 11. rulesToCss blocks /* */ injection, quotes list-style-type, multiplies sizePx * sizeMul
+  {
+    Arena a;
+    Interner strs{a};
+    DiagSink diags;
+    ContentTree tree;
+    Cascade c{strs};
+    auto rules = parseRules(
+        R"([[{"class":"inj"},{"listMarker":"disc /*evil*/"}],[{"class":"ok"},{"listMarker":"square"}]])",
+        strs, diags, "test");
+    StyleRule scaled;
+    scaled.sel.cls = strs.intern("scaled");
+    scaled.patch.push_back(ArgVal{ArgK::sizePx, ArgTag::Num, 20.0, 0, 0});
+    scaled.patch.push_back(ArgVal{ArgK::size, ArgTag::Str, 0, strs.intern("1.5em"), 0});
+    rules.push_back(std::move(scaled));
+    c.setBase({}, std::move(rules));
+    const std::string css = rulesToCss(c, tree, strs, &diags);
+    CHECK(css.find("/*evil*/") == std::string::npos);
+    CHECK(css.find("list-style-type:\"square\"") != std::string::npos);
+    CHECK(css.find("font-size:30px") != std::string::npos);
+  }
+
+  // 12. fmtPxBuf outputs 0px for non-finite values and preserves integer zeros on 1e16
+  {
+    char b[48];
+    CHECK(std::string(b, fmtPxBuf(b, std::numeric_limits<double>::quiet_NaN())) == "0px");
+    CHECK(std::string(b, fmtPxBuf(b, std::numeric_limits<double>::infinity())) == "0px");
+    CHECK(std::string(b, fmtPxBuf(b, 1e16)) == "10000000000000000px");
+  }
+
+  // 13. writeMathSpan gives distinct data-copy-group for empty spans and clamps data-s/e against underflow
+  {
+    Arena a;
+    Interner strs{a};
+    DiagSink diags;
+    MathBox* bx = layoutMathFormula("x", false, 16, a, strs, diags, Span{0, 0});
+    MathBox* by = layoutMathFormula("y", false, 16, a, strs, diags, Span{0, 0});
+    std::string hx, hy, hu, hp;
+    MathSpanOpts ox, oy, ou, op;
+    writeMathSpan(hx, bx, "x", strs, ox);
+    writeMathSpan(hy, by, "y", strs, oy);
+    auto extractGroup = [](const std::string& h) -> std::string {
+      const std::string k = "data-copy-group=\"";
+      size_t p = h.find(k);
+      if (p == std::string::npos) return {};
+      p += k.size();
+      size_t e = h.find('"', p);
+      return e == std::string::npos ? std::string{} : h.substr(p, e - p);
+    };
+    const std::string gx = extractGroup(hx), gy = extractGroup(hy);
+    CHECK(!gx.empty() && !gy.empty() && gx != gy);
+
+    ou.span = Span{2, 5};
+    ou.srcBase = 10;
+    writeMathSpan(hu, bx, "x", strs, ou);
+    CHECK(hu.find("data-s=\"0\"") != std::string::npos && hu.find("data-e=\"0\"") != std::string::npos);
+
+    op.span = Span{2, 15};
+    op.srcBase = 10;
+    writeMathSpan(hp, bx, "x", strs, op);
+    CHECK(hp.find("data-s=\"0\"") != std::string::npos && hp.find("data-e=\"5\"") != std::string::npos);
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -2987,6 +3338,7 @@ int main(int argc, char** argv) {
   unitMathStretch();
   unitMathSegments();
   unitMathComprehensive();
+  unitPhase1AFixes(fs::path(root));
   unitGrid();
   unitFragment();
   unitImageSrc();
@@ -3269,9 +3621,9 @@ int main(int argc, char** argv) {
         // warm == fresh (plan P1-21): the same document on a Session warmed
         // by every fixture before it reproduces the fresh build exactly
         {
-          static Session warmSession;
+          static auto warmSession = std::make_shared<Session>();
           Doc warm;
-          warm.attach(&warmSession);
+          warm.attach(warmSession);
           warm.configure(profile);
           warm.configure(fx.settings);
           warm.compile(source);

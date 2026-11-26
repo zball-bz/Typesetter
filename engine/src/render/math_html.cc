@@ -72,21 +72,32 @@ void mathLeaves(std::string& out, const MathBox* b, const Interner& strs,
 // P3-27, D-R04) its accessible name: role=math, the source as aria-label.
 // what makes a span the formula: what copy takes of it (once per group), its
 // accessible name, its source span
+static u32 copyGroupHash(std::string_view s) {
+  u32 h = 2166136261u;
+  for (unsigned char c : s) h = (h ^ c) * 16777619u;
+  return 0x80000000u | (h ? h : 1u);
+}
+
 static void formulaAttrs(Tag& t, std::string_view srcAsWritten, const MathSpanOpts& o) {
   t.attrSafe("data-syn", "math");
   std::string src = o.display ? "$ " : "$";
   src += srcAsWritten;
   src += o.display ? " $" : "$";
   t.attr("data-copy", src);
-  t.num("data-copy-group", 0x80000000u | (o.span.empty() ? o.group : o.span.start));
+  const u32 group = !o.span.empty() ? (0x80000000u | o.span.start)
+                  : o.group         ? (0x80000000u | o.group)
+                                    : copyGroupHash(srcAsWritten);
+  t.num("data-copy-group", group);
   if (o.label) {
     t.attrSafe("role", "math");
     t.attr("aria-label", srcAsWritten);
   }
   if (o.hidden) t.attrSafe("aria-hidden", "true");
   if (!o.span.empty()) {
-    t.num("data-s", o.span.start - o.srcBase);
-    t.num("data-e", o.span.end - o.srcBase);
+    const u32 s = o.span.start >= o.srcBase ? o.span.start - o.srcBase : 0;
+    const u32 e = o.span.end >= o.srcBase ? o.span.end - o.srcBase : s;
+    t.num("data-s", s);
+    t.num("data-e", e);
   }
 }
 

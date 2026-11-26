@@ -542,8 +542,18 @@ class Builder {
           const ContentNode* cell;
           CellPlace p;
         };
+        u32 totalRows = 0;
+        for (const ContentNode* row : n->kids)
+          if (row->kind == Kind::trow) totalRows++;
         std::vector<At> at;
         std::vector<std::vector<char>> used;
+        auto rangeBusy = [&](u32 rowIdx, u32 colStart, u32 span) {
+          if (rowIdx >= used.size()) return false;
+          const size_t lim = std::min<size_t>(used[rowIdx].size(), (size_t)colStart + span);
+          for (size_t cc = colStart; cc < lim; cc++)
+            if (used[rowIdx][cc]) return true;
+          return false;
+        };
         u32 r = 0;
         for (const ContentNode* row : n->kids) {
           if (row->kind != Kind::trow) continue;
@@ -551,18 +561,19 @@ class Builder {
           u32 c = 0;
           for (const ContentNode* cell : row->kids) {
             if (cell->kind != Kind::tcell) continue;
-            while (c < used[r].size() && used[r][c]) c++;
             CellPlace p;
+            p.colspan = (u32)std::clamp(attrInt(cell, ArgK::colspan, 1), 1, 64);
+            const u32 maxRows = std::min<u32>(1000u, totalRows > r ? totalRows - r : 1u);
+            p.rowspan = (u32)std::clamp(attrInt(cell, ArgK::rowspan, 1), 1, (int)maxRows);
+            while (rangeBusy(r, c, p.colspan)) c++;
             p.row = r;
             p.col = c;
-            p.colspan = (u32)std::max(1, attrInt(cell, ArgK::colspan, 1));
-            p.rowspan = (u32)std::max(1, attrInt(cell, ArgK::rowspan, 1));
             const std::string_view al = strs.get(attrStr(cell, ArgK::align));
             p.halign = al.size() == 1 ? (u8)al[0] : 0;
             const int va = attrEnum(cell, ArgK::valign, strs);  // top | middle | bottom
             p.valign = va == 2 ? CellPlace::V::Middle : va == 3 ? CellPlace::V::Bottom : CellPlace::V::Top;
+            if (used.size() < r + p.rowspan) used.resize(r + p.rowspan);
             for (u32 rr = r; rr < r + p.rowspan; rr++) {
-              if (used.size() <= rr) used.resize(rr + 1);
               if (used[rr].size() < c + p.colspan) used[rr].resize(c + p.colspan, 0);
               for (u32 cc = c; cc < c + p.colspan; cc++) used[rr][cc] = 1;
             }

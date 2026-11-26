@@ -44,9 +44,16 @@ static_assert(std::has_unique_object_representations_v<BItem>);
 
 // The one conversion from the emit-side float penalty (kPenInf = never,
 // -kPenInf = a forced break: a hard line break, plan P1-13).
+constexpr i32 kMaxStoredPen = 100'000'000;
 inline bool penForbidden(float p) { return !(p < kPenInf); }
 inline bool penForced(float p) { return p <= -kPenInf; }
-inline i32 penThousandths(float p) { return (i32)std::lround((double)p * 1000.0); }
+inline i32 penThousandths(float p) {
+  if (!std::isfinite(p)) return p < 0 ? -kMaxStoredPen : kMaxStoredPen;
+  const double scaled = std::round((double)p * 1000.0);
+  if (scaled >= (double)kMaxStoredPen) return kMaxStoredPen;
+  if (scaled <= -(double)kMaxStoredPen) return -kMaxStoredPen;
+  return (i32)std::llround(scaled);
+}
 
 inline void hlistToItems(const HList& h, std::vector<BItem>& out) {
   out.clear();

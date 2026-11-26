@@ -339,8 +339,9 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       runCss(t, sty, basePx, strs);
       if (d.lh > 0) {  // (plan P3-19) a user family's content height
         char buf[32];
-        const int len = std::snprintf(buf, sizeof buf, "%.4f", (double)d.lh);
-        t.decl("line-height", std::string_view(buf, (size_t)len));
+        const int n = std::snprintf(buf, sizeof buf, "%.4f", (double)d.lh);
+        const size_t len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 1) : 0;
+        if (len) t.decl("line-height", std::string_view(buf, len));
       }
       if (d.fit == DLRun::Fit::Pinned) {
         t.decl("display", "inline-block").decl("text-align", "center").px("width", d.widthPx);

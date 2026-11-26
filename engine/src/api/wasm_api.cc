@@ -27,6 +27,12 @@ struct WasmDoc {
   std::string productOut;  // (plan P3-21) tsr2_product
 };
 
+struct WasmSession {
+  std::shared_ptr<Session> s;
+};
+
+static const u8 kEmptyBin[4] = {0, 0, 0, 0};
+
 void jsonEscapeInto(std::string& out, std::string_view s) {
   for (unsigned char c : s) {
     switch (c) {
@@ -50,6 +56,7 @@ TSR_EXPORT void tsr_doc_free(WasmDoc* d) { delete d; }
 // docs/settings-table.md). 0 = applied; diagnostics name unknown paths and
 // bad values.
 TSR_EXPORT int tsr2_set_config(WasmDoc* d, const char* json) {
+  if (!d) return 1;
   return d->doc.configure(json ? std::string_view(json) : std::string_view{});
 }
 
@@ -60,6 +67,7 @@ TSR_EXPORT int tsr2_set_config(WasmDoc* d, const char* json) {
 // (except for metrics when the patch changes measurement). Null when the
 // patch needs re-execution (5) or the source was never ingested.
 TSR_EXPORT WasmDoc* tsr2_doc_fork(WasmDoc* d, const char* patchJson) {
+  if (!d) return nullptr;
   WasmDoc* f = new WasmDoc();
   if (!d->doc.forkInto(f->doc, patchJson ? std::string_view(patchJson) : std::string_view("{}"))) {
     delete f;
@@ -71,6 +79,7 @@ TSR_EXPORT WasmDoc* tsr2_doc_fork(WasmDoc* d, const char* patchJson) {
 // --- deprecated per-knob setters (MD-06): wrappers over tsr2_set_config ----
 namespace {
 int configure1(WasmDoc* d, const char* section, const char* key, const std::string& jsonValue) {
+  if (!d) return 1;
   std::string j = "{";
   jsonString(j, section);
   j += ":{";
@@ -92,40 +101,43 @@ std::string jnum(double v) {
 
 TSR_EXPORT void tsr_config(WasmDoc* d, double widthPx, double baseSizePx,
                            double lineHeight, double paraIndentEm) {
-  configure1(d, "host", "width", jnum(widthPx));
-  if (baseSizePx > 0) configure1(d, "doc", "baseSize", jnum(baseSizePx));
-  if (lineHeight > 0) configure1(d, "doc", "leading", jnum(lineHeight));
-  if (paraIndentEm >= 0) configure1(d, "par", "indent", jnum(paraIndentEm));
+  if (!d) return;
+  if (std::isfinite(widthPx) && widthPx > 0) configure1(d, "host", "width", jnum(widthPx));
+  if (std::isfinite(baseSizePx) && baseSizePx > 0) configure1(d, "doc", "baseSize", jnum(baseSizePx));
+  if (std::isfinite(lineHeight) && lineHeight > 0) configure1(d, "doc", "leading", jnum(lineHeight));
+  if (std::isfinite(paraIndentEm) && paraIndentEm >= 0) configure1(d, "par", "indent", jnum(paraIndentEm));
 }
 
 TSR_EXPORT void tsr_set_punct_compress(WasmDoc* d, int mode) {
   static const char* const kModes[] = {"full", "book", "none"};
-  if (mode >= 0 && mode <= 2) configure1(d, "cjk", "punctCompress", jstr(kModes[mode]));
+  if (d && mode >= 0 && mode <= 2) configure1(d, "cjk", "punctCompress", jstr(kModes[mode]));
 }
 
 TSR_EXPORT void tsr_set_font(WasmDoc* d, const char* family) {
-  configure1(d, "fonts", "body", jstr(family));
+  if (d && family) configure1(d, "fonts", "body", jstr(family));
 }
 
 TSR_EXPORT void tsr_set_cjk_font(WasmDoc* d, const char* family) {
-  configure1(d, "fonts", "cjk", jstr(family));
+  if (d && family) configure1(d, "fonts", "cjk", jstr(family));
 }
 
 // the host default document language (doc.lang): it picks the locale terms
 // (supplement words, plan P1-10) and the lang attribute; default zh-CN
 TSR_EXPORT void tsr_set_lang(WasmDoc* d, const char* lang) {
-  if (lang && *lang) configure1(d, "doc", "lang", jstr(lang));
+  if (d && lang && *lang) configure1(d, "doc", "lang", jstr(lang));
 }
 
 TSR_EXPORT void tsr_set_snap_kerning(WasmDoc* d, int on) {
-  configure1(d, "code", "snapKerning", on ? "true" : "false");
+  if (d) configure1(d, "code", "snapKerning", on ? "true" : "false");
 }
 
 // lang "" sets the default; else a per-language override (verbatim §3)
 TSR_EXPORT void tsr_set_code_features(WasmDoc* d, const char* lang,
                                       const char* features) {
+  if (!d) return;
+  const char* feats = features ? features : "";
   if (!lang || !*lang) {
-    configure1(d, "code", "fontFeatures", jstr(features));
+    configure1(d, "code", "fontFeatures", jstr(feats));
     return;
   }
   std::string m = "{";
@@ -140,11 +152,12 @@ TSR_EXPORT void tsr_set_code_features(WasmDoc* d, const char* lang,
   }
   if (!first) m += ",";
   jsonString(m, lang);
-  m += ":" + jstr(features) + "}";
+  m += ":" + jstr(feats) + "}";
   configure1(d, "code", "fontFeaturesByLang", m);
 }
 
 TSR_EXPORT int tsr_compile(WasmDoc* d, const char* src) {
+  if (!d || !src) return 1;
   d->doc.compile(std::string(src));
   return 0;
 }
@@ -154,9 +167,10 @@ TSR_EXPORT int tsr_compile(WasmDoc* d, const char* src) {
 // The host reads the program first: its header names the module's hash, so
 // a cached module skips tsr_get_js.
 TSR_EXPORT const char* tsr_get_js(WasmDoc* d) {
-  return d->doc.js.js.c_str();
+  return d ? d->doc.js.js.c_str() : "";
 }
 TSR_EXPORT const u8* tsr2_program(WasmDoc* d) {
+  if (!d) return kEmptyBin;
   const std::string& p = d->doc.js.program;
   d->reqOut.assign(4, '\0');
   const u32 len = (u32)p.size();
@@ -166,10 +180,12 @@ TSR_EXPORT const u8* tsr2_program(WasmDoc* d) {
 }
 
 TSR_EXPORT int tsr_ingest(WasmDoc* d, const u8* buf, int len) {
+  if (!d || len < 0 || (len > 0 && !buf)) return 1;
   return d->doc.ingest(buf, (size_t)len) ? 0 : 1;
 }
 
 TSR_EXPORT int tsr_typeset(WasmDoc* d) {
+  if (!d) return 1;
   return d->doc.typeset() == Doc::Status::Ok ? 0 : 1;
 }
 
@@ -178,6 +194,7 @@ TSR_EXPORT int tsr_typeset(WasmDoc* d) {
 // all) — [u32 byte length][TSRQ …] — and its answer [TSRA …]; 0 = applied,
 // 1 = rejected (not an answer to the open batch; the needs stay pending).
 TSR_EXPORT const u8* tsr2_requests(WasmDoc* d, u32 kinds) {
+  if (!d) return kEmptyBin;
   std::string body;
   d->doc.requests(body, kinds);
   d->reqOut.assign(4, '\0');
@@ -187,25 +204,29 @@ TSR_EXPORT const u8* tsr2_requests(WasmDoc* d, u32 kinds) {
   return (const u8*)d->reqOut.data();
 }
 TSR_EXPORT int tsr2_provide(WasmDoc* d, const u8* buf, int len) {
-  return len >= 0 && d->doc.provide(buf, (size_t)len) ? 0 : 1;
+  if (!d || len < 0 || (len > 0 && !buf)) return 1;
+  return d->doc.provide(buf, (size_t)len) ? 0 : 1;
 }
 
 // The Session (plan P1-21; design T9 A5): one per host (a worker, a Node
 // process), shared by the documents attached to it — content-keyed answers
 // and the KP memo. Free refuses (1) while a document is attached.
 // json: {"budgetBytes": n, "answerers": {"codeTokens.tsm": bool}} (or null)
-TSR_EXPORT Session* tsr2_session_new(const char* json) {
-  Session* s = new Session((size_t)kPolicySessionBudgetBytes);
+TSR_EXPORT WasmSession* tsr2_session_new(const char* json) {
+  auto s = std::make_shared<Session>((size_t)kPolicySessionBudgetBytes);
   if (json && *json) s->configure(json);
-  return s;
+  return new WasmSession{std::move(s)};
 }
-TSR_EXPORT int tsr2_session_free(Session* s) {
-  if (!s || s->refs > 0) return 1;
-  delete s;
+TSR_EXPORT int tsr2_session_free(WasmSession* ws) {
+  if (!ws || !ws->s || ws->s->refs > 0) return 1;
+  delete ws;
   return 0;
 }
 // before the document measures anything (right after tsr_doc_new)
-TSR_EXPORT void tsr2_doc_attach(WasmDoc* d, Session* s) { d->doc.attach(s); }
+TSR_EXPORT void tsr2_doc_attach(WasmDoc* d, WasmSession* ws) {
+  if (!d || !ws || !ws->s) return;
+  d->doc.attach(ws->s);
+}
 
 // The JSON request and the per-kind provide exports below are shims of the
 // pull above (kept for existing hosts; the runtime uses tsr2_*).
@@ -215,6 +236,7 @@ TSR_EXPORT void tsr2_doc_attach(WasmDoc* d, Session* s) { d->doc.attach(s); }
 // the host, which echoes it in tsr_provide_word / tsr_provide_vmet /
 // tsr_provide_ink (plan P5-01: the reference ink, under math.referenceInk).
 TSR_EXPORT const char* tsr_measure_requests(WasmDoc* d) {
+  if (!d) return "{\"styles\":[],\"tokens\":[],\"images\":[]}";
   MeasureRequest req = d->doc.pendingRequests();
   std::vector<FaceId> order;  // first-request order (deterministic)
   std::unordered_map<u32, std::vector<StrRef>> byFace;
@@ -291,17 +313,20 @@ TSR_EXPORT const char* tsr_measure_requests(WasmDoc* d) {
 // (plan P3-31; design T9 A7) a declared input (inputs.def: labels), before
 // Ingest; 0: taken, 1: refused (unknown, or after Ingest: a diagnostic)
 TSR_EXPORT int tsr2_set_input(WasmDoc* d, const char* name, const u8* bytes, u32 len) {
-  return d->doc.setInput(name ? name : "", std::string_view((const char*)bytes, len)) ? 0 : 1;
+  if (!d || !name || (len > 0 && !bytes)) return 1;
+  return d->doc.setInput(name, std::string_view((const char*)bytes, len)) ? 0 : 1;
 }
 
 // intrinsic CSS dims; 0×0 = load failure (placeholder + warning)
 TSR_EXPORT void tsr_provide_image(WasmDoc* d, int id, double wPx, double hPx) {
+  if (!d || id < 0) return;
   d->doc.provideImage((u32)id, wPx, hPx);
 }
 
 // triples: (start, end, tagId) × n as a flat u32 array; n may be 0 —
 // every request must be answered (empty = plain code)
 TSR_EXPORT void tsr_provide_tokens(WasmDoc* d, int id, const u32* triples, int n) {
+  if (!d || id < 0 || n < 0 || (n > 0 && !triples)) return;
   std::vector<CodeToken> toks;
   if (n > 0) toks.reserve((size_t)n);
   for (int i = 0; i < n; i++) {
@@ -315,21 +340,22 @@ TSR_EXPORT void tsr_provide_tokens(WasmDoc* d, int id, const u32* triples, int n
 // faceId: the "id" of a measurement request; one the document never issued
 // is ignored (plan P0-11)
 TSR_EXPORT void tsr_provide_word(WasmDoc* d, const char* word, int faceId, double px) {
-  if (faceId < 0 || (size_t)faceId >= d->doc.faces.count()) return;
+  if (!d || !word || faceId < 0 || (size_t)faceId >= d->doc.faces.count()) return;
   d->doc.metrics.provideWord(d->doc.strs.intern(word), (FaceId)faceId, px);
 }
 
 TSR_EXPORT void tsr_provide_vmet(WasmDoc* d, int faceId, double ascPx, double descPx) {
-  if (faceId < 0 || (size_t)faceId >= d->doc.faces.count()) return;
+  if (!d || faceId < 0 || (size_t)faceId >= d->doc.faces.count()) return;
   d->doc.metrics.provideVmet((FaceId)faceId, ascPx, descPx);
 }
 
 TSR_EXPORT void tsr_provide_ink(WasmDoc* d, int faceId, double ascPx, double descPx) {
-  if (faceId < 0 || (size_t)faceId >= d->doc.faces.count()) return;
+  if (!d || faceId < 0 || (size_t)faceId >= d->doc.faces.count()) return;
   d->doc.metrics.provideInk((FaceId)faceId, ascPx, descPx);
 }
 
 TSR_EXPORT const char* tsr_render(WasmDoc* d) {
+  if (!d) return "";
   d->htmlOut = d->doc.render();
   return d->htmlOut.c_str();
 }
@@ -337,6 +363,7 @@ TSR_EXPORT const char* tsr_render(WasmDoc* d) {
 // Semantic flow HTML (document-model §9.2) — valid right after ingest,
 // before any measurement: the progressive-upgrade first paint.
 TSR_EXPORT const char* tsr_render_semantic(WasmDoc* d) {
+  if (!d) return "";
   d->semOut = d->doc.renderFallback();
   return d->semOut.c_str();
 }
@@ -346,26 +373,39 @@ TSR_EXPORT const char* tsr_render_semantic(WasmDoc* d) {
 // (plan P3-21) a product by name (Doc::product: references, docinfo, …), as
 // a C string — the shim of tsr2_get for text products
 TSR_EXPORT const char* tsr2_product(WasmDoc* d, const char* name) {
-  d->productOut = d->doc.product(name ? name : "");
+  if (!d || !name) return "";
+  d->productOut = d->doc.product(name);
   return d->productOut.c_str();
 }
 // (plan P3-37; design T9 M9) every product (products.def — the diagnostics
 // JSON among them; `program` is binary) by name: u32 length + its bytes; an
-// unknown product, or one whose stage has not run, is empty. optsJson is
-// reserved (none read yet).
+// unknown product, or one whose stage has not run, is empty. optsJson may
+// pass {"pageHeightPx": n} for `paged`.
 TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJson) {
-  (void)optsJson;
-  Stage st;
-  const std::string name = product ? product : "";
+  if (!d || !product) return kEmptyBin;
+  double pageHeightPx = 0;
+  if (optsJson && *optsJson) {
+    JsonValue ov;
+    JsonReader rd;
+    if (!rd.parse(optsJson, ov) || ov.t != JsonValue::T::Obj) return kEmptyBin;
+    if (const JsonValue* h = ov.get("pageHeightPx")) {
+      if (h->t != JsonValue::T::Num || !std::isfinite(h->num) || h->num <= 0) return kEmptyBin;
+      pageHeightPx = h->num;
+    }
+  }
+  const std::string name(product);
   d->productOut.assign(4, '\0');
-  if (Doc::productStage(name, st) && (d->doc.done(st) || name == "diags" || name == "diagnostics" || name == "settings"))
-    d->productOut += d->doc.product(name);
+  if (d->doc.productReady(name)) {
+    if (name == "paged" && pageHeightPx > 0) d->productOut += d->doc.renderPaged(pageHeightPx);
+    else d->productOut += d->doc.product(name);
+  }
   const u32 n = (u32)d->productOut.size() - 4;
   std::memcpy(d->productOut.data(), &n, 4);
   return (const u8*)d->productOut.data();
 }
 
 TSR_EXPORT const char* tsr2_render_css(WasmDoc* d) {
+  if (!d) return "";
   d->cssOut = d->doc.renderCss();
   return d->cssOut.c_str();
 }
@@ -373,7 +413,8 @@ TSR_EXPORT const char* tsr2_render_css(WasmDoc* d) {
 // the RenderResult frame (plan P3-05; Doc::renderResult): `held` the keys
 // the host holds, 16 bytes each (lo, hi); u32 length + the frame
 TSR_EXPORT const u8* tsr2_render_result(WasmDoc* d, const u8* held, int nHeld) {
-  std::vector<Key128> keys(nHeld > 0 ? (size_t)nHeld : 0);
+  if (!d || nHeld < 0 || (nHeld > 0 && !held)) return kEmptyBin;
+  std::vector<Key128> keys((size_t)nHeld);
   if (nHeld > 0) std::memcpy(keys.data(), held, keys.size() * sizeof(Key128));
   const std::string frame = d->doc.renderResult(keys.data(), keys.size());
   d->htmlOut.assign(4, '\0');
@@ -387,6 +428,7 @@ TSR_EXPORT const u8* tsr2_render_result(WasmDoc* d, const u8* held, int nHeld) {
 // JSON: {"generation": the last RenderResult's, "html": …} ("html" empty: no
 // such label)
 TSR_EXPORT const char* tsr2_render_fragment(WasmDoc* d, const char* label) {
+  if (!d) return "{\"generation\":0,\"html\":\"\"}";
   const std::string html = d->doc.renderFragment(label ? label : "");
   std::string out = "{\"generation\":";
   appendf(out, "%llu,\"html\":", (unsigned long long)d->doc.generation);
@@ -397,23 +439,26 @@ TSR_EXPORT const char* tsr2_render_fragment(WasmDoc* d, const char* label) {
 }
 
 TSR_EXPORT void tsr_set_width(WasmDoc* d, double widthPx) {
-  d->doc.setWidth(widthPx);
+  if (!d || !std::isfinite(widthPx) || widthPx <= 0) return;
+  configure1(d, "host", "width", jnum(widthPx));
 }
 
 // Paged print rendering (pages-design.md §2): requires a converged typeset
 // at the current width; sheets of pageHeightPx with keep-rules.
 TSR_EXPORT const char* tsr_render_pages(WasmDoc* d, double pageHeightPx) {
+  if (!d || !std::isfinite(pageHeightPx) || pageHeightPx <= 0) return "";
   d->htmlOut = d->doc.renderPaged(pageHeightPx);
   return d->htmlOut.c_str();
 }
 
 TSR_EXPORT const char* tsr_diags(WasmDoc* d) {
+  if (!d) return "";
   d->diagOut = d->doc.dumpDiags();
   return d->diagOut.c_str();
 }
 
 TSR_EXPORT double tsr_doc_height_px(WasmDoc* d) {
-  if (!d->doc.done(Stage::Layout)) return 0;  // no converged layout
+  if (!d || !d->doc.done(Stage::Layout)) return 0;  // no converged layout
   return (double)d->doc.layout.docHeightSu / 64.0;
 }
 
@@ -452,8 +497,9 @@ TSR_EXPORT const char* tsr_parse_json(const char* src, const char* settings) {
 // [u32 length][the fragment program, its holes and diagnostics]. No
 // document is involved; the buffer lives until the next call.
 TSR_EXPORT const u8* tsr2_fragments(const u8* req, int len) {
+  if (len < 0 || (len > 0 && !req)) return kEmptyBin;
   static std::string out;
-  const std::string body = runFragmentRequest(std::string_view((const char*)req, len > 0 ? (size_t)len : 0));
+  const std::string body = runFragmentRequest(std::string_view((const char*)req, (size_t)len));
   out.assign(4, '\0');
   const u32 n = (u32)body.size();
   std::memcpy(&out[0], &n, 4);

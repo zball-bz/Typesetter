@@ -449,7 +449,8 @@ for (const [, r] of props.filter(([, r]) => r.css).sort((a, b) => a[1].cssOrder 
       `    t.decl("${r.css}", std::string_view(buf, n));\n  }\n`;
   } else if (r.cssValue === 'weight') {  // (plan P3-23) beside the contract's tsr-b (700)
     css += `  if (st.${r.field} && st.${r.field} != 400 && st.${r.field} != 700) {\n` +
-      `    char w[8];\n    t.decl("${r.css}", std::string_view(w, (size_t)std::snprintf(w, sizeof w, "%u", (unsigned)st.${r.field})));\n  }\n`;
+      `    char w[16];\n    const int n = std::snprintf(w, sizeof w, "%u", (unsigned)st.${r.field});\n` +
+      `    if (n > 0) t.decl("${r.css}", std::string_view(w, std::min<size_t>((size_t)n, sizeof w - 1)));\n  }\n`;
   } else if (r.type === 'str') {
     css += `  if (st.${r.field}) t.declEsc("${r.css}", strs.get(st.${r.field}));\n`;
   }
