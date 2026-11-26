@@ -213,33 +213,44 @@ struct DiagSink {
 };
 
 // --- utf8 ---
-// Decodes the codepoint at i, advances i. Rejects overlong sequences,
-// surrogates, and out-of-range scalars, advancing 1 byte and returning U+FFFD.
+// Decodes the codepoint at i, advances i using the WHATWG UTF-8 maximal
+// subpart rule: invalid prefixes consume at most their maximal valid prefix
+// (minimum 1 byte) and return U+FFFD so utf16Len matches JS TextDecoder.
 inline u32 utf8Next(std::string_view s, u32& i) {
-  const u32 start = i;
-  const u8 c = (u8)s[i++];
-  if (c < 0x80) return c;
-  u32 cp = 0, minCp = 0;
-  int extra = 0;
-  if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; extra = 1; minCp = 0x80; }
-  else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; minCp = 0x800; }
-  else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; minCp = 0x10000; }
-  else { return 0xFFFDu; }
-  if (start + 1u + (u32)extra > s.size()) {
-    i = start + 1;
+  const u8 c = (u8)s[i];
+  if (c < 0x80) {
+    i++;
+    return c;
+  }
+  u32 cp = 0;
+  int need = 0;
+  u8 lo = 0x80, hi = 0xBF;
+  if (c >= 0xC2 && c <= 0xDF) {
+    cp = c & 0x1F;
+    need = 1;
+  } else if (c >= 0xE0 && c <= 0xEF) {
+    cp = c & 0x0F;
+    need = 2;
+    if (c == 0xE0) lo = 0xA0;
+    if (c == 0xED) hi = 0x9F;
+  } else if (c >= 0xF0 && c <= 0xF4) {
+    cp = c & 0x07;
+    need = 3;
+    if (c == 0xF0) lo = 0x90;
+    if (c == 0xF4) hi = 0x8F;
+  } else {
+    i++;
     return 0xFFFDu;
   }
-  for (int k = 0; k < extra; k++) {
-    const u8 b = (u8)s[i++];
-    if ((b & 0xC0) != 0x80) {
-      i = start + 1;
-      return 0xFFFDu;
-    }
+  i++;
+  for (int k = 0; k < need; k++) {
+    if (i >= s.size()) return 0xFFFDu;
+    const u8 b = (u8)s[i];
+    if (b < lo || b > hi) return 0xFFFDu;
     cp = (cp << 6) | (b & 0x3F);
-  }
-  if (cp < minCp || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
-    i = start + 1;
-    return 0xFFFDu;
+    lo = 0x80;
+    hi = 0xBF;
+    i++;
   }
   return cp;
 }

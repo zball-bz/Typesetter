@@ -62,6 +62,7 @@ struct Doc {
 
   std::shared_ptr<Session> session_;
   std::vector<u32> sessionMk_;  // per FaceId: its session metric key, ~0u = not yet
+  u64 sessionMkEpoch_ = 0;
   BoxTree boxtree;  // the block structure (plan P1-18)
   MathEnv mathEnv;  // the document's math declarations, by epoch (plan P2-15)
   std::vector<TopBlock> tops;
@@ -85,27 +86,32 @@ struct Doc {
   // later ones, and keyed Paint/Paginate branch caches track settings after Layout.
   int validThrough = -1;
   u64 layoutEpoch_ = 0;
-  u64 paintCacheKey_ = 0, paintDlKey_ = 0, pageCacheKey_ = 0;
+  Key128 paintCacheKey_{}, paintDlKey_{}, pageCacheKey_{};
+  bool paintHtmlValid_ = false, paintDlValid_ = false, pagedHtmlValid_ = false;
   double pageCacheHeight_ = 0;
   std::string paintHtmlCache_, paintDlCache_, pagedHtmlCache_;
   std::vector<Diag> paintDiagsCache_, pagedDiagsCache_;
 
   void clearBranchCaches(bool paint = true, bool paged = true) {
     if (paint) {
-      paintCacheKey_ = 0;
-      paintDlKey_ = 0;
+      paintCacheKey_ = {};
+      paintDlKey_ = {};
+      paintHtmlValid_ = false;
+      paintDlValid_ = false;
       paintHtmlCache_.clear();
       paintDlCache_.clear();
       paintDiagsCache_.clear();
     }
     if (paged) {
-      pageCacheKey_ = 0;
+      pageCacheKey_ = {};
+      pagedHtmlValid_ = false;
       pageCacheHeight_ = 0;
       pagedHtmlCache_.clear();
       pagedDiagsCache_.clear();
     }
   }
   void clearMeasureState() {
+    rt.batch = {};
     faces.clear();
     sessionMk_.clear();
     metrics.invalidate();
@@ -128,7 +134,8 @@ struct Doc {
   void invalidateFrom(Stage s) {
     if (validThrough >= (int)s) validThrough = (int)s - 1;
     if (s <= Stage::Paint || s <= Stage::Paginate) {
-      clearBranchCaches(s <= Stage::Paint || s <= Stage::Layout, s <= Stage::Paginate || s <= Stage::Layout);
+      clearBranchCaches(s <= Stage::Layout || s == Stage::Paint,
+                        s <= Stage::Layout || s == Stage::Paginate || s == Stage::Paint);
     }
     if (s <= Stage::Layout) layoutAsks = 0;  // a new layout: its own rounds
     if (s <= Stage::Measure) clearMeasureState();
@@ -168,10 +175,16 @@ struct Doc {
     session_ = std::move(s);
     session_->refs++;
     sessionMk_.clear();
+    sessionMkEpoch_ = session_->mkEpoch();
   }
   // a face's metric key in the session: its canonical bytes (design T9 A1:
   // strings, f64 bit patterns with -0 and NaN normalised, fixed-width ints)
   u32 sessionMk(FaceId f) {
+    Session& s = session();
+    if (sessionMkEpoch_ != s.mkEpoch()) {
+      sessionMk_.clear();
+      sessionMkEpoch_ = s.mkEpoch();
+    }
     if (f < sessionMk_.size() && sessionMk_[f] != ~0u) return sessionMk_[f];
     const FaceKey& k = faces.get(f);
     std::string b;
@@ -196,7 +209,7 @@ struct Doc {
     str(k.lang);
     f64(k.dppx);
     if (sessionMk_.size() <= f) sessionMk_.resize((size_t)f + 1, ~0u);
-    return sessionMk_[f] = session().metricKey(b);
+    return sessionMk_[f] = s.metricKey(b);
   }
   struct Backing : MetricBacking {
     Doc* d;
@@ -872,13 +885,14 @@ struct Doc {
   bool provide(const u8* p, size_t n) {
     WireBatch a;
     std::string err;
-    ResourceTable::Batch& b = rt.batch;
-    if (!decodeWire(p, n, true, a, err) || !b.open || a.batch != b.id) {
-      if (err.empty()) err = "answers batch " + std::to_string(a.batch) + ", the open batch is " + std::to_string(b.id);
+    if (!decodeWire(p, n, true, a, err) || !rt.batch.open || a.batch != rt.batch.id) {
+      if (err.empty())
+        err = "answers batch " + std::to_string(a.batch) + ", the open batch is " + std::to_string(rt.batch.id);
       diags.addAs(DiagOrigin::Provide, Sev::Warning, "provider-invalid", {}, "resource answer rejected: " + err);
       return false;
     }
-    b.open = false;
+    const ResourceTable::Batch b = std::move(rt.batch);
+    rt.batch = {};
     struct Tally {
       u32 missing = 0, invalid = 0, failed = 0;
     };
@@ -1172,7 +1186,7 @@ struct Doc {
     if (st == Stage::Paginate || st == Stage::Paint) return done(Stage::Layout);
     return done(st);
   }
-  u64 paintBranchKey() const {
+  Key128 paintBranchKey() const {
     Hasher h;
     auto str = [&](std::string_view v) {
       const u32 n = (u32)v.size();
@@ -1180,7 +1194,8 @@ struct Doc {
       h.bytes(v.data(), v.size());
     };
     h.word(layoutEpoch_);
-    h.word(((u64)cfg.renderMath << 8) | (cfg.a11yMathLabel ? 1u : 0u) | (cfg.runWidths ? 2u : 0u));
+    h.word(((u64)cfg.renderMath << 8) | (cfg.a11yMathLabel ? 1u : 0u) | (cfg.runWidths ? 2u : 0u) |
+           (cfg.a11yTextLayer ? 4u : 0u));
     h.dbl(cfg.baseSizePx);
     str(cfg.idPrefix);
     str(cfg.projectUrls);
@@ -1189,13 +1204,17 @@ struct Doc {
     str(cfg.monoFont);
     str(cfg.monoCjkFont);
     str(cfg.lang);
-    return h.done().lo;
+    return h.done();
   }
-  u64 pageBranchKey(double pageHeightPx) const {
+  Key128 pageBranchKey(double pageHeightPx) const {
     Hasher h;
-    h.word(paintBranchKey());
+    const Key128 pk = paintBranchKey();
+    h.word(pk.lo);
+    h.word(pk.hi);
+    h.dbl(cfg.pageWidthPx);
+    h.dbl(cfg.pageMarginPx);
     h.dbl(pageHeightPx);
-    return h.done().lo;
+    return h.done();
   }
   // The text of a product of this document as it stands (the caller has
   // driven it far enough: productStage). `paged` renders sheets of
@@ -1226,10 +1245,11 @@ struct Doc {
     if (name == "layout") return dumpLayout(layout);
     if (name == "vlist") return dumpVList(layout, tops);
     if (name == "dl") {
-      const u64 k = paintBranchKey();
-      if (paintDlKey_ == k && !paintDlCache_.empty()) return paintDlCache_;
+      const Key128 k = paintBranchKey();
+      if (paintDlValid_ && paintDlKey_ == k) return paintDlCache_;
       paintDlCache_ = dumpDisplayList(layout, tops, styles, strs, cfg);
       paintDlKey_ = k;
+      paintDlValid_ = true;
       return paintDlCache_;
     }
     if (name == "paged") return renderPaged(cfg.pageHeightPx);
@@ -1288,8 +1308,8 @@ struct Doc {
   }
   std::string render() {
     if (!renderReady()) return {};
-    const u64 key = paintBranchKey();
-    if (paintCacheKey_ == key && !paintHtmlCache_.empty()) {
+    const Key128 key = paintBranchKey();
+    if (paintHtmlValid_ && paintCacheKey_ == key) {
       diags.begin(DiagOrigin::Render);
       for (const Diag& d : paintDiagsCache_) diags.items.push_back(d);
       return paintHtmlCache_;
@@ -1313,6 +1333,7 @@ struct Doc {
       if (d.origin == DiagOrigin::Render) paintDiagsCache_.push_back(d);
     paintCacheKey_ = key;
     paintHtmlCache_ = html;
+    paintHtmlValid_ = true;
     return html;
   }
 
@@ -1502,8 +1523,9 @@ struct Doc {
   // paged rendering for print (pages-design.md §2); needs a finished layout
   std::string renderPaged(double pageHeightPx) {
     if (!renderReady()) return {};
-    const u64 key = pageBranchKey(pageHeightPx);
-    if (pageCacheKey_ == key && pageCacheHeight_ == pageHeightPx && !pagedHtmlCache_.empty()) {
+    if (!std::isfinite(pageHeightPx) || pageHeightPx < 16.0 || pageHeightPx > 100000.0) return {};
+    const Key128 key = pageBranchKey(pageHeightPx);
+    if (pagedHtmlValid_ && pageCacheKey_ == key && pageCacheHeight_ == pageHeightPx) {
       diags.begin(DiagOrigin::Render);
       for (const Diag& d : pagedDiagsCache_) diags.items.push_back(d);
       return pagedHtmlCache_;
@@ -1592,6 +1614,7 @@ struct Doc {
     pageCacheKey_ = key;
     pageCacheHeight_ = pageHeightPx;
     pagedHtmlCache_ = html;
+    pagedHtmlValid_ = true;
     return html;
   }
 

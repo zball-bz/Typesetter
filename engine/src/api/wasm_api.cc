@@ -32,6 +32,8 @@ struct WasmSession {
 };
 
 static const u8 kEmptyBin[4] = {0, 0, 0, 0};
+static constexpr double kMinPageHeightPx = 16.0;
+static constexpr double kMaxPageHeightPx = 100000.0;
 
 void jsonEscapeInto(std::string& out, std::string_view s) {
   for (unsigned char c : s) {
@@ -326,7 +328,8 @@ TSR_EXPORT void tsr_provide_image(WasmDoc* d, int id, double wPx, double hPx) {
 // triples: (start, end, tagId) × n as a flat u32 array; n may be 0 —
 // every request must be answered (empty = plain code)
 TSR_EXPORT void tsr_provide_tokens(WasmDoc* d, int id, const u32* triples, int n) {
-  if (!d || id < 0 || n < 0 || (n > 0 && !triples)) return;
+  static constexpr int kMaxTokenTriples = 1 << 22;
+  if (!d || id < 0 || n < 0 || n > kMaxTokenTriples || (n > 0 && !triples)) return;
   std::vector<CodeToken> toks;
   if (n > 0) toks.reserve((size_t)n);
   for (int i = 0; i < n; i++) {
@@ -389,7 +392,9 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
     JsonReader rd;
     if (!rd.parse(optsJson, ov) || ov.t != JsonValue::T::Obj) return kEmptyBin;
     if (const JsonValue* h = ov.get("pageHeightPx")) {
-      if (h->t != JsonValue::T::Num || !std::isfinite(h->num) || h->num <= 0) return kEmptyBin;
+      if (h->t != JsonValue::T::Num || !std::isfinite(h->num) || h->num < kMinPageHeightPx ||
+          h->num > kMaxPageHeightPx)
+        return kEmptyBin;
       pageHeightPx = h->num;
     }
   }
@@ -413,7 +418,8 @@ TSR_EXPORT const char* tsr2_render_css(WasmDoc* d) {
 // the RenderResult frame (plan P3-05; Doc::renderResult): `held` the keys
 // the host holds, 16 bytes each (lo, hi); u32 length + the frame
 TSR_EXPORT const u8* tsr2_render_result(WasmDoc* d, const u8* held, int nHeld) {
-  if (!d || nHeld < 0 || (nHeld > 0 && !held)) return kEmptyBin;
+  static constexpr int kMaxHeldKeys = 1 << 20;
+  if (!d || nHeld < 0 || nHeld > kMaxHeldKeys || (nHeld > 0 && !held)) return kEmptyBin;
   std::vector<Key128> keys((size_t)nHeld);
   if (nHeld > 0) std::memcpy(keys.data(), held, keys.size() * sizeof(Key128));
   const std::string frame = d->doc.renderResult(keys.data(), keys.size());
@@ -446,7 +452,9 @@ TSR_EXPORT void tsr_set_width(WasmDoc* d, double widthPx) {
 // Paged print rendering (pages-design.md §2): requires a converged typeset
 // at the current width; sheets of pageHeightPx with keep-rules.
 TSR_EXPORT const char* tsr_render_pages(WasmDoc* d, double pageHeightPx) {
-  if (!d || !std::isfinite(pageHeightPx) || pageHeightPx <= 0) return "";
+  if (!d || !std::isfinite(pageHeightPx) || pageHeightPx < kMinPageHeightPx ||
+      pageHeightPx > kMaxPageHeightPx)
+    return "";
   d->htmlOut = d->doc.renderPaged(pageHeightPx);
   return d->htmlOut.c_str();
 }

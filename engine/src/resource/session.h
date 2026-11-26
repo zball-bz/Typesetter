@@ -67,6 +67,7 @@ class Session {
   size_t liveBytes() const {
     return widthBytes_ + mkBytes_ + tokenBytes_ + hyphBytes_ + breakMemo.bytes();
   }
+  u64 mkEpoch() const { return mkEpoch_; }
 
  private:
   struct SvHash {
@@ -86,6 +87,8 @@ class Session {
   std::unordered_map<u32, std::pair<double, double>> vmets_, inks_;
   std::unordered_map<std::string, std::vector<CodeToken>, SvHash, std::equal_to<>> tokens_;
   std::unordered_map<std::string, std::shared_ptr<const HyphenDict>, SvHash, std::equal_to<>> hyph_;
+  u64 mkEpoch_ = 0;
+  u32 nextMkId_ = 0;
   size_t budget_;
 };
 

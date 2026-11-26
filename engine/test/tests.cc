@@ -3071,7 +3071,7 @@ static void unitPhase1AFixes(const fs::path& root) {
     CHECK(!(hash128(std::string_view(b1, 1)) == hash128(std::string_view(b2, 2))));
   }
 
-  // 2. JsonReader rejects overflow numbers (non-finite) and raw NUL, round-trips escaped \u0000
+  // 2. JsonReader rejects overflow numbers (non-finite) and raw NUL, accepts underflow -> 0, round-trips \u0000 and 1.5
   {
     JsonReader rd;
     JsonValue v;
@@ -3080,9 +3080,14 @@ static void unitPhase1AFixes(const fs::path& root) {
     CHECK(!rd.parse(std::string_view("{\"a\":\"\0\"}", 9), v));
     CHECK(rd.parse("{\"a\":\"\\u0000\"}", v) && v.get("a") && v.get("a")->str.size() == 1 &&
           v.get("a")->str[0] == '\0');
+    CHECK(rd.parse(R"({"x":1.5,"u":1e-500})", v) && v.get("x") && v.get("x")->num == 1.5 &&
+          v.get("u") && v.get("u")->num == 0.0);
+    std::string dumped;
+    jsonDump(dumped, v);
+    CHECK(dumped.find("\"x\":1.5") != std::string::npos);
   }
 
-  // 3. utf8Next rejects overlongs, lone surrogates, >U+10FFFF; utf16Len handles BMP + supplementary
+  // 3. utf8Next matches WHATWG maximal-subpart semantics; utf16Len handles BMP, supplementary & broken sequences
   {
     u32 i = 0;
     CHECK(utf8Next("\xC0\x80", i) == 0xFFFDu && i == 1);
@@ -3091,6 +3096,7 @@ static void unitPhase1AFixes(const fs::path& root) {
     i = 0;
     CHECK(utf8Next("\xF4\x90\x80\x80", i) == 0xFFFDu && i == 1);
     CHECK(utf16Len("a\xF0\x9D\x90\x80z") == 4);
+    CHECK(utf16Len("\xE2\x82<") == 2);
   }
 
   // 4. decodeWire rejects non-empty strings[0] and invalid status values (> 1)
@@ -3141,6 +3147,53 @@ static void unitPhase1AFixes(const fs::path& root) {
       CHECK(driveToCompletion(churn, p));
     }
     CHECK(sess->liveBytes() < 64u * 1024u);
+
+    // Session::putHyph overwrites existing language entry instead of dropping new value
+    sess->putHyph("zz", nullptr);
+    auto hd = std::make_shared<HyphenDict>();
+    std::string hErr;
+    CHECK(HyphenDict::compile("zz", "a1b", "", 1, 1, "-", *hd, hErr));
+    sess->putHyph("zz", hd);
+    std::shared_ptr<const HyphenDict> gotHyph;
+    CHECK(sess->hyph("zz", gotHyph) && gotHyph.get() == hd.get());
+
+    // Metric key epoch prevents surviving Docs from aliasing evicted Session IDs
+    auto epSess = std::make_shared<Session>(8192);
+    Doc survive;
+    survive.attach(epSess);
+    CHECK(survive.configure(R"({"host":{"width":360},"fonts":{"body":"\"AlphaFaceA\", serif"}})") == 0);
+    const std::string opsA = makeParaOps("survive");
+    CHECK(survive.ingest((const u8*)opsA.data(), opsA.size()));
+    CHECK(survive.typeset() == Doc::Status::NeedMeasure);
+    const u32 oldMk = survive.sessionMk(0);
+    const u64 epoch0 = epSess->mkEpoch();
+    epSess->putVmet(oldMk, 12.0, 3.0);
+    for (int k = 0; k < 80 && epSess->mkEpoch() == epoch0; k++) {
+      Doc tmp;
+      tmp.attach(epSess);
+      const std::string font = "\"ChurnF" + std::to_string(k) + "_" + std::string(150, 'x') + "\", serif";
+      CHECK(tmp.configure(std::string(R"({"host":{"width":360},"fonts":{"body":)") + [&] {
+        std::string q;
+        jsonString(q, font);
+        return q;
+      }() + "}}") == 0);
+      CHECK(tmp.ingest((const u8*)opsA.data(), opsA.size()));
+      CHECK(tmp.typeset() == Doc::Status::NeedMeasure);
+      (void)tmp.sessionMk(0);
+    }
+    CHECK(epSess->mkEpoch() > epoch0);
+    Doc docB;
+    docB.attach(epSess);
+    CHECK(docB.configure(R"({"host":{"width":360},"fonts":{"body":"\"BetaFaceB\", serif"}})") == 0);
+    CHECK(docB.ingest((const u8*)opsA.data(), opsA.size()));
+    CHECK(docB.typeset() == Doc::Status::NeedMeasure);
+    const u32 newMk = docB.sessionMk(0);
+    CHECK(newMk != oldMk);
+    epSess->putVmet(newMk, 99.0, 11.0);
+    double va = 0, vd = 0;
+    CHECK(!epSess->vmet(oldMk, va, vd));
+    const u32 refreshedMk = survive.sessionMk(0);
+    CHECK(refreshedMk != oldMk && refreshedMk != newMk);
   }
 
   // 6 & 8 & 9. Fixture-backed branch invalidation, Frame DL, and snapKerning grid paging
@@ -3168,18 +3221,31 @@ static void unitPhase1AFixes(const fs::path& root) {
       CHECK(doc.configure(R"({"page":{"height":420}})") == 0);
       const std::string p2 = doc.renderPaged(420.0);
       CHECK(p2 != p1);
+      CHECK(doc.renderPaged(33554432.0).empty() && doc.renderPaged(1.0).empty());
+
+      const Key128 kBefore = doc.paintBranchKey();
+      CHECK(doc.configure(R"({"a11y":{"textLayer":true}})") == Doc::kApplied);
+      CHECK(!(doc.paintBranchKey() == kBefore) && !doc.paintHtmlValid_);
 
       CHECK(doc.faces.count() > 0);
       CHECK(doc.configure(R"({"host":{"loadedFaces":"Crimson Text|400|normal|mock.woff2"}})") == Doc::kRebuild);
 
-      // Partial Emit/Measure reset while validThrough == BoxTree (mid-pull)
+      // Partial Emit/Measure reset invalidates open batch so late provide() is rejected
       Doc partial;
       CHECK(partial.configure(R"({"host":{"width":360}})") == Doc::kApplied);
       CHECK(partial.ingest((const u8*)thmOps.data(), thmOps.size()));
       CHECK(partial.typeset() == Doc::Status::NeedMeasure);
       CHECK(partial.faces.count() > 0);
+      std::string staleReq, ansBytes, err;
+      partial.requests(staleReq);
+      WireBatch q;
+      CHECK(decodeWire((const u8*)staleReq.data(), staleReq.size(), false, q, err));
       CHECK(partial.configure(R"({"host":{"loadedFaces":"Crimson Text|400|normal|mock.woff2"}})") == Doc::kApplied);
       CHECK(partial.faces.count() == 0);
+      WireBatch lateAns;
+      lateAns.batch = q.batch;
+      encodeWire(lateAns, true, ansBytes);
+      CHECK(!partial.provide((const u8*)ansBytes.data(), ansBytes.size()));
       CHECK(driveToCompletion(partial, p) && !partial.render().empty());
 
       Doc partialEmit;

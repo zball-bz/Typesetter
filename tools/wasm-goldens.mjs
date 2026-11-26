@@ -176,6 +176,24 @@ if (diffs.length && process.argv.includes('--check')) process.exit(1);
     const badOut = readBin(R._tsr2_get(doc, pnHtml, badOpts));
     R._free(badOpts);
     if (badOut.length !== 0) throw new Error('tsr2_get accepted malformed optsJson');
+    const pnPaged = R.stringToNewUTF8('paged');
+    const p200o = R.stringToNewUTF8(JSON.stringify({ pageHeightPx: 200 }));
+    const p480o = R.stringToNewUTF8(JSON.stringify({ pageHeightPx: 480 }));
+    const paged200 = readStr(R._tsr2_get(doc, pnPaged, p200o));
+    const paged480 = readStr(R._tsr2_get(doc, pnPaged, p480o));
+    R._free(p200o);
+    R._free(p480o);
+    if (!paged200.length || paged200 === paged480) throw new Error('tsr2_get("paged", pageHeightPx) did not vary height');
+    for (const badH of [1, 33554432]) {
+      const bo = R.stringToNewUTF8(JSON.stringify({ pageHeightPx: badH }));
+      const bBytes = readBin(R._tsr2_get(doc, pnPaged, bo));
+      R._free(bo);
+      if (bBytes.length !== 0) throw new Error(`tsr2_get("paged") accepted out-of-range pageHeightPx=${badH}`);
+    }
+    R._free(pnPaged);
+    if (R.UTF8ToString(R._tsr_render_pages(doc, 33554432)) !== '') {
+      throw new Error('tsr_render_pages accepted out-of-range pageHeightPx');
+    }
     const updP = R.stringToNewUTF8(JSON.stringify({ render: { idPrefix: 'x-' } }));
     R._tsr2_set_config(doc, updP);
     R._free(updP);

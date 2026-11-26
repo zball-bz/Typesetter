@@ -4,6 +4,7 @@
 // and its byte offset. Depth and size are bounded (hostile input is fuzzed:
 // fuzz_settings).
 #pragma once
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -212,11 +213,60 @@ class JsonReader {
       while (i_ < s_.size() && s_[i_] >= '0' && s_[i_] <= '9') i_++;
       if (i_ == d) return fail("bad number");
     }
-    // the grammar above is strict JSON, so strtod (C locale) reads exactly it
-    std::string tmp(s_.substr(st, i_ - st));
+    const char* first = s_.data() + st;
+    const char* last = s_.data() + i_;
+    double val = 0;
+    auto [ptr, ec] = std::from_chars(first, last, val);
+    if (ec == std::errc::result_out_of_range && ptr == last) {
+      // Distinguish JSON underflow (valid -> ±0.0) from overflow (error) without strtod.
+      const bool neg = *first == '-';
+      size_t j = neg ? 1 : 0;
+      const size_t n = (size_t)(last - first);
+      bool seenDot = false, sig = false;
+      int leadPow = 0, fracZeros = 0;
+      for (; j < n && first[j] != 'e' && first[j] != 'E'; j++) {
+        const char c = first[j];
+        if (c == '.') {
+          seenDot = true;
+          continue;
+        }
+        if (!sig) {
+          if (c == '0') {
+            if (seenDot) fracZeros++;
+          } else {
+            sig = true;
+            leadPow = seenDot ? -(1 + fracZeros) : 0;
+          }
+        } else if (!seenDot && leadPow < 10000) {
+          leadPow++;
+        }
+      }
+      if (!sig) {
+        v.t = JsonValue::T::Num;
+        v.num = neg ? -0.0 : 0.0;
+        return true;
+      }
+      int expVal = 0;
+      if (j < n && (first[j] == 'e' || first[j] == 'E')) {
+        j++;
+        const bool expNeg = j < n && first[j] == '-';
+        if (j < n && (first[j] == '+' || first[j] == '-')) j++;
+        while (j < n) {
+          if (expVal < 100000) expVal = expVal * 10 + (first[j] - '0');
+          j++;
+        }
+        if (expNeg) expVal = -expVal;
+      }
+      if (leadPow + expVal < 0) {
+        v.t = JsonValue::T::Num;
+        v.num = neg ? -0.0 : 0.0;
+        return true;
+      }
+      return fail("number out of range");
+    }
+    if (ec != std::errc{} || ptr != last || !std::isfinite(val)) return fail("number out of range");
     v.t = JsonValue::T::Num;
-    v.num = std::strtod(tmp.c_str(), nullptr);
-    if (!std::isfinite(v.num)) return fail("number out of range");
+    v.num = val;
     return true;
   }
 };
@@ -239,15 +289,22 @@ inline void jsonString(std::string& out, std::string_view s) {
   out += '"';
 }
 
-// writes a value back as JSON (numbers with up to 17 significant digits)
+// writes a value back as JSON (locale-independent shortest representation)
 inline void jsonDump(std::string& out, const JsonValue& v) {
   switch (v.t) {
     case JsonValue::T::Null: out += "null"; return;
     case JsonValue::T::Bool: out += v.b ? "true" : "false"; return;
-    case JsonValue::T::Num:
-      if (!std::isfinite(v.num)) out += "null";
-      else appendf(out, "%.17g", v.num);
+    case JsonValue::T::Num: {
+      if (!std::isfinite(v.num)) {
+        out += "null";
+        return;
+      }
+      char buf[64];
+      auto [ptr, ec] = std::to_chars(buf, buf + sizeof buf, v.num);
+      if (ec == std::errc{}) out.append(buf, ptr);
+      else out += "null";
       return;
+    }
     case JsonValue::T::Str: jsonString(out, v.str); return;
     case JsonValue::T::Arr:
       out += '[';

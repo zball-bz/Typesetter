@@ -50,8 +50,9 @@ u32 Session::metricKey(std::string_view canonical) {
     widths_[1].clear();
     mkBytes_ = 0;
     widthBytes_ = 0;
+    ++mkEpoch_;
   }
-  const u32 id = (u32)mkIds_.size();
+  const u32 id = nextMkId_++;
   mkIds_.emplace(std::string(canonical), id);
   mkBytes_ += canonical.size() + 48;
   return id;
@@ -165,6 +166,7 @@ void Session::putHyph(std::string_view lang, std::shared_ptr<const HyphenDict> d
     hyphBytes_ += entryBytes;
   } else {
     const size_t prevBytes = it->first.size() + (it->second ? it->second->bytes() : 0) + 64;
+    it->second = std::move(dict);
     hyphBytes_ = hyphBytes_ >= prevBytes ? hyphBytes_ - prevBytes + entryBytes : entryBytes;
   }
 }
