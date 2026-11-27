@@ -1,9 +1,7 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {collect, counterUpdate, ref, slot} = __rt.std;
+"use strict";
+const {collect, counterUpdate} = __rt.std;
 return (async () => {
 const __h = [
-() => ({label: "m1"}),
 () => {
 
   $.element('memo', {numbering: 'always', supplement: 'Memo '})
@@ -13,12 +11,7 @@ const __h = [
   counterUpdate('heading', {step: 1})
 
 },
-() => (counterUpdate('nosuch', {set: [1]})),
-() => (slot('number')),
-() => (ref("m1", {form: "bogus"})),
-() => (ref("m1", {form: "supplement"})),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

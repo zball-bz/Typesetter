@@ -1,49 +1,74 @@
-// Op buffer writer + shadow nodes (document-model §4). The C++ OpReader is
-// the other half of this contract; cross-tested via recorded fixtures.
+// Op buffer writer + shadow nodes (document-model §4) using zero-boxing
+// growable Uint8Array + DataView and module-level TextEncoder.encodeInto.
 import { OP, OPS_MIN_COMPAT, ARGK, SINCE } from './ops.gen.mjs';
 
 const ARG_NULL = 0, ARG_BOOL = 1, ARG_NUM = 2, ARG_STR = 3, ARG_NODE = 4;
 
-// Node values (plan P2-01; design T2 S4): frozen, branded with a
-// module-private symbol — node-ness is the brand, never a duck-typed field,
-// and a value cannot be changed after its op was written (spans live in the
-// buffer's side table)
 const BRAND = Symbol('tsm.node');
 export const isNode = (x) => x !== null && typeof x === 'object' && x[BRAND] === true;
 const nodeValue = (fields) => Object.freeze(Object.assign(Object.create(null), fields, { [BRAND]: true }));
 
+const UTF8_ENC = new TextEncoder();
+const vintLen = (v) => {
+  let n = 1, x = Math.floor(v);
+  while (x > 127) { n++; x = Math.floor(x / 128); }
+  return n;
+};
+const writeVint = (buf, p, v) => {
+  let x = Math.floor(v);
+  while (x > 127) {
+    buf[p++] = (x & 127) | 128;
+    x = Math.floor(x / 128);
+  }
+  buf[p++] = x;
+  return p;
+};
+
 export class OpBuf {
   constructor() {
-    this.ops = [];            // raw bytes of the op stream
-    this.strMap = new Map();  // string → ref
+    this.buf = new Uint8Array(1024);
+    this.dv = new DataView(this.buf.buffer);
+    this.len = 0;
+    this.strMap = new Map();
     this.strList = [];
     this.nextId = 0;
     this.opCount = 0;
-    this.spans = new Map();   // opId → [start, end] (node values are frozen)
-    // opId → a text's provenance {s, e, map, seps} (plan P2-11: JS-only)
+    this.spans = new Map();
     this.prov = new Map();
-    // per-buffer version (plan P1-01): the newest vocabulary row used, at
-    // least MIN_COMPAT — a buffer readable by every engine that knows it
     this.version = OPS_MIN_COMPAT;
   }
+
   uses(since) {
     if (since > this.version) this.version = since;
   }
 
+  ensure(n) {
+    if (this.len + n <= this.buf.length) return;
+    let cap = this.buf.length;
+    while (cap < this.len + n) cap *= 2;
+    const next = new Uint8Array(cap);
+    next.set(this.buf.subarray(0, this.len));
+    this.buf = next;
+    this.dv = new DataView(next.buffer);
+  }
+
+  u8(b) {
+    if (this.len >= this.buf.length) this.ensure(1);
+    this.buf[this.len++] = b;
+  }
+
   vint(v) {
     if (v < 0 || !Number.isFinite(v)) throw new Error(`bad varint ${v}`);
-    let x = Math.floor(v);
-    while (x > 127) {
-      this.ops.push((x & 127) | 128);
-      x = Math.floor(x / 128);
-    }
-    this.ops.push(x);
+    this.ensure(8);
+    this.len = writeVint(this.buf, this.len, v);
   }
+
   f64(v) {
-    const b = new Uint8Array(8);
-    new DataView(b.buffer).setFloat64(0, v, true);
-    for (const x of b) this.ops.push(x);
+    this.ensure(8);
+    this.dv.setFloat64(this.len, v, true);
+    this.len += 8;
   }
+
   strRef(s) {
     let r = this.strMap.get(s);
     if (r === undefined) {
@@ -58,7 +83,7 @@ export class OpBuf {
     const str = String(s);
     this.opCount++;
     this.uses(SINCE.op[OP.MAKE_TEXT]);
-    this.ops.push(OP.MAKE_TEXT);
+    this.u8(OP.MAKE_TEXT);
     this.vint(this.strRef(str));
     const id = this.nextId++;
     return nodeValue({ kind: 17 /* text */, args: Object.freeze({}), children: Object.freeze([]), opId: id, text: str });
@@ -68,14 +93,13 @@ export class OpBuf {
     this.opCount++;
     this.uses(SINCE.op[OP.MAKE_NODE]);
     this.uses(SINCE.kind[kind] ?? OPS_MIN_COMPAT);
-    this.ops.push(OP.MAKE_NODE);
+    this.u8(OP.MAKE_NODE);
     this.vint(kind);
     const keys = Object.keys(args).filter((k) => args[k] !== undefined);
-    // EXT data (plan P2-05): `ext: {name: scalar}` is one argument per name
     const ext = keys.includes('ext') ? Object.entries(args.ext).filter(([, v]) => v !== undefined) : [];
     this.vint(keys.length - (keys.includes('ext') ? 1 : 0) + ext.length);
     for (const k of keys) {
-      const argk = ARGK[k];
+      const argk = Object.hasOwn(ARGK, k) ? ARGK[k] : undefined;
       if (argk === undefined) throw new Error(`unknown arg key: ${k}`);
       if (k === 'ext') {
         for (const [name, v] of ext) {
@@ -100,19 +124,18 @@ export class OpBuf {
   }
 
   value(v, k) {
-    if (v === null) this.ops.push(ARG_NULL);
-    else if (typeof v === 'boolean') { this.ops.push(ARG_BOOL, v ? 1 : 0); }
-    else if (typeof v === 'number') { this.ops.push(ARG_NUM); this.f64(v); }
-    else if (typeof v === 'string') { this.ops.push(ARG_STR); this.vint(this.strRef(v)); }
-    else if (isNode(v)) { this.ops.push(ARG_NODE); this.vint(v.opId); }
+    if (v === null) this.u8(ARG_NULL);
+    else if (typeof v === 'boolean') { this.ensure(2); this.buf[this.len++] = ARG_BOOL; this.buf[this.len++] = v ? 1 : 0; }
+    else if (typeof v === 'number') { this.u8(ARG_NUM); this.f64(v); }
+    else if (typeof v === 'string') { this.u8(ARG_STR); this.vint(this.strRef(v)); }
+    else if (isNode(v)) { this.u8(ARG_NODE); this.vint(v.opId); }
     else throw new Error(`bad arg value for ${k}`);
   }
-  // a declaration (plan P2-05, DECL since 9): its type id, span, name, EXT
-  // data and template nodes, at this point of the flow
+
   decl(type, s, e, name, ext, templates) {
     this.opCount++;
     this.uses(SINCE.op[OP.DECL]);
-    this.ops.push(OP.DECL);
+    this.u8(OP.DECL);
     this.vint(type);
     this.vint(s);
     this.vint(e);
@@ -131,42 +154,43 @@ export class OpBuf {
       this.vint(t.opId);
     }
   }
+
   emitNode(shadow) {
     this.opCount++;
     this.uses(SINCE.op[OP.EMIT]);
-    this.ops.push(OP.EMIT);
+    this.u8(OP.EMIT);
     this.vint(shadow.opId);
   }
-  // a style change (plan P2-08): its delta node, a childless styled node
+
   stylePush(delta) {
     if (!isNode(delta)) throw new Error('stylePush takes a delta node');
     this.opCount++;
     this.uses(SINCE.op[OP.STYLE_PUSH]);
-    this.ops.push(OP.STYLE_PUSH);
+    this.u8(OP.STYLE_PUSH);
     this.vint(delta.opId);
   }
+
   stylePopTo(h) {
     this.opCount++;
     this.uses(SINCE.op[OP.STYLE_POP_TO]);
-    this.ops.push(OP.STYLE_POP_TO);
+    this.u8(OP.STYLE_POP_TO);
     this.vint(h);
   }
+
   span(shadow, s, e) {
     this.opCount++;
     this.uses(SINCE.op[OP.SPAN]);
-    this.ops.push(OP.SPAN);
+    this.u8(OP.SPAN);
     this.vint(shadow.opId);
     this.vint(s);
     this.vint(e);
     this.spans.set(shadow.opId, [s, e]);
   }
-  // an occurrence alias (plan P2-04, AT since 8): a value spliced again is a
-  // new id standing for it, with this occurrence's span (the value itself
-  // never changes; the engine instantiates the target at the alias span)
+
   at(target, s, e) {
     this.opCount++;
     this.uses(SINCE.op[OP.AT]);
-    this.ops.push(OP.AT);
+    this.u8(OP.AT);
     this.vint(target.opId);
     this.vint(s);
     this.vint(e);
@@ -176,22 +200,22 @@ export class OpBuf {
     if (target.text !== undefined) alias.text = target.text;
     return nodeValue(alias);
   }
-  // a text's cooked→raw map (plan P2-04, RAWMAP since 8): pairs (cooked
-  // offset, raw offset relative to its span start), identity between them
+
   rawmap(text, pairs) {
     this.opCount++;
     this.uses(SINCE.op[OP.RAWMAP]);
-    this.ops.push(OP.RAWMAP);
+    this.u8(OP.RAWMAP);
     this.vint(text.opId);
     this.vint(pairs.length / 2);
     for (const x of pairs) this.vint(x);
   }
-  // an execution diagnostic (plan P2-01, DIAG since 7): severity 0 info,
-  // 1 warning, 2 error; a stable code; the source span it is about
+
   diag(sev, code, message, s = 0, e = s) {
     this.opCount++;
     this.uses(SINCE.op[OP.DIAG]);
-    this.ops.push(OP.DIAG, sev);
+    this.ensure(2);
+    this.buf[this.len++] = OP.DIAG;
+    this.buf[this.len++] = sev;
     this.vint(this.strRef(String(code)));
     this.vint(this.strRef(String(message)));
     this.vint(Math.max(0, Math.floor(s)));
@@ -199,38 +223,35 @@ export class OpBuf {
   }
 
   finalize() {
-    const enc = new TextEncoder();
-    const strBytes = this.strList.map((s) => enc.encode(s));
-    const blobLen = strBytes.reduce((a, b) => a + b.length, 0);
-
-    const head = [];
-    const pushV = (v) => {
-      let x = Math.floor(v);
-      while (x > 127) { head.push((x & 127) | 128); x = Math.floor(x / 128); }
-      head.push(x);
-    };
-    // nOps for the reader = number of op *records*; we track via a separate count
-    pushV(this.strList.length);
-    pushV(blobLen);
-    pushV(this.opCount);
-
-    const offs = [];
-    let acc = 0;
-    for (const b of strBytes) {
-      acc += b.length;
-      let x = acc;
-      while (x > 127) { offs.push((x & 127) | 128); x = Math.floor(x / 128); }
-      offs.push(x);
+    const nStr = this.strList.length;
+    let maxBlob = 0;
+    for (let i = 0; i < nStr; i++) maxBlob += this.strList[i].length * 3;
+    const blobTmp = maxBlob ? new Uint8Array(maxBlob) : new Uint8Array(0);
+    const cumOffs = new Uint32Array(nStr);
+    let blobLen = 0;
+    for (let i = 0; i < nStr; i++) {
+      const { written } = UTF8_ENC.encodeInto(this.strList[i], blobTmp.subarray(blobLen));
+      blobLen += written;
+      cumOffs[i] = blobLen;
     }
 
-    const total = 5 + head.length + blobLen + offs.length + this.ops.length;
+    let offBytes = 0;
+    for (let i = 0; i < nStr; i++) offBytes += vintLen(cumOffs[i]);
+    const headLen = 5 + vintLen(nStr) + vintLen(blobLen) + vintLen(this.opCount);
+    const total = headLen + blobLen + offBytes + this.len;
+
     const out = new Uint8Array(total);
-    let p = 0;
-    out.set([0x54, 0x53, 0x4f, 0x50, this.version], p); p += 5;  // "TSOP" + version
-    out.set(head, p); p += head.length;
-    for (const b of strBytes) { out.set(b, p); p += b.length; }
-    out.set(offs, p); p += offs.length;
-    out.set(this.ops, p); p += this.ops.length;
+    out[0] = 0x54; out[1] = 0x53; out[2] = 0x4f; out[3] = 0x50; out[4] = this.version;
+    let p = 5;
+    p = writeVint(out, p, nStr);
+    p = writeVint(out, p, blobLen);
+    p = writeVint(out, p, this.opCount);
+    if (blobLen) {
+      out.set(blobTmp.subarray(0, blobLen), p);
+      p += blobLen;
+    }
+    for (let i = 0; i < nStr; i++) p = writeVint(out, p, cumOffs[i]);
+    out.set(this.buf.subarray(0, this.len), p);
     return out;
   }
 }

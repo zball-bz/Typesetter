@@ -1194,6 +1194,28 @@
         "Paint"
       ]
     },
+    "exec.trust": {
+      "$comment": "Execution trust level: 'trusted' runs JS holes and modules; 'safe' allows Pure Data only.",
+      "field": "trust",
+      "dom": "enum:trusted|safe",
+      "def": "trusted",
+      "prec": "HostOnly",
+      "affects": [
+        "Compile"
+      ],
+      "legacy": "trust"
+    },
+    "render.allowRawHtml": {
+      "$comment": "Allow raw HTML passthrough in trusted mode (default off; permanently off in safe mode).",
+      "field": "allowRawHtml",
+      "dom": "bool",
+      "def": false,
+      "prec": "HostOnly",
+      "affects": [
+        "Ingest"
+      ],
+      "legacy": "allowRawHtml"
+    },
     "style.rules": {
       "$comment": "The host's rules (plan P3-01; design T4 Rules, D-T03, D-T08): env 1, after the engine's defaults — an array of [selector, patch] or {select, patch, force}; a forced rule applies over a node's own style.",
       "field": "styleRules",

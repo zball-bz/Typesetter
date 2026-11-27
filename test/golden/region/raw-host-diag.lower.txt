@@ -1,7 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 673 holes 3 module 7e88963c6162f464
-piece 0 hole 0 js [127,224)
-piece 1 hole 1 js [226,301)
-piece 2 hole 2 js [303,345)
+lower v2 abi c879abf3 docEnd 673 holes 1 module 994211615b93ff2a
+piece 0 hole 0 js [74,171)
 block 0 stmt [0,90) user framed holes 0..1
   STMT 0
 block 1 content [92,178)
@@ -15,10 +13,10 @@ block 4 content [376,429) async
   FENCE async "plot" body="<svg width=\"50%\" viewBox=\"0 0 4 3\"></svg>" at=[384,425) lines=null [376,429)
 block 5 content [431,485) async
   FENCE async "plot" body="<svg width=\"10em\" viewBox=\"0 0 4 3\"></svg>" at=[439,481) lines=null [431,485)
-block 6 content [487,672) user framed holes 1..3
+block 6 content [487,672) user framed
   CALL para [487,672)
     TEXT "Inline, a box " [487,500) raw=0:0,14:13
-    HOLE 1 [501,569)
+    PCALL raw [501,569)("<b>wide inline text that wraps</b>", {"w":60,"measure":"host"})
     TEXT " sits on its measured baseline; one " [570,604) raw=0:0,1:0,36:34
-    HOLE 2 [605,640)
+    PCALL raw [605,640)("<i>x</i>", {"measure":"host"})
     TEXT " without a width keeps its size." [641,672) raw=0:0,1:0

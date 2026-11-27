@@ -1,6 +1,6 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 // Host settings (schema "settings"; plan P1-03) and host policy.
-export const SETTINGS = Object.freeze({
+export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
   "host.width": {
     "dom": "num:1:100000",
     "def": 300,
@@ -543,6 +543,22 @@ export const SETTINGS = Object.freeze({
       "Paint"
     ]
   },
+  "exec.trust": {
+    "dom": "enum:trusted|safe",
+    "def": "trusted",
+    "prec": "HostOnly",
+    "affects": [
+      "Compile"
+    ]
+  },
+  "render.allowRawHtml": {
+    "dom": "bool",
+    "def": false,
+    "prec": "HostOnly",
+    "affects": [
+      "Ingest"
+    ]
+  },
   "style.rules": {
     "dom": "json:array",
     "def": [],
@@ -551,7 +567,7 @@ export const SETTINGS = Object.freeze({
       "Ingest"
     ]
   }
-});
+}));
 export const SETTINGS_DEFAULTS = Object.freeze({
   "host": {
     "width": 300,
@@ -654,7 +670,8 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   "render": {
     "idPrefix": "tsr-",
     "runWidths": false,
-    "math": "boxes"
+    "math": "boxes",
+    "allowRawHtml": false
   },
   "source": {
     "frontMatter": false
@@ -663,11 +680,14 @@ export const SETTINGS_DEFAULTS = Object.freeze({
     "mathLabel": true,
     "textLayer": false
   },
+  "exec": {
+    "trust": "trusted"
+  },
   "style": {
     "rules": []
   }
 });
-export const LEGACY_OPTIONS = Object.freeze({
+export const LEGACY_OPTIONS = Object.freeze(Object.assign(Object.create(null), {
   "widthPx": "host.width",
   "lang": "doc.lang",
   "baseSizePx": "doc.baseSize",
@@ -678,9 +698,11 @@ export const LEGACY_OPTIONS = Object.freeze({
   "punctCompress": "cjk.punctCompress",
   "verbatimSnapKerning": "code.snapKerning",
   "codeFontFeatures": "code.fontFeatures",
-  "codeFontFeaturesByLang": "code.fontFeaturesByLang"
-});
-export const POLICY = Object.freeze({
+  "codeFontFeaturesByLang": "code.fontFeaturesByLang",
+  "trust": "exec.trust",
+  "allowRawHtml": "render.allowRawHtml"
+}));
+export const POLICY = Object.freeze(Object.assign(Object.create(null), {
   "maxRounds": 64,
   "fontDeadlineMs": 4000,
   "fontRetryMs": 30000,
@@ -696,26 +718,36 @@ export const POLICY = Object.freeze({
   "resourceTtlMs": 300000,
   "resourceFailureTtlMs": 10000,
   "checkExecution": false
-});
+}));
 export const STAGES = Object.freeze(["Compile","Execute","Ingest","Resolve","BoxTree","Emit","Measure","Layout","Paginate","Paint"]);
+const isSafeKey = (k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
 // the value of a dotted setting in a (partial) settings document, else its default
 export function settingOf(settings, path) {
   const [a, b] = path.split('.');
-  const v = settings?.[a]?.[b];
-  return v !== undefined ? v : SETTINGS[path]?.def;
+  const sec = settings && isSafeKey(a) && Object.hasOwn(settings, a) ? settings[a] : null;
+  const v = sec && isSafeKey(b) && Object.hasOwn(sec, b) ? sec[b] : undefined;
+  return v !== undefined ? v : (Object.hasOwn(SETTINGS, path) ? SETTINGS[path].def : undefined);
 }
 // one settings document from createEngine's legacy named options (MD-06) and
 // an explicit `settings` object, which wins
 export function settingsFromOptions(opts = {}) {
   const out = {};
   for (const [opt, path] of Object.entries(LEGACY_OPTIONS)) {
-    if (opts[opt] === undefined || opts[opt] === null) continue;
+    if (!Object.hasOwn(opts, opt) || opts[opt] === undefined || opts[opt] === null) continue;
     const [a, b] = path.split('.');
-    (out[a] ??= {})[b] = opts[opt];
+    if (!isSafeKey(a) || !isSafeKey(b)) continue;
+    if (!Object.hasOwn(out, a)) out[a] = {};
+    out[a][b] = opts[opt];
   }
-  for (const [a, sec] of Object.entries(opts.settings ?? {})) {
-    if (sec && typeof sec === 'object' && !Array.isArray(sec)) out[a] = { ...(out[a] ?? {}), ...sec };
-    else out[a] = sec;
+  if (opts.settings && typeof opts.settings === 'object') {
+    for (const [a, sec] of Object.entries(opts.settings)) {
+      if (!isSafeKey(a)) continue;
+      if (sec && typeof sec === 'object' && !Array.isArray(sec)) {
+        const dst = Object.hasOwn(out, a) && out[a] && typeof out[a] === 'object' ? { ...out[a] } : {};
+        for (const [k, v] of Object.entries(sec)) if (isSafeKey(k)) dst[k] = v;
+        out[a] = dst;
+      } else out[a] = sec;
+    }
   }
   return out;
 }

@@ -1,7 +1,7 @@
-lower v1 abi 3d3ccfbb docEnd 541 holes 3 module 9ba5c77981ad1bd9
-piece 0 hole 0 js [163,442)
-piece 1 hole 1 js [444,563)
-piece 2 hole 2 js [565,583)
+lower v2 abi c879abf3 docEnd 541 holes 3 module 45a3fb927b88cd37
+piece 0 hole 0 js [110,389)
+piece 1 hole 1 js [391,510)
+piece 2 hole 2 js [512,530)
 block 0 stmt [0,272) user framed holes 0..1
   STMT 0
 block 1 stmt [273,381) user framed holes 1..2

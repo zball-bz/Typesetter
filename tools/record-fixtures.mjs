@@ -55,20 +55,24 @@ for (const tsm of walk(fixtures)) {
   if (existsSync(treePath)) {
     ops = Buffer.from(opsFromTree(JSON.parse(readFileSync(treePath, 'utf8'))));
   } else {
-    // (plan P3-35) its settings reach the compile too (source.frontMatter)
     const fx = tsm.replace(/\.tsm$/, '.fixture.json');
-    const withFx = existsSync(fx) ? [`--fixture=${fx}`] : [];
+    const fxData = existsSync(fx) ? JSON.parse(readFileSync(fx, 'utf8')) : null;
+    const withFx = fxData ? [`--fixture=${fx}`] : [];
+    const execOpts = {
+      allowRawHtml: fxData?.settings?.render?.allowRawHtml === true,
+      trust: fxData?.settings?.exec?.trust,
+    };
     const program = new Uint8Array(execFileSync(tsrc, ['--stage=program', ...withFx, tsm]));
     const js = () => execFileSync(tsrc, ['--stage=js', ...withFx, tsm], { encoding: 'utf8' });
     // (plan P3-21) its loads through a resource host: the fixture's folder
     // as its base, the repository as its root
-    const job = resources.job({ bases: { doc: resolve(dirname(tsm)) }, root: resolve(root) });
-    ops = Buffer.from(await execute({ program, js }, { host: job, parse }));
+    const job = resources.job({ bases: { doc: resolve(dirname(tsm)) }, root: resolve(root), trust: execOpts.trust });
+    ops = Buffer.from(await execute({ program, js }, { host: job, parse, ...execOpts }));
     // (plan P3-31; D-I08) the determinism check: a second execution in the
     // same process — modules (#use) and the cache warm — writes the same
     // bytes, or a module kept state across executions
     const again = Buffer.from(await execute({ program, js }, {
-      host: resources.job({ bases: { doc: resolve(dirname(tsm)) }, root: resolve(root) }), parse }));
+      host: resources.job({ bases: { doc: resolve(dirname(tsm)) }, root: resolve(root), trust: execOpts.trust }), parse, ...execOpts }));
     if (!again.equals(ops)) {
       console.error(`NONDETERMINISTIC ${tsm}: a second execution wrote other ops`);
       nondeterministic++;

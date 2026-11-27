@@ -1,7 +1,6 @@
-lower v1 abi 3d3ccfbb docEnd 294 holes 1 module f11db68ecfee7f2a
-piece 0 hole 0 js [103,138)
+lower v2 abi c879abf3 docEnd 294 holes 0 module none
 block 0 content [0,124)
   CALL para [0,124)
     TEXT "Snap-kerning with a sidecar column (guard fixture, plan P0-01): the code track\nand the sidecar track must share the measure." [0,124)
-block 1 content [126,293) user framed async holes 0..1
-  FENCE async "js" args=hole 0 body="const 标题 = \"中文与 ASCII 混排\"; /// 中文边注 with Latin\nfor (let i = 0; i < 3; i++) emit(标题, i); /// 每行一个" at=[159,289) lines=null [126,293)
+block 1 content [126,293) async
+  FENCE async "js" args={"sidecar":"///","lineNo":1} body="const 标题 = \"中文与 ASCII 混排\"; /// 中文边注 with Latin\nfor (let i = 0; i < 3; i++) emit(标题, i); /// 每行一个" at=[159,289) lines=null [126,293)

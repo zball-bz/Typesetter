@@ -234,7 +234,7 @@ class NodePropsTable;
 // `cascade` (plan P3-01) folds the rules in force into each node's style and
 // block properties (`props`).
 ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTable& styles, NodePropsTable& props,
-                        Cascade& cascade, DiagSink& diags, const Registry& reg);
+                        Cascade& cascade, DiagSink& diags, const Registry& reg, bool allowRawHtml = false);
 
 std::string dumpTree(const ContentTree& t, const Interner& strs, const StyleTable& styles);
 

@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {cell, codeblock, item, list, para, row, table} = __rt.std;
 return (async () => {
 const __h = [
@@ -10,5 +9,4 @@ row(cell("Code"), cell(codeblock("js", "let a = 1;\nlet b = 2;"))))),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

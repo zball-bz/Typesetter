@@ -82,6 +82,10 @@ struct AstAlloc {
 AstNode* parseDoc(const SourceText& src, const Skeleton& sk, Arena& arena,
                   Interner& strs, DiagSink& diags);
 
+// Content body re-entry (lines with common indent stripped; single para unwrapped).
+std::vector<AstNode*> parseContentLines(const SourceText& src, std::vector<Span> lines, Arena& arena,
+                                        Interner& strs, DiagSink& diags, u32 depth = 0);
+
 // Inline-parse a bare span list (fragment re-entry: sidecars, m.parse).
 std::vector<AstNode*> parseInlineSpans(const SourceText& src,
                                        const std::vector<Span>& spans,

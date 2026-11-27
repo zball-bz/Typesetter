@@ -37,6 +37,10 @@ struct LeafHints {
 std::vector<AstNode*> parseBlocks(const SourceText& src, const std::vector<Span>& lines, Arena& arena,
                                   Interner& strs, DiagSink& diags, u32 depth);
 
+struct InlineParser;
+
+}  // namespace
+
 // A content body's lines (the first starts after its '['): the common
 // indentation of the lines after the first stripped (App B rule 4), parsed
 // as blocks; a body that is one paragraph unwraps to its inline content
@@ -89,6 +93,8 @@ std::vector<AstNode*> parseContentLines(const SourceText& src, std::vector<Span>
   }
   return kids;
 }
+
+namespace {
 
 // One parse of the range [from, to) of a leaf's text. Content bodies (link
 // text, content arguments, notes) are sub-parses bounded by their closer.
@@ -1096,7 +1102,7 @@ struct AstBuilder {
         }
         if (!args.empty()) {
           const JsArgList al = jsArgList(src.slice(args));
-          if (al.form == JsArgList::Positional || al.form == JsArgList::Mixed)
+          if (al.hasPositional || al.hasShorthand || al.form == JsArgList::Mixed)
             return errorNode(s->span, "header-positional",
                              "fence arguments must be named (key: value): write " +
                                  std::string(src.slice({p, te})) + jsNamedFixit(src.slice(args), al));
@@ -1143,7 +1149,7 @@ struct AstBuilder {
         bool labelArg = false;
         if (!s->inner.empty()) {
           const JsArgList al = jsArgList(src.slice(s->inner));
-          if (al.form == JsArgList::Positional || al.form == JsArgList::Mixed)
+          if (al.hasPositional || al.hasShorthand || al.form == JsArgList::Mixed)
             return errorNode(s->span, "header-positional",
                              "region arguments must be named (key: value): write #!" +
                                  std::string(src.slice(s->langSpan)) + jsNamedFixit(src.slice(s->inner), al));
@@ -1196,8 +1202,20 @@ struct AstBuilder {
                                "': names starting with __ are reserved for the engine");
         AstNode* c = A.node<StmtP>(AstKind::Stmt, s->span);
         side<StmtP>(c) = {let, strs.intern(js), s->content};
-        // `#let x = [ … ]` (plan P2-12): its body is content
-        if (s->content) A.setKids(c, parseContentLines(src, s->lineSpans, arena, strs, diags, depth + 1));
+        // `#let x = [ … ]` (plan P2-12): its body is content (subject to kMaxNesting)
+        if (s->content) {
+          if (depth + 1 >= kMaxNesting) {
+            const std::string msg =
+                "content nests more than " + std::to_string(kMaxNesting) + " deep: this body is cut";
+            diags.add(Sev::Error, "nest-limit", s->span, msg);
+            AstNode* e = A.node<ErrorP>(AstKind::Error, s->span);
+            e->str = strs.intern("nest-limit");
+            side<ErrorP>(e).message = strs.intern(msg);
+            A.setKids(c, std::vector<AstNode*>{e});
+          } else {
+            A.setKids(c, parseContentLines(src, s->lineSpans, arena, strs, diags, depth + 1));
+          }
+        }
         // a statement anywhere (plan P2-12) runs where it stands; one nested
         // in a block that declares (a #{…} with let/const/function, a #let of
         // a pattern) keeps those bindings to itself

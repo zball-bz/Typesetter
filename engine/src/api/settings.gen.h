@@ -74,6 +74,8 @@ struct Config {
   u8 renderMath = kRenderMathBoxes;  // render.math
   bool a11yMathLabel = true;  // a11y.mathLabel
   bool a11yTextLayer = false;  // a11y.textLayer
+  u8 trust = kTrustTrusted;  // exec.trust
+  bool allowRawHtml = false;  // render.allowRawHtml
   std::string styleRules = "";  // style.rules
   CostParams cost;
 };

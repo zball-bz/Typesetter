@@ -1,14 +1,9 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {codeblock, style} = __rt.std;
 return (async () => {
 const __h = [
 () => (codeblock("demo", [[style({color: "var(--tsr-tok-keyword)"}, "const"), " answer = ", style({color: "var(--tsr-tok-number)"}, "42"), ";"], [], [style({strike: true}, "old_name"), " ", style({underline: true, color: "var(--tsr-tok-function)"}, "new_name"), "()"]], {lineNo: 1, hl: "3", wrap: true})),
-(__k) => (style(...[{underline: true}], ...__k())),
-(__k) => (style(...[{strike: true}], ...__k())),
-(__k) => (style(...[{overline: true}], ...__k())),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

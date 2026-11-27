@@ -1,5 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 360 holes 1 module 1680602a8d7f1cc3
-piece 0 hole 0 js [136,181)
+lower v2 abi c879abf3 docEnd 360 holes 1 module b047db4c42cc6ed5
+piece 0 hole 0 js [83,128)
 block 0 content [0,113)
   CALL para [0,113)
     TEXT "A comment opened mid-line" [0,25)

@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {slot, strong} = __rt.std;
 return (async () => {
 const __h = [
@@ -13,9 +12,7 @@ const __h = [
     keep: 'together', space: {before: '1.5em', after: '1.5em'}})
 
 },
-() => ({label: "thm-a"}),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

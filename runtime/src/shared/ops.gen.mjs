@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 export const OPS_VERSION = 16;
 export const OPS_MIN_COMPAT = 11;
-export const SCHEMA_HASH = 'd538ddb8';
+export const SCHEMA_HASH = '6f6d9051';
 export const SINCE = Object.freeze({
   "op": {
     "1": 6,
@@ -592,7 +592,7 @@ export const SINCE = Object.freeze({
     }
   }
 });
-export const OP = Object.freeze({
+export const OP = Object.freeze(Object.assign(Object.create(null), {
   "MAKE_TEXT": 1,
   "MAKE_NODE": 2,
   "EMIT": 3,
@@ -603,8 +603,8 @@ export const OP = Object.freeze({
   "AT": 8,
   "RAWMAP": 9,
   "DECL": 10
-});
-export const KIND = Object.freeze({
+}));
+export const KIND = Object.freeze(Object.assign(Object.create(null), {
   "doc": 0,
   "para": 1,
   "heading": 2,
@@ -644,8 +644,8 @@ export const KIND = Object.freeze({
   "equations": 36,
   "fill": 37,
   "terms": 38
-});
-export const ARGK = Object.freeze({
+}));
+export const ARGK = Object.freeze(Object.assign(Object.create(null), {
   "label": 0,
   "level": 1,
   "ordered": 2,
@@ -758,8 +758,8 @@ export const ARGK = Object.freeze({
   "autospace": 109,
   "hyphens": 110,
   "overflowWrap": 111
-});
-export const SCHEMA = Object.freeze({
+}));
+export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
   "doc": {
     "id": 0,
     "level": "block",
@@ -1572,8 +1572,8 @@ export const SCHEMA = Object.freeze({
     },
     "resolved": []
   }
-});
-export const DECLS = Object.freeze({
+}));
+export const DECLS = Object.freeze(Object.assign(Object.create(null), {
   "element": {
     "id": 1,
     "since": 9,
@@ -1629,8 +1629,8 @@ export const DECLS = Object.freeze({
     "since": 9,
     "hoisted": false
   }
-});
-export const SLOTS = Object.freeze({
+}));
+export const SLOTS = Object.freeze(Object.assign(Object.create(null), {
   "margin": {
     "id": 1,
     "model": "data",
@@ -1664,4 +1664,4 @@ export const SLOTS = Object.freeze({
       "item"
     ]
   }
-});
+}));

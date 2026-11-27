@@ -14,12 +14,15 @@ export function tagOf(captureName) {
   const head = String(captureName).split('.')[0];
   const t = TOKEN_TAGS.indexOf(head);
   if (t >= 0) return t;
-  const a = CAPTURE_ALIAS[head];
+  const a = Object.hasOwn(CAPTURE_ALIAS, head) ? CAPTURE_ALIAS[head] : null;
   return a ? TOKEN_TAGS.indexOf(a) : -1;
 }
 
 // a fence tag → its built-in language (a name, an alias, a profile), else null
-export const languageOf = (tag) => LANG_OF[String(tag).toLowerCase()] ?? null;
+export const languageOf = (tag) => {
+  const k = String(tag).toLowerCase();
+  return Object.hasOwn(LANG_OF, k) ? LANG_OF[k] : null;
+};
 
 // The priority contract: captures [{s, e, pat, ...}] in the query cursor's
 // order → the winners, ascending and disjoint. A stable sort by (start,

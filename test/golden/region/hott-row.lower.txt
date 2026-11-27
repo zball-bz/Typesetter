@@ -1,7 +1,6 @@
-lower v1 abi 3d3ccfbb docEnd 126 holes 1 module 3331e2d68f3f2972
-piece 0 hole 0 js [103,120)
-block 0 content [0,125) user framed async holes 0..1
-  REGION async "table" args=hole 0 [0,125)
+lower v2 abi c879abf3 docEnd 126 holes 0 module none
+block 0 content [0,125) async
+  REGION async "table" args={"cols":5} [0,125)
     CALL para [17,117)
       TEXT "Types | | Logic | Sets | Homotopy\n" [17,51) raw=0:0,8:9,34:34 seps=6,8,16,23
       CALL math [52,60)

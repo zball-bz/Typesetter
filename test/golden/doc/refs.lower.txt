@@ -1,7 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 437 holes 3 module 746cbed01140b6ef
-piece 0 hole 0 js [143,170)
-piece 1 hole 1 js [172,185)
-piece 2 hole 2 js [187,205)
+lower v2 abi c879abf3 docEnd 437 holes 0 module none
 block 0 content [0,14)
   CALL heading [0,14) level=1 label="intro"
     TEXT "Introduction" [2,14)
@@ -18,9 +15,9 @@ block 2 content [123,132)
 block 3 content [134,183)
   CALL para [134,183)
     TEXT "Terms are definition sites with automatic labels." [134,183)
-block 4 content [185,246) user framed holes 0..1
+block 4 content [185,246) user framed
   CALL para [185,246)
-    HOLE 0 [185,246)
+    PCALL term [185,246)
       TEXT "measure" [191,198)
       TEXT "The width available to a single typeset line." [200,245)
 block 5 content [248,257)
@@ -36,12 +33,12 @@ block 6 content [269,380)
 block 7 content [382,402)
   CALL heading [382,402) level=2 label=null
     TEXT "Table of contents" [385,402)
-block 8 content [404,410) user framed holes 1..2
+block 8 content [404,410) user framed
   CALL para [404,410)
-    HOLE 1 [404,410)
+    PCALL toc [404,410)
 block 9 content [412,423)
   CALL heading [412,423) level=2 label=null
     TEXT "Glossary" [415,423)
-block 10 content [425,436) user framed holes 2..3
+block 10 content [425,436) user framed
   CALL para [425,436)
-    HOLE 2 [425,436)
+    PCALL glossary [425,436)

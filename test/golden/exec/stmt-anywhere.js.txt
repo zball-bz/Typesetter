@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {note} = __rt.std;
 return (async () => {
 let card, count, who, n, note, tally, last;
@@ -87,5 +86,4 @@ return __r;
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

@@ -1,14 +1,9 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {em, strong} = __rt.std;
+"use strict";
 return (async () => {
 const __h = [
-(__k) => ((strong)(...__k())),
-(__k) => ((em)(...__k())),
 () => ((1 +
 2)),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

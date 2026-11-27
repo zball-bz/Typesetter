@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {group} = __rt.std;
 return (async () => {
 let callout;
@@ -11,10 +10,8 @@ const __h = [
 () => {
  $.region("callout", (body, ctx) => group({role: "frame"}, ctx.next(body))) 
 },
-() => ({label: "c2"}),
 (__k) => (callout(...[{label: "c3"}], ...__k())),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

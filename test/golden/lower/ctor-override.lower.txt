@@ -1,26 +1,24 @@
-lower v1 abi 3d3ccfbb docEnd 166 holes 3 module c7cdee1abec7fb61
-piece 0 hole 0 js [137,166)
-piece 1 hole 1 js [168,260)
-piece 2 hole 2 js [262,291)
+lower v2 abi c879abf3 docEnd 166 holes 1 module 736e1315d7448bdc
+piece 0 hole 0 js [76,168)
 block 0 content [0,15)
   CALL para [0,15)
     TEXT "Before " [0,6) raw=0:0,7:6
     CALL strong [7,15)
       TEXT "bold x" [8,14)
-block 1 content [17,39) user framed holes 0..1
+block 1 content [17,39) user framed
   CALL para [17,39)
     TEXT "Before " [17,23) raw=0:0,7:6
-    HOLE 0 [24,39)
+    PCALL strong [24,39)
       TEXT "bold x" [32,38)
-block 2 stmt [41,126) user framed holes 1..2
-  STMT 1
+block 2 stmt [41,126) user framed holes 0..1
+  STMT 0
 block 3 content [128,142)
   CALL para [128,142)
     TEXT "After " [128,133) raw=0:0,6:5
     CALL strong [134,142)
       TEXT "bold x" [135,141)
-block 4 content [144,165) user framed holes 2..3
+block 4 content [144,165) user framed
   CALL para [144,165)
     TEXT "After " [144,149) raw=0:0,6:5
-    HOLE 2 [150,165)
+    PCALL strong [150,165)
       TEXT "bold x" [158,164)

@@ -60,7 +60,7 @@ struct Skeleton {
 // kMaxNesting deep along any path. A deeper container marker is text, a
 // deeper body is cut to an error node (nest-limit), so every walk of the
 // tree stays shallow and codegen's program stays inside its reader's bound.
-constexpr u32 kMaxNesting = 128;
+constexpr u32 kMaxNesting = 64;
 
 // The front end's host options (plan P3-35; design T1 FrontEndOptions,
 // D-L09: front matter is a host option, not a language form) — read from

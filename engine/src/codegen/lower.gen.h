@@ -4,9 +4,9 @@
 
 namespace tsr {
 
-constexpr u32 LOWER_VERSION = 1;
-constexpr u32 LOWER_PROTOCOL = 2;
-constexpr u32 PROGRAM_ABI = 0x3d3ccfbbu;
+constexpr u32 LOWER_VERSION = 2;
+constexpr u32 LOWER_PROTOCOL = 3;
+constexpr u32 PROGRAM_ABI = 0xc879abf3u;
 constexpr u8 kLopAsync = 0x80;
 
 enum class Lop : u8 {
@@ -22,6 +22,7 @@ enum class Lop : u8 {
   SCOPE = 11,
   LOOP = 12,
   LET = 13,
+  PCALL = 14,
 };
 enum class LConst : u8 {
   Null = 0,
@@ -31,6 +32,8 @@ enum class LConst : u8 {
   F64 = 4,
   Str = 5,
   Array = 6,
+  Object = 7,
+  Content = 8,
 };
 enum class LBlock : u8 {
   Content = 0,
@@ -45,6 +48,8 @@ constexpr u8 kBlockUser = 1;
 constexpr u8 kBlockFramed = 2;
 constexpr u8 kBlockAsync = 4;
 constexpr u8 kCallSpanned = 1;
+constexpr u8 kPcallCall = 1;
+constexpr u8 kPcallNamed = 2;
 
 inline const char* lopName(u8 op) {
   switch (op & 0x7f) {
@@ -60,6 +65,7 @@ inline const char* lopName(u8 op) {
     case 11: return "SCOPE";
     case 12: return "LOOP";
     case 13: return "LET";
+    case 14: return "PCALL";
   }
   return nullptr;
 }

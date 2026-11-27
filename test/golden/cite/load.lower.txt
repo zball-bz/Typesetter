@@ -1,5 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 228 holes 1 module 01056fe9abdf84f7
-piece 0 hole 0 js [128,266)
+lower v2 abi c879abf3 docEnd 228 holes 1 module 72a9dc28c57f0ea1
+piece 0 hole 0 js [75,213)
 block 0 stmt [0,125) user framed async holes 0..1
   STMT async 0
 block 1 content [127,183)

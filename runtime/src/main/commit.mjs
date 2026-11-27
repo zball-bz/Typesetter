@@ -20,12 +20,13 @@ const hex = (bytes, at) => {
 // all (every sent block, in order), allSent, blocks:
 // [{ pid, s0, s1, state, hPx, gapPx, gap, key, keyBytes, html (the block as
 // the legacy writer spells it, positional attributes included; null: held) }] }
-export function decodeResult(frame, html) {
+export function decodeResult(frame, html, generationOffset = 0) {
   const u8 = frame instanceof Uint8Array ? frame : new Uint8Array(frame);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (u8[0] !== 0x54 || u8[1] !== 0x53 || u8[2] !== 0x52 || u8[3] !== 0x52) throw new Error('RenderResult: bad frame');
   const hl = dv.getUint32(4, true);
   const head = JSON.parse(utf8.decode(u8.subarray(8, 8 + hl)));
+  if (generationOffset && typeof head.generation === 'number') head.generation += generationOffset;
   let at = 8 + hl;
   const n = dv.getUint32(at, true);
   at += 4;

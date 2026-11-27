@@ -17,8 +17,21 @@ let session = 0;
 function getMod() {
   modPromise ??= import('../../../engine/build-wasm/typesetter.js')
     .then((m) => m.default())
-    .then((M) => { checkAbi(M); return M; });
+    .then((M) => { checkAbi(M); return M; })
+    .catch((e) => { modPromise = null; throw e; });
   return modPromise;
+}
+
+function withMalloc(M, bytes, fn) {
+  const n = bytes.length || 1;
+  const p = M._malloc(n);
+  if (!p) throw new Error(`wasm allocation failed (${n} bytes)`);
+  try {
+    if (bytes.length) M.HEAPU8.set(bytes, p);
+    return fn(p, bytes.length);
+  } finally {
+    M._free(p);
+  }
 }
 
 // (plan P3-35) the engine's front end, for tools: a document's AST JSON
@@ -80,6 +93,8 @@ export async function renderTsm(source, opts = {}) {
   try {
     // one settings document (plan P1-03); opts.lang stays as sugar for doc.lang
     const settings = settingsFromOptions(opts);
+    const trust = settings?.exec?.trust === 'safe' ? 'safe' : 'trusted';
+    const allowRawHtml = trust === 'safe' ? false : settings?.render?.allowRawHtml === true;
     const cfg = M.stringToNewUTF8(JSON.stringify(settings));
     M._tsr2_set_config(doc, cfg);
     M._free(cfg);
@@ -89,24 +104,27 @@ export async function renderTsm(source, opts = {}) {
     const { resolve } = await import('node:path');
     const rootDir = resolve(opts.rootDir ?? process.cwd());
     let host = opts.host ?? (defaultHost ??= new ResourceHost().register('codeTokens', tokenProvider));
-    if (opts.providers?.length) {  // (plan P3-21) [{ kind, provider }]: this render's own
+    if (opts.providers?.length) {
       const own = new ResourceHost({ cache: host.cache }).register('codeTokens', tokenProvider);
       for (const { kind, provider } of opts.providers) own.register(kind, provider);
       host = own;
     }
-    const jobOf = () => host.job({ bases: { doc: resolve(opts.baseDir ?? rootDir) }, root: rootDir });
+    const jobOf = () => host.job({ bases: { doc: resolve(opts.baseDir ?? rootDir) }, root: rootDir, trust });
     const job = jobOf();
-    const imported = {};  // (plan P3-31) the inputs the document asked for ($.labels.import)
-    const ops = await execute(compiledOf(M, doc), { host: job, parse: fragmentsOf(M), inputs: imported,
-      // (plan P3-31; D-I08) dev mode (policy.checkExecution): a second execution writes the same ops
-      check: opts.policy?.checkExecution ? jobOf : null });
+    const imported = {};
+    const ops = await execute(compiledOf(M, doc), {
+      host: job,
+      parse: fragmentsOf(M),
+      inputs: imported,
+      trust,
+      allowRawHtml,
+      check: opts.policy?.checkExecution ? jobOf : null,
+    });
     const inputs = { ...(opts.inputs ?? {}) };
     if (imported.labels?.length) {
       const inner = (inputs.labels ?? '').trim().replace(/^\[|\]$/g, '').trim();
       inputs.labels = `[${[inner, ...imported.labels].filter(Boolean).join(',')}]`;
     }
-    // (plan P5-01; D-M06) the declared math fonts' metrics (role 'math',
-    // `metrics`: a .tsmf, relative to rootDir): the input mathFonts
     if (!inputs.mathFonts) {
       const { readFileSync } = await import('node:fs');
       const blobs = [];
@@ -118,28 +136,22 @@ export async function renderTsm(source, opts = {}) {
         }
       if (blobs.length) inputs.mathFonts = new Uint8Array(Buffer.concat(blobs));
     }
-    // (plan P3-31) its declared inputs (opts.inputs: {labels: '[manifest, …]'}), before Ingest
     for (const [name, value] of Object.entries(inputs)) {
       if (typeof value !== 'string' && !(value instanceof Uint8Array)) continue;
       const n = M.stringToNewUTF8(name);
-      const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
-      const p = M._malloc(bytes.length || 1);
-      M.HEAPU8.set(bytes, p);
-      M._tsr2_set_input(doc, n, p, bytes.length);
-      M._free(p);
-      M._free(n);
+      if (!n) throw new Error('wasm allocation failed for input name');
+      try {
+        const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
+        withMalloc(M, bytes, (p, len) => M._tsr2_set_input(doc, n, p, len));
+      } finally {
+        M._free(n);
+      }
     }
-    const opsPtr = M._malloc(ops.length);
-    M.HEAPU8.set(ops, opsPtr);
-    const ingested = M._tsr_ingest(doc, opsPtr, ops.length) === 0;
-    M._free(opsPtr);
+    const ingested = withMalloc(M, ops, (opsPtr, len) => M._tsr_ingest(doc, opsPtr, len) === 0);
     if (!ingested) {
       const diagnostics = M.UTF8ToString(M._tsr_diags(doc));
-      return { html: '', css: '', diagnostics, diags: diagnostics, ok: false, manifest: job.manifest(), settings: {}, docinfo: {} };
+      return { html: '', css: '', diagnostics, diags: diagnostics, ok: false, manifest: job.manifest(), settings: {}, docinfo: {}, trust };
     }
-    // answer NEED_TOKENS before the semantic render: foldTokens rewrites the
-    // tree, so the static page carries the highlight spans
-    // (the resource pull, plan P1-19: only the code tokens are asked for)
     const p = M._tsr2_requests(doc, 1 << RES_KINDS.codeTokens.id);
     const len = new DataView(M.HEAPU8.buffer).getUint32(p, true);
     const req = decodeRequest(M.HEAPU8.slice(p + 4, p + 4 + len));
@@ -147,10 +159,10 @@ export async function renderTsm(source, opts = {}) {
     if (rows.length) {
       const ans = await job.answer({ batch: req.batch, mks: req.mks, kinds: { codeTokens: rows } });
       const bytes = encodeAnswer(ans);
-      const ap = M._malloc(bytes.length);
-      M.HEAPU8.set(bytes, ap);
-      M._tsr2_provide(doc, ap, bytes.length);
-      M._free(ap);
+      withMalloc(M, bytes, (ap, alen) => {
+        const rc = M._tsr2_provide(doc, ap, alen);
+        if (rc !== 0) throw new Error(`tsr2_provide rejected answer (${rc})`);
+      });
     }
     const html = M.UTF8ToString(M._tsr_render_semantic(doc));
     const css = M.UTF8ToString(M._tsr2_render_css(doc));
@@ -203,7 +215,7 @@ export async function renderTsm(source, opts = {}) {
     } catch { /* no contents product */ }
     const { contract, theme } = await pageStyles();
     return { html, css, diagnostics, diags: diagnostics, ok: !/^error /m.test(diagnostics), manifest,
-             settings: resolved, docinfo, labels, contents, profile,
+             settings: resolved, docinfo, labels, contents, profile, trust,
              result: { head: { lang: docinfo.lang ?? '', title: docinfo.title ?? '', idPrefix, profile }, html, anchors },
              resources: manifest, styles: { contract, theme, rules: css },
              // (plan P5-01) the host's math faces, for a page that paints formulas

@@ -1,8 +1,12 @@
 #include "codegen.h"
 
 #include <algorithm>
+#include <cassert>
+#include <charconv>
+#include <cmath>
 #include <cstring>
 #include <iterator>
+#include <unordered_set>
 
 #include "../inline/jslex.h"
 #include "../linepass/linepass.h"
@@ -12,50 +16,497 @@
 namespace tsr {
 
 namespace {
-// (plan P5-02; principle P6: sugar == constructor) the constructor a sugar
-// lowers to is the one of its name (syntax.def's SUGAR rows)
 const char* sugarCtor(SugarId s) { return kSugarName[(u32)s]; }
 
-
-// `#let name = expr` that becomes a hoisted name and an assignment hole
 bool hoistable(std::string_view inner, JsSimpleLet& sl) {
   sl = jsSimpleLet(inner);
   return sl.ok && !jsReservedWord(inner.substr(sl.identStart, sl.identEnd - sl.identStart));
 }
 
-// an else branch has no head (an `if` head is never at offset 0)
 bool isElse(Span head) { return head.start == 0 && head.end == 0; }
 
 void appendJs(std::string& out, std::string_view s) { appendUtf8Sanitized(out, s); }
 
-// AST → program ops. Each value-writing method returns whether the value
-// awaits (a fence, an async hole), which sets the async bit of its op and
-// of every op above it. Holes are numbered in preorder, so a frame's holes
-// are one contiguous range. A scope (a keyword body declaring names, a loop
-// body: plan P2-12) has a hole table of its own, numbered from 0: its holes
-// are functions made inside the scope's JS, so they close over its names.
+bool isStdName(std::string_view name) {
+  for (const char* s : kStdNames)
+    if (name == s) return true;
+  return false;
+}
+bool isStdAsyncName(std::string_view name) {
+  for (const char* s : kStdAsync)
+    if (name == s) return true;
+  return false;
+}
+
+// Collect identifiers declared in the document (via #let, #{ let/const/var/function/class },
+// or loop headers) so Pure Data optimization never bypasses lexical shadowing.
+void collectDeclNamesFromJs(std::string_view s, bool isLet, std::unordered_set<std::string>& out) {
+  bool inDecl = isLet;
+  bool binding = isLet;
+  int bindDepth = 0;
+  bool afterDot = false;
+  jsTokens(s, [&](char k, u32 a, u32 b, int depth) {
+    std::string_view w = s.substr(a, b - a);
+    if (k == 'p') {
+      if (w == ";" && depth <= bindDepth) {
+        inDecl = false;
+        binding = false;
+      } else if (w == "=" && depth == bindDepth) {
+        binding = false;
+      } else if (w == "," && depth == bindDepth && inDecl) {
+        binding = true;
+      }
+      afterDot = (w == ".");
+      return;
+    }
+    if (binding && !jsReservedWord(w)) {
+      out.emplace(w);
+    }
+    if (depth == 0 && !afterDot &&
+        (w == "let" || w == "const" || w == "var" || w == "function" || w == "class")) {
+      inDecl = (w == "let" || w == "const" || w == "var");
+      binding = true;
+      bindDepth = 0;
+    }
+    afterDot = false;
+  });
+}
+
+void collectDocDecls(const AstNode* n, const SourceText& src, const Interner& strs,
+                     std::unordered_set<std::string>& out) {
+  if (!n) return;
+  if (n->kind == AstKind::Stmt) {
+    const StmtP& st = side<StmtP>(n);
+    std::string_view js = strs.get(st.js);
+    if (st.content) {
+      if (!js.empty() && !jsReservedWord(js)) out.emplace(js);
+    } else {
+      collectDeclNamesFromJs(js, st.let, out);
+    }
+  } else if (n->kind == AstKind::Branch) {
+    Span h = side<BranchP>(n).head;
+    if (!h.empty()) collectDeclNamesFromJs(src.slice(h), false, out);
+  }
+  for (const AstNode* k : n->kids()) collectDocDecls(k, src, strs, out);
+}
+
+// Pure Data AST for argument parsing (strings, finite numbers, booleans, null,
+// arrays, plain objects, and #[...] pure-content literals).
+struct PureVal {
+  enum K : u8 { Null, Bool, Num, Str, Array, Object, Content } k = Null;
+  bool b = false;
+  double num = 0;
+  std::string str;
+  std::vector<PureVal> arr;
+  std::vector<std::string> keys;
+  std::vector<PureVal> vals;
+  u32 contentStart = 0;  // offsets inside parent expression slice (after #[ and before ])
+  u32 contentEnd = 0;
+
+  void setField(std::string key, PureVal val) {
+    for (size_t i = 0; i < keys.size(); i++) {
+      if (keys[i] == key) { vals[i] = std::move(val); return; }
+    }
+    keys.push_back(std::move(key));
+    vals.push_back(std::move(val));
+  }
+};
+
+struct PureParser {
+  std::string_view s;
+  u32 p = 0;
+  bool ok = true;
+
+  void skipWs() {
+    while (p < s.size()) {
+      char c = s[p];
+      if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { p++; continue; }
+      if (p + 1 < s.size() && c == '/' && s[p + 1] == '/') {
+        while (p < s.size() && s[p] != '\n') p++;
+        continue;
+      }
+      if (p + 1 < s.size() && c == '/' && s[p + 1] == '*') {
+        p += 2;
+        while (p + 1 < s.size() && !(s[p] == '*' && s[p + 1] == '/')) p++;
+        if (p + 1 >= s.size()) { ok = false; return; }
+        p += 2;
+        continue;
+      }
+      break;
+    }
+  }
+
+  static void appendUtf8Cp(std::string& out, u32 cp) {
+    jslex_detail::appendCpUtf8(out, cp);
+  }
+
+  bool parseEscape(std::string& out, bool templateLit) {
+    if (p >= s.size()) return false;
+    char c = s[p++];
+    switch (c) {
+      case 'n': out += '\n'; return true;
+      case 'r': out += '\r'; return true;
+      case 't': out += '\t'; return true;
+      case 'b': out += '\b'; return true;
+      case 'f': out += '\f'; return true;
+      case 'v': out += '\v'; return true;
+      case '\\': out += '\\'; return true;
+      case '\'': out += '\''; return true;
+      case '"': out += '"'; return true;
+      case '`': out += '`'; return true;
+      case '$': out += '$'; return true;
+      case '\n': return true;  // line continuation
+      case '\r':
+        if (p < s.size() && s[p] == '\n') p++;
+        return true;
+      case '0':
+        if (p < s.size() && s[p] >= '0' && s[p] <= '9') return false;
+        out += '\0';
+        return true;
+      case 'x': {
+        if (p + 2 > s.size()) return false;
+        int h0 = jslex_detail::hexVal(s[p]), h1 = jslex_detail::hexVal(s[p + 1]);
+        if (h0 < 0 || h1 < 0) return false;
+        p += 2;
+        appendUtf8Cp(out, (u32)(h0 * 16 + h1));
+        return true;
+      }
+      case 'u': {
+        u32 cp = 0;
+        u32 len = jslex_detail::scanUnicodeEscape(s, p - 2, cp);
+        if (!len) return false;
+        p = (p - 2) + len;
+        if (cp >= 0xD800 && cp <= 0xDFFF) return false;
+        appendUtf8Cp(out, cp);
+        return true;
+      }
+      default:
+        if (c >= '1' && c <= '9') return false;
+        if (templateLit && c == '\n') return true;
+        out += c;
+        return true;
+    }
+  }
+
+  bool parseString(std::string& out) {
+    char q = s[p++];
+    out.clear();
+    while (p < s.size()) {
+      char c = s[p++];
+      if (c == q) return true;
+      if (c == '\n' || c == '\r') return false;
+      if (c == '\\') {
+        if (!parseEscape(out, false)) return false;
+      } else {
+        out += c;
+      }
+    }
+    return false;
+  }
+
+  bool parseTemplate(std::string& out) {
+    p++;  // consume '`'
+    out.clear();
+    while (p < s.size()) {
+      char c = s[p++];
+      if (c == '`') return true;
+      if (c == '$' && p < s.size() && s[p] == '{') return false;  // interpolation is JS
+      if (c == '\\') {
+        if (!parseEscape(out, true)) return false;
+      } else if (c == '\r') {
+        if (p < s.size() && s[p] == '\n') p++;
+        out += '\n';
+      } else {
+        out += c;
+      }
+    }
+    return false;
+  }
+
+  bool parseNumber(double& out) {
+    u32 start = p;
+    bool neg = false;
+    if (s[p] == '+' || s[p] == '-') {
+      neg = (s[p] == '-');
+      p++;
+      skipWs();
+      if (p >= s.size()) return false;
+    }
+    u32 numStart = p;
+    if (s[p] == '0' && p + 1 < s.size() && (s[p + 1] == 'x' || s[p + 1] == 'X' ||
+        s[p + 1] == 'b' || s[p + 1] == 'B' || s[p + 1] == 'o' || s[p + 1] == 'O')) {
+      int base = (s[p + 1] == 'x' || s[p + 1] == 'X') ? 16 : (s[p + 1] == 'b' || s[p + 1] == 'B') ? 2 : 8;
+      p += 2;
+      if (p >= s.size()) return false;
+      u64 iv = 0;
+      u32 digits = 0;
+      while (p < s.size()) {
+        char c = s[p];
+        int d = -1;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+        else if (c == '_') { p++; continue; }
+        if (d < 0 || d >= base) break;
+        if (iv > (UINT64_MAX - (u64)d) / (u64)base) return false;
+        iv = iv * (u64)base + (u64)d;
+        digits++;
+        p++;
+      }
+      if (!digits || (p < s.size() && isIdentCont(s[p]))) return false;
+      out = neg ? -(double)iv : (double)iv;
+      return std::isfinite(out);
+    }
+    bool hasDigits = false;
+    if (s[p] >= '0' && s[p] <= '9') {
+      hasDigits = true;
+      while (p < s.size() && ((s[p] >= '0' && s[p] <= '9') || s[p] == '_')) p++;
+    }
+    if (p < s.size() && s[p] == '.') {
+      p++;
+      while (p < s.size() && ((s[p] >= '0' && s[p] <= '9') || s[p] == '_')) {
+        hasDigits = true;
+        p++;
+      }
+    }
+    if (!hasDigits) { p = start; return false; }
+    if (p < s.size() && (s[p] == 'e' || s[p] == 'E')) {
+      p++;
+      if (p < s.size() && (s[p] == '+' || s[p] == '-')) p++;
+      if (p >= s.size() || s[p] < '0' || s[p] > '9') return false;
+      while (p < s.size() && ((s[p] >= '0' && s[p] <= '9') || s[p] == '_')) p++;
+    }
+    if (p < s.size() && (isIdentCont(s[p]) || s[p] == '.')) return false;
+    std::string clean;
+    for (u32 k = numStart; k < p; k++) if (s[k] != '_') clean += s[k];
+    if (clean.empty()) return false;
+    double val = 0;
+    auto res = std::from_chars(clean.data(), clean.data() + clean.size(), val);
+    if (res.ptr != clean.data() + clean.size() || (res.ec != std::errc{} && res.ec != std::errc::result_out_of_range))
+      return false;
+    if (res.ec == std::errc::result_out_of_range) {
+      if (std::isinf(val)) return false;
+    }
+    if (!std::isfinite(val)) return false;
+    out = neg ? -val : val;
+    return true;
+  }
+
+  bool parseKey(std::string& keyOut) {
+    skipWs();
+    if (!ok || p >= s.size()) return false;
+    if (s[p] == '"' || s[p] == '\'') return parseString(keyOut);
+    if (isIdentStart(s[p])) {
+      u32 a = p;
+      while (p < s.size() && isIdentCont(s[p])) p++;
+      keyOut.assign(s.substr(a, p - a));
+      return true;
+    }
+    if (s[p] >= '0' && s[p] <= '9') {
+      double d = 0;
+      if (!parseNumber(d) || d < 0 || d >= 4294967296.0 || d != std::floor(d)) return false;
+      keyOut = std::to_string((u32)d);
+      return true;
+    }
+    return false;
+  }
+
+  bool parseValue(PureVal& out, u32 depth) {
+    if (depth >= kLowerMaxConstDepth) return false;
+    skipWs();
+    if (!ok || p >= s.size()) return false;
+    char c = s[p];
+    if (c == 'n' && s.substr(p, 4) == "null" && (p + 4 >= s.size() || !isIdentCont(s[p + 4]))) {
+      p += 4;
+      out = PureVal{};
+      out.k = PureVal::Null;
+      return true;
+    }
+    if (c == 't' && s.substr(p, 4) == "true" && (p + 4 >= s.size() || !isIdentCont(s[p + 4]))) {
+      p += 4;
+      out = PureVal{};
+      out.k = PureVal::Bool;
+      out.b = true;
+      return true;
+    }
+    if (c == 'f' && s.substr(p, 5) == "false" && (p + 5 >= s.size() || !isIdentCont(s[p + 5]))) {
+      p += 5;
+      out = PureVal{};
+      out.k = PureVal::Bool;
+      out.b = false;
+      return true;
+    }
+    if (c == '\'' || c == '"') {
+      out = PureVal{};
+      out.k = PureVal::Str;
+      return parseString(out.str);
+    }
+    if (c == '`') {
+      out = PureVal{};
+      out.k = PureVal::Str;
+      return parseTemplate(out.str);
+    }
+    if (c == '#' && p + 1 < s.size() && s[p + 1] == '[') {
+      i32 close = scanContentBracket(s, p + 1);
+      if (close < 0) return false;
+      out = PureVal{};
+      out.k = PureVal::Content;
+      out.contentStart = p + 2;
+      out.contentEnd = (u32)close;
+      p = (u32)close + 1;
+      return true;
+    }
+    if (c == '[' ) {
+      p++;
+      out = PureVal{};
+      out.k = PureVal::Array;
+      for (;;) {
+        skipWs();
+        if (!ok || p >= s.size()) return false;
+        if (s[p] == ']') { p++; return true; }
+        if (out.arr.size() >= kLowerMaxCollectionLen) return false;
+        PureVal item;
+        if (!parseValue(item, depth + 1)) return false;
+        out.arr.push_back(std::move(item));
+        skipWs();
+        if (!ok || p >= s.size()) return false;
+        if (s[p] == ',') { p++; continue; }
+        if (s[p] == ']') { p++; return true; }
+        return false;
+      }
+    }
+    if (c == '{') {
+      p++;
+      out = PureVal{};
+      out.k = PureVal::Object;
+      for (;;) {
+        skipWs();
+        if (!ok || p >= s.size()) return false;
+        if (s[p] == '}') { p++; return true; }
+        if (out.keys.size() >= kLowerMaxCollectionLen) return false;
+        std::string key;
+        if (!parseKey(key)) return false;
+        skipWs();
+        if (!ok || p >= s.size() || s[p] != ':') return false;
+        p++;
+        PureVal val;
+        if (!parseValue(val, depth + 1)) return false;
+        out.setField(std::move(key), std::move(val));
+        skipWs();
+        if (!ok || p >= s.size()) return false;
+        if (s[p] == ',') { p++; continue; }
+        if (s[p] == '}') { p++; return true; }
+        return false;
+      }
+    }
+    if ((c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+') {
+      out = PureVal{};
+      out.k = PureVal::Num;
+      return parseNumber(out.num);
+    }
+    return false;
+  }
+
+  // Parse an entire single PureVal expression (e.g. #(42) in mathHole).
+  bool parseSingle(PureVal& out) {
+    p = 0;
+    ok = true;
+    if (!parseValue(out, 0)) return false;
+    skipWs();
+    return ok && p == s.size();
+  }
+
+  // Parse a pure named argument list (`a: 1, b: #[*x*]`), used by headers and named calls.
+  bool parseNamedArgs(PureVal& objOut) {
+    p = 0;
+    ok = true;
+    objOut = PureVal{};
+    objOut.k = PureVal::Object;
+    for (;;) {
+      skipWs();
+      if (!ok) return false;
+      if (p == s.size()) return true;
+      if (objOut.keys.size() >= kLowerMaxCollectionLen) return false;
+      std::string key;
+      if (!parseKey(key)) return false;
+      skipWs();
+      if (!ok || p >= s.size() || s[p] != ':') return false;
+      p++;
+      PureVal val;
+      if (!parseValue(val, 1)) return false;
+      objOut.setField(std::move(key), std::move(val));
+      skipWs();
+      if (!ok) return false;
+      if (p == s.size()) return true;
+      if (s[p] == ',') { p++; continue; }
+      return false;
+    }
+  }
+
+  // Parse an argument list (either named `key: val, ...` or positional `val, ...`).
+  bool parseArgList(bool& isNamedOut, std::vector<PureVal>& argsOut) {
+    argsOut.clear();
+    isNamedOut = false;
+    p = 0;
+    ok = true;
+    skipWs();
+    if (!ok) return false;
+    if (p == s.size()) return true;
+    const JsArgList al = jsArgList(s);
+    if (al.form == JsArgList::Empty) return true;
+    if (al.form == JsArgList::Mixed || al.hasSpread || al.hasShorthand) return false;
+    if (al.form == JsArgList::Named) {
+      PureVal obj;
+      if (!parseNamedArgs(obj)) return false;
+      isNamedOut = true;
+      argsOut.push_back(std::move(obj));
+      return true;
+    }
+    for (;;) {
+      skipWs();
+      if (!ok) return false;
+      if (p == s.size()) return true;
+      if (argsOut.size() >= kLowerMaxCollectionLen) return false;
+      PureVal val;
+      if (!parseValue(val, 0)) return false;
+      argsOut.push_back(std::move(val));
+      skipWs();
+      if (!ok) return false;
+      if (p == s.size()) return true;
+      if (s[p] == ',') { p++; continue; }
+      return false;
+    }
+  }
+};
+
+struct CompiledContent {
+  LContentRow row;
+  std::string body;
+};
+
 struct Gen {
-  const SourceText& src;
-  const Interner& strs;
+  const SourceText* src;
+  const Interner* strs;
   LowerWriter& w;
-  std::vector<std::string> holes;  // the current hole table (top level: the module's __h)
-  // a fragment (plan P2-13): its spans moved by `base`, or all `clamp` (a
-  // text with no place in the source); its holes are descriptors, never
-  // JavaScript
+  std::vector<std::string> holes{};
   bool frag = false;
-  bool inMath = false;  // lowering a formula's hole (plan P2-15)
+  bool inMath = false;
+  bool inJsContent = false;
+  bool safe = false;
   u32 base = 0;
   const Span* clamp = nullptr;
   DiagSink* fdiags = nullptr;
+  const std::unordered_set<std::string>* decls = nullptr;
+  std::vector<CompiledContent> compiledContents{};
+  std::vector<std::string> subHoleCodeForUsedScan{};
+  u32 contentDepth = 0;
 
   u32 newHole() {
     holes.emplace_back();
     return (u32)holes.size() - 1;
   }
   Span at(Span s) const { return !frag ? s : clamp ? *clamp : Span{s.start + base, s.end + base}; }
-  // a fragment's splice is a hole only as a bare value head (#x, #a.b — the
-  // scope's, D-L07 — with or without content arguments) or an
-  // interpolation (#(__mK);): anything else would need eval
+
   static bool barePath(std::string_view e) {
     if (e.empty() || !isIdentStart(e[0]) || e.back() == '.') return false;
     for (size_t i = 0; i < e.size(); i++) {
@@ -78,39 +529,181 @@ struct Gen {
   }
   bool fragHole(const AstNode* n) const {
     const SpliceP& sp = side<SpliceP>(n);
-    std::string_view e = strs.get(sp.expr);
+    std::string_view e = strs->get(sp.expr);
     u32 k;
     return (interpolation(e, k) && !n->nkids) || (barePath(e) && !sp.named);
   }
 
-  // The holes of a subtree in the current table — splices, statements,
-  // keyword conditions, scopes and loops, fence and region argument lists:
-  // the user code a block runs itself. A block without any cannot throw, so
-  // it gets no frame (the handlers of fences and regions are contained where
-  // they are invoked).
-  u32 holeCount(const AstNode* n) const {
+  // Does a subtree require JS holes or runtime statements/keywords?
+  bool subtreePure(const AstNode* n, bool mathCtx = false) const {
+    if (!n) return true;
+    switch (n->kind) {
+      case AstKind::Stmt:
+      case AstKind::Keyword:
+      case AstKind::Branch:
+        return false;
+      case AstKind::Splice: {
+        if (mathCtx) return false;
+        bool isNamed = false;
+        std::string_view head;
+        std::string_view argStr;
+        bool isCall = false;
+        if (!classifyPureSplice(n, head, argStr, isNamed, isCall)) return false;
+        PureParser pp{argStr};
+        std::vector<PureVal> parsedArgs;
+        bool parsedNamed = false;
+        if (isCall && !pp.parseArgList(parsedNamed, parsedArgs)) return false;
+        for (const PureVal& pv : parsedArgs) {
+          if (!pureValCheckContent(pv, argStr)) return false;
+        }
+        break;
+      }
+      case AstKind::Call: {
+        if (n->isCall(SugarId::fence) && !side<FenceP>(n).args.empty()) {
+          PureParser pp{src->slice(side<FenceP>(n).args)};
+          PureVal obj;
+          if (!pp.parseNamedArgs(obj) || !pureValCheckContent(obj, src->slice(side<FenceP>(n).args))) return false;
+        } else if (n->isCall(SugarId::region) && !side<RegionP>(n).args.empty()) {
+          PureParser pp{src->slice(side<RegionP>(n).args)};
+          PureVal obj;
+          if (!pp.parseNamedArgs(obj) || !pureValCheckContent(obj, src->slice(side<RegionP>(n).args))) return false;
+        }
+        break;
+      }
+      case AstKind::Doc:
+      case AstKind::Text:
+      case AstKind::Comment:
+      case AstKind::Error:
+        break;
+    }
+    const bool nextMath = mathCtx || n->isCall(SugarId::math);
+    for (const AstNode* k : n->kids())
+      if (!subtreePure(k, nextMath)) return false;
+    return true;
+  }
+
+  bool pureValCheckContent(const PureVal& v, std::string_view slice) const {
+    if (v.k == PureVal::Array) {
+      for (const PureVal& e : v.arr) if (!pureValCheckContent(e, slice)) return false;
+      return true;
+    }
+    if (v.k == PureVal::Object) {
+      for (const PureVal& val : v.vals) {
+        if (!pureValCheckContent(val, slice)) return false;
+      }
+      return true;
+    }
+    if (v.k == PureVal::Content) {
+      if (contentDepth + 1 >= kLowerMaxConstDepth) return false;
+      std::string_view bodyView = slice.substr(v.contentStart, v.contentEnd - v.contentStart);
+      SourceText tmpSrc;
+      tmpSrc.init(std::string(bodyView));
+      std::vector<Span> lines;
+      for (u32 s0 = 0; s0 <= tmpSrc.size();) {
+        u32 e = s0;
+        while (e < tmpSrc.size() && tmpSrc.view()[e] != '\n') e++;
+        lines.push_back({s0, e});
+        s0 = e + 1;
+      }
+      Arena tmpArena;
+      Interner tmpStrs(tmpArena);
+      DiagSink tmpDiags;
+      std::vector<AstNode*> kids = parseContentLines(tmpSrc, std::move(lines), tmpArena, tmpStrs, tmpDiags, 0);
+      Gen probe{&tmpSrc, &tmpStrs, w, {}, false, false, false, safe, 0, nullptr, nullptr, decls, {}, {}, contentDepth + 1};
+      for (const AstNode* k : kids)
+        if (!probe.subtreePure(k)) return false;
+      return true;
+    }
+    return true;
+  }
+
+  bool classifyPureSplice(const AstNode* n, std::string_view& headOut, std::string_view& argStrOut,
+                          bool& isNamedOut, bool& isCallOut) const {
+    if (frag || inMath || inJsContent || n->kind != AstKind::Splice) return false;
+    const SpliceP& sp = side<SpliceP>(n);
+    std::string_view expr = strs->get(sp.expr);
+    if (!sp.lastCall) {
+      if (!barePath(expr)) return false;
+      headOut = expr;
+      argStrOut = {};
+      isNamedOut = false;
+      isCallOut = n->nkids > 0;
+    } else {
+      if (expr.back() != ')' || sp.lastCall >= expr.size()) return false;
+      headOut = expr.substr(0, sp.lastCall);
+      if (!barePath(headOut)) return false;
+      argStrOut = expr.substr(sp.lastCall + 1, expr.size() - 1 - (sp.lastCall + 1));
+      isNamedOut = sp.named;
+      isCallOut = true;
+    }
+    size_t dot = headOut.find('.');
+    std::string_view root = dot == std::string_view::npos ? headOut : headOut.substr(0, dot);
+    if (!isStdName(root)) return false;
+    if (decls && decls->count(std::string(root))) return false;
+    return true;
+  }
+
+  bool tryPureSplice(const AstNode* n, std::string_view& headOut, std::string_view& argStrOut,
+                     bool& isNamedOut, bool& isCallOut, std::vector<PureVal>& argsOut) const {
+    if (!classifyPureSplice(n, headOut, argStrOut, isNamedOut, isCallOut)) return false;
+    argsOut.clear();
+    if (argStrOut.empty() && side<SpliceP>(n).lastCall == 0) {
+      return true;
+    }
+    PureParser pp{argStrOut};
+    bool parsedNamed = false;
+    if (!pp.parseArgList(parsedNamed, argsOut)) return false;
+    isNamedOut = parsedNamed;
+    return true;
+  }
+
+  // Holes allocated for subtree `n` in the current hole table (tracking math context).
+  u32 holeCount(const AstNode* n) const { return holeCount(n, inMath); }
+  u32 holeCount(const AstNode* n, bool mathCtx) const {
     u32 c = 0;
     switch (n->kind) {
-      case AstKind::Splice:
-        if (frag && !fragHole(n)) return 0;  // text
+      case AstKind::Splice: {
+        if (frag && !fragHole(n)) return 0;
+        if (safe) return 0;  // safe mode emits error node or PCALL, zero holes
+        if (!frag && !mathCtx) {
+          std::string_view head, argStr;
+          bool isNamed = false, isCall = false;
+          std::vector<PureVal> parsed;
+          if (tryPureSplice(n, head, argStr, isNamed, isCall, parsed)) {
+            bool allPureContent = true;
+            for (const PureVal& pv : parsed) {
+              if (!pureValCheckContent(pv, argStr)) { allPureContent = false; break; }
+            }
+            if (allPureContent) { c = 0; break; }
+          }
+        }
         c = 1;
         break;
-      case AstKind::Stmt:  // its hole (a content literal's body follows)
-        if (frag) return 0;
+      }
+      case AstKind::Stmt:
+        if (frag || safe) return 0;
         c = 1;
         break;
       case AstKind::Keyword: {
-        if (frag) return 0;
-        if (!n->nkids) return 0;
-        if (strs.get(n->str) != "if") return 1;  // a loop: one hole, its body a table of its own
+        if (frag || safe || !n->nkids) return 0;
+        if (strs->get(n->str) != "if") return 1;
         for (const AstNode* br : n->kids())
-          c += (isElse(side<BranchP>(br).head) ? 0 : 1) + (declares(br) ? 1 : kidHoles(br));
+          c += (isElse(side<BranchP>(br).head) ? 0 : 1) + (declares(br) ? 1 : kidHoles(br, mathCtx));
         return c;
       }
       case AstKind::Call:
-        if (frag) break;  // argument lists are dropped
-        if (n->isCall(SugarId::fence) && !side<FenceP>(n).args.empty()) c = 1;
-        else if (n->isCall(SugarId::region) && !side<RegionP>(n).args.empty()) c = 1;
+        if (frag) break;
+        if (n->isCall(SugarId::fence) && !side<FenceP>(n).args.empty()) {
+          PureParser pp{src->slice(side<FenceP>(n).args)};
+          PureVal obj;
+          if (!(pp.parseNamedArgs(obj) && pureValCheckContent(obj, src->slice(side<FenceP>(n).args))) && !safe)
+            c = 1;
+        } else if (n->isCall(SugarId::region) && !side<RegionP>(n).args.empty()) {
+          PureParser pp{src->slice(side<RegionP>(n).args)};
+          PureVal obj;
+          if (!(pp.parseNamedArgs(obj) && pureValCheckContent(obj, src->slice(side<RegionP>(n).args))) && !safe)
+            c = 1;
+        }
         break;
       case AstKind::Doc:
       case AstKind::Text:
@@ -119,18 +712,26 @@ struct Gen {
       case AstKind::Branch:
         break;
     }
-    return c + kidHoles(n);
+    return c + kidHoles(n, mathCtx || n->isCall(SugarId::math));
   }
-  u32 kidHoles(const AstNode* n) const {
+  u32 kidHoles(const AstNode* n) const { return kidHoles(n, inMath || n->isCall(SugarId::math)); }
+  u32 kidHoles(const AstNode* n, bool mathCtx) const {
     u32 c = 0;
-    for (const AstNode* k : n->kids()) c += holeCount(k);
+    for (const AstNode* k : n->kids()) c += holeCount(k, mathCtx);
     return c;
   }
-  // The names a scope declares (plan P2-12; D-L02: a repeated #let is a
-  // reassignment): its `#let x = e` and `#let x = [ … ]` statements wherever
-  // they stand — a list item, a quote, a region, a content literal —, but
-  // not in a keyword body, which is a scope of its own. The document is one
-  // scope.
+
+  // Does block subtree need runtime exception framing (either JS holes or PCALLs)?
+  bool hasFrame(const AstNode* n) const { return hasFrame(n, inMath); }
+  bool hasFrame(const AstNode* n, bool mathCtx) const {
+    if (holeCount(n, mathCtx) > 0) return true;
+    if (n->kind == AstKind::Splice && !frag) return true;
+    const bool nextMath = mathCtx || n->isCall(SugarId::math);
+    for (const AstNode* k : n->kids())
+      if (hasFrame(k, nextMath)) return true;
+    return false;
+  }
+
   void scopeNames(const AstNode* n, std::vector<std::string>& out) const {
     for (const AstNode* k : n->kids()) {
       if (k->kind == AstKind::Keyword) continue;
@@ -141,10 +742,8 @@ struct Gen {
       scopeNames(k, out);
     }
   }
-  // the name a #let binds in its scope: `#let x = e`, `#let x = [ … ]` (a
-  // pattern, a reserved word: none — the statement keeps it)
   std::string_view bound(const AstNode* st) const {
-    std::string_view js = strs.get(side<StmtP>(st).js);
+    std::string_view js = strs->get(side<StmtP>(st).js);
     if (side<StmtP>(st).content) return jsReservedWord(js) ? std::string_view{} : js;
     JsSimpleLet sl;
     return hoistable(js, sl) ? js.substr(sl.identStart, sl.identEnd - sl.identStart) : std::string_view{};
@@ -188,7 +787,6 @@ struct Gen {
     for (const AstNode* k : ks) a |= value(k);
     return a;
   }
-  // block-level children: each one that runs user code gets its own frame
   bool blockKids(std::span<AstNode* const> ks) {
     w.u((u32)ks.size());
     bool a = false;
@@ -197,23 +795,19 @@ struct Gen {
   }
   bool block(const AstNode* k) {
     const u32 hc = holeCount(k);
-    if (!hc) return value(k);
+    if (!hc && !hasFrame(k)) return value(k);
     size_t at = w.op(Lop::FRAME);
     span(k->span);
     w.u((u32)holes.size());
     w.u((u32)holes.size() + hc);
     return done(at, value(k));
   }
-  // a keyword body or a content literal's: its one value, or a seq of its
-  // values — each in a frame when it runs user code, so an error stays in
-  // the block (the iteration) it happens in
   bool blockBody(const AstNode* n) { return blockList(n->kids()); }
   bool blockList(std::span<AstNode* const> ks) {
     if (ks.size() == 1) return block(ks[0]);
     size_t at = callHead("seq", nullptr, 0);
     return done(at, blockKids(ks));
   }
-  // a content body: its one value, or a seq of its values
   bool body(const AstNode* n) {
     if (n->nkids == 1) return value(n->kids()[0]);
     size_t at = callHead("seq", nullptr, 0);
@@ -228,19 +822,312 @@ struct Gen {
   bool strCall(std::string_view ctor, const AstNode* n, std::string_view k, StrRef v) {
     callHead(ctor, &n->span, 1);
     key(k);
-    w.constStr(strs.get(v));
+    w.constStr(strs->get(v));
     w.u(0);
     return false;
+  }
+
+  bool unsafeError(const AstNode* n, std::string_view detail) {
+    std::string msg = "JavaScript execution is disabled in trust: 'safe' mode";
+    if (!detail.empty()) {
+      msg += ": ";
+      msg += detail;
+    }
+    const Span sp = at(n->span);
+    if (fdiags) fdiags->add(Sev::Error, "unsafe-script", sp, msg);
+    callHead("error", &n->span, 2);
+    key("code");
+    w.constStr("unsafe-script");
+    key("message");
+    w.constStr(msg);
+    w.u(0);
+    return false;
+  }
+
+  // Compile a `#[ ... ]` slice into `compiledContents` and return its content index.
+  bool compileContent(std::string_view slice, u32 c0, u32 c1, u32 srcExprStart, bool exactSrcMatch,
+                      u32 astDepth, Span callSite, bool requirePure,
+                      std::vector<std::string>& outHoles, std::vector<std::string>& outHoisted,
+                      bool& outAsync, u32& outIdx) {
+    outHoisted.clear();
+    if (contentDepth >= kLowerMaxConstDepth) return false;
+    Arena subArena;
+    Interner subStrs(subArena);
+    DiagSink subDiags;
+    const SourceText* parseSrc = src;
+    SourceText localSrc;
+    std::vector<Span> lines;
+    const bool useExact = !frag && exactSrcMatch && srcExprStart != UINT32_MAX &&
+                          srcExprStart + c1 <= src->size() &&
+                          src->slice({srcExprStart, static_cast<u32>(srcExprStart + slice.size())}) == slice;
+    if (useExact) {
+      const u32 bs = srcExprStart + c0, be = srcExprStart + c1;
+      for (u32 s0 = bs; s0 <= be;) {
+        u32 e = s0;
+        while (e < be && src->view()[e] != '\n') e++;
+        lines.push_back({s0, e});
+        s0 = e + 1;
+      }
+    } else {
+      localSrc.init(std::string(slice.substr(c0, c1 - c0)));
+      parseSrc = &localSrc;
+      for (u32 s0 = 0; s0 <= localSrc.size();) {
+        u32 e = s0;
+        while (e < localSrc.size() && localSrc.view()[e] != '\n') e++;
+        lines.push_back({s0, e});
+        s0 = e + 1;
+      }
+    }
+    std::vector<AstNode*> parsed = parseContentLines(*parseSrc, std::move(lines), subArena, subStrs, subDiags, astDepth);
+    // Check pure requirement BEFORE emitting anything if requested.
+    if (requirePure) {
+      Gen checker{parseSrc, &subStrs, w, {}, false, false, false, safe, 0, nullptr, nullptr, decls, {}, {}, contentDepth + 1};
+      for (const AstNode* k : parsed)
+        if (!checker.subtreePure(k)) return false;
+    }
+    // Emit content ops into isolated w.body buffer (sharing w.strs_/ctors_).
+    std::string savedBody = std::move(w.body);
+    std::vector<std::string> savedHoles = std::move(holes);
+    const SourceText* savedSrc = src;
+    const Interner* savedStrs = strs;
+    const bool savedFrag = frag;
+    const bool savedMath = inMath;
+    const bool savedInJsContent = inJsContent;
+    const u32 savedBase = base;
+    const Span* savedClamp = clamp;
+
+    w.body.clear();
+    holes.clear();
+    src = parseSrc;
+    strs = &subStrs;
+    if (!useExact) {
+      frag = false;
+      clamp = &callSite;
+    }
+    inMath = false;
+    inJsContent = !requirePure;
+    contentDepth++;
+
+    if (!requirePure) {
+      for (const AstNode* k : parsed) {
+        if (k->kind == AstKind::Keyword) continue;
+        if (k->kind == AstKind::Stmt && side<StmtP>(k).let) {
+          std::string_view name = bound(k);
+          if (!name.empty() && std::find(outHoisted.begin(), outHoisted.end(), name) == outHoisted.end())
+            outHoisted.emplace_back(name);
+        }
+        scopeNames(k, outHoisted);
+      }
+    }
+
+    std::vector<AstNode*> spanVec(parsed.begin(), parsed.end());
+    outAsync = blockList(spanVec);
+    outHoles = std::move(holes);
+    std::string contentBody = std::move(w.body);
+
+    contentDepth--;
+    clamp = savedClamp;
+    base = savedBase;
+    inJsContent = savedInJsContent;
+    inMath = savedMath;
+    frag = savedFrag;
+    strs = savedStrs;
+    src = savedSrc;
+    holes = std::move(savedHoles);
+    w.body = std::move(savedBody);
+
+    if (fdiags) {
+      for (const Diag& d : subDiags.items) {
+        Span ds = useExact ? d.span : callSite;
+        fdiags->add(d.sev, d.code, ds, d.msg);
+      }
+    }
+    for (const std::string& h : outHoles) subHoleCodeForUsedScan.push_back(h);
+
+    const Span contentSpan = useExact ? Span{srcExprStart + c0, srcExprStart + c1} : callSite;
+    outIdx = (u32)compiledContents.size();
+    compiledContents.push_back({{(u8)(outAsync ? kBlockAsync : 0), contentSpan.start, contentSpan.end, (u32)outHoles.size(), 0},
+                                std::move(contentBody)});
+    return true;
+  }
+
+  // Emit a validated PureVal into w.body; propagates async if any LConst::Content is async.
+  bool emitPureConst(const PureVal& v, std::string_view slice, u32 srcExprStart, bool exactSrcMatch,
+                     Span callSite, bool& awaitsOut) {
+    switch (v.k) {
+      case PureVal::Null:
+        w.constNull();
+        return true;
+      case PureVal::Bool:
+        w.constBool(v.b);
+        return true;
+      case PureVal::Num:
+        num(v.num);
+        return true;
+      case PureVal::Str:
+        w.constStr(v.str);
+        return true;
+      case PureVal::Array:
+        w.constArrayHead((u32)v.arr.size());
+        for (const PureVal& item : v.arr) {
+          if (!emitPureConst(item, slice, srcExprStart, exactSrcMatch, callSite, awaitsOut)) return false;
+        }
+        return true;
+      case PureVal::Object:
+        w.constObjectHead((u32)v.keys.size());
+        for (size_t i = 0; i < v.keys.size(); i++) {
+          w.u(w.str(v.keys[i]));
+          if (!emitPureConst(v.vals[i], slice, srcExprStart, exactSrcMatch, callSite, awaitsOut)) return false;
+        }
+        return true;
+      case PureVal::Content: {
+        std::vector<std::string> subHoles, unusedHoisted;
+        bool subAsync = false;
+        u32 idx = 0;
+        if (!compileContent(slice, v.contentStart, v.contentEnd, srcExprStart, exactSrcMatch,
+                            0, callSite, /*requirePure=*/true, subHoles, unusedHoisted, subAsync, idx)) {
+          return false;
+        }
+        awaitsOut |= subAsync;
+        w.constContent(idx);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Expand `#[...]` inside Trusted JS code into `__rt.content(idx[, [...]])`.
+  std::string appendJsWithContent(std::string_view jsCode, u32 srcExprStart, bool exactSrcMatch,
+                                  Span callSite, bool& asyncOut) {
+    using namespace jslex_detail;
+    if (jsCode.find("#[") == std::string_view::npos) {
+      std::string out;
+      appendJs(out, jsCode);
+      return out;
+    }
+    std::string out;
+    std::vector<u8> st;
+    const u32 n = (u32)jsCode.size();
+    u32 i = 0, copyFrom = 0;
+    bool regexOk = true;
+    while (i < n) {
+      char c = jsCode[i];
+      if (!st.empty() && st.back() == TmplLit) {
+        if (c == '\\') { i = std::min(n, i + 2); continue; }
+        if (c == '`') { st.pop_back(); regexOk = false; i++; continue; }
+        if (c == '$' && i + 1 < n && jsCode[i + 1] == '{') {
+          st.push_back(TmplHole);
+          regexOk = true;
+          i += 2;
+          continue;
+        }
+        i++;
+        continue;
+      }
+      if (c == '#' && i + 1 < n && jsCode[i + 1] == '[') {
+        i32 close = scanContentBracket(jsCode, i + 1);
+        if (close >= 0) {
+          appendJs(out, jsCode.substr(copyFrom, i - copyFrom));
+          std::vector<std::string> subHoles, subHoisted;
+          bool subAsync = false;
+          u32 idx = 0;
+          if (!compileContent(jsCode, i + 2, (u32)close, srcExprStart, exactSrcMatch,
+                              0, callSite, /*requirePure=*/false, subHoles, subHoisted, subAsync, idx)) {
+            if (fdiags) fdiags->add(Sev::Error, "nest-limit", callSite, "content literal nesting limit exceeded");
+            subHoleCodeForUsedScan.emplace_back("error");
+            out += "__rt.std.error({code:\"nest-limit\",message:\"content literal nesting limit exceeded\"})";
+          } else {
+            if (subAsync) asyncOut = true;
+            std::string call = "__rt.content(" + std::to_string(idx);
+            if (!subHoles.empty()) {
+              call += ", [\n";
+              for (const std::string& h : subHoles) {
+                call += h;
+                call += ",\n";
+              }
+              call += "]";
+            }
+            call += ")";
+            if (subHoisted.empty()) {
+              if (subAsync) out += "(await " + call + ")";
+              else out += call;
+            } else {
+              out += subAsync ? "(await (async () => { let " : "(() => { let ";
+              for (size_t hi = 0; hi < subHoisted.size(); hi++) {
+                if (hi) out += ", ";
+                out += subHoisted[hi];
+              }
+              out += "; return ";
+              if (subAsync) out += "await ";
+              out += call;
+              out += subAsync ? "; })())" : "; })()";
+            }
+          }
+          i = (u32)close + 1;
+          copyFrom = i;
+          regexOk = false;
+          continue;
+        }
+      }
+      if (c == '\'' || c == '"') {
+        char q = c;
+        i++;
+        while (i < n && jsCode[i] != q && jsCode[i] != '\n') i += (jsCode[i] == '\\' && i + 1 < n) ? 2 : 1;
+        if (i < n) i++;
+        regexOk = false;
+        continue;
+      }
+      if (c == '`') { st.push_back(TmplLit); i++; continue; }
+      if (c == '/' && i + 1 < n && jsCode[i + 1] == '/') {
+        while (i < n && jsCode[i] != '\n') i++;
+        continue;
+      }
+      if (c == '/' && i + 1 < n && jsCode[i + 1] == '*') {
+        i += 2;
+        while (i + 1 < n && !(jsCode[i] == '*' && jsCode[i + 1] == '/')) i++;
+        i = (i + 1 < n) ? i + 2 : n;
+        continue;
+      }
+      if (c == '/' && regexOk) {
+        if (u32 reEnd = scanJsRegex(jsCode, i)) { i = reEnd; regexOk = false; continue; }
+      }
+      if (c == '(') { st.push_back(Paren); regexOk = true; i++; continue; }
+      if (c == '[') { st.push_back(Bracket); regexOk = true; i++; continue; }
+      if (c == '{') { st.push_back(Brace); regexOk = true; i++; continue; }
+      if (c == ')' || c == ']' || c == '}') {
+        u8 want = c == ')' ? Paren : c == ']' ? Bracket : Brace;
+        if (!st.empty() && st.back() == want) st.pop_back();
+        else if (!st.empty() && st.back() == TmplHole && c == '}') st.pop_back();
+        regexOk = false;
+        i++;
+        continue;
+      }
+      u32 idEnd = 0;
+      if (scanJsIdent(jsCode, i, idEnd)) {
+        regexOk = isRegexKeyword(jsCode.substr(i, idEnd - i));
+        i = idEnd;
+        continue;
+      }
+      if (c >= '0' && c <= '9') {
+        while (i < n && (isIdentContChar(jsCode[i]) || jsCode[i] == '.')) i++;
+        regexOk = false;
+        continue;
+      }
+      if (isRegexPunct(c) || c == '/') regexOk = true;
+      else if (c == '.') regexOk = false;
+      i++;
+    }
+    if (copyFrom < n) appendJs(out, jsCode.substr(copyFrom));
+    return out;
   }
 
   bool value(const AstNode* n) {
     switch (n->kind) {
       case AstKind::Text: {
         w.op(Lop::TEXT);
-        w.u(w.str(strs.get(n->str)));
+        w.u(w.str(strs->get(n->str)));
         span(n->span);
-        // the cooked→raw map (plan P2-04): "c:r,…" → nMap (c r)*
-        std::string_view m = strs.get(side<TextP>(n).rawmap);
+        std::string_view m = strs->get(side<TextP>(n).rawmap);
         std::vector<u32> pairs;
         u32 v = 0;
         bool digit = false;
@@ -255,14 +1142,13 @@ struct Gen {
           }
         }
         if (digit) pairs.push_back(v);
-        if (clamp) pairs.clear();  // a clamped fragment's text has no place to map to
+        if (clamp) pairs.clear();
         w.u((u32)pairs.size() / 2);
         for (u32 x : pairs) w.u(x);
-        // its cell cuts (plan P2-11): "o,…" → nSep o*
         std::vector<u32> seps;
         v = 0;
         digit = false;
-        for (char ch : std::string_view(strs.get(side<TextP>(n).seps))) {
+        for (char ch : std::string_view(strs->get(side<TextP>(n).seps))) {
           if (ch >= '0' && ch <= '9') {
             v = v * 10 + (u32)(ch - '0');
             digit = true;
@@ -274,9 +1160,7 @@ struct Gen {
         }
         if (digit) seps.push_back(v);
         w.u((u32)seps.size());
-        // offsets in the string as written (sanitized to UTF-8: an invalid
-        // byte before a bar widens to U+FFFD)
-        const std::string_view cooked = strs.get(n->str);
+        const std::string_view cooked = strs->get(n->str);
         for (u32 x : seps) {
           std::string pre;
           appendUtf8Sanitized(pre, cooked.substr(0, x));
@@ -293,18 +1177,20 @@ struct Gen {
       case AstKind::Error:
         callHead("error", &n->span, 2);
         key("code");
-        w.constStr(strs.get(n->str));
+        w.constStr(strs->get(n->str));
         key("message");
-        w.constStr(strs.get(side<ErrorP>(n).message));
+        w.constStr(strs->get(side<ErrorP>(n).message));
         w.u(0);
         return false;
       case AstKind::Stmt:
         if (frag) return literal(n);
+        if (safe) return unsafeError(n, "statements are not allowed");
         return stmt(n);
       case AstKind::Keyword:
         if (frag) return literal(n);
+        if (safe) return unsafeError(n, "control-flow scripts are not allowed");
         return keyword(n);
-      case AstKind::Branch:  // only inside its Keyword
+      case AstKind::Branch:
       case AstKind::Doc:
         emptyText();
         return false;
@@ -312,48 +1198,43 @@ struct Gen {
     return false;
   }
 
-  // (a fragment) code that would need eval: its source as text, and why
   bool literal(const AstNode* n) {
     if (fdiags)
       fdiags->add(Sev::Info, "fragment-splice", n->span,
                   "a fragment runs no JavaScript: only #name, #a.b and m`…` interpolations are values");
     w.op(Lop::TEXT);
-    w.u(w.str(src.slice(n->span)));
+    w.u(w.str(src->slice(n->span)));
     span(n->span);
     w.u(0);
     w.u(0);
     return false;
   }
 
-  // A statement's hole: `#let x = e` assigns the hoisted x (D-L02), any other
-  // #let and a #{…} run as written — at top level a declaring one is
-  // verbatim instead (codegen below), anywhere else its bindings stay inside
-  // it (statement-local).
-  std::string stmtHole(std::string_view inner, bool let, bool aw) const {
+  std::string stmtHole(std::string_view inner, bool let, bool& aw, Span sp) {
     JsSimpleLet sl;
     std::string hole;
+    u32 srcStart = let ? sp.start + 4 : sp.start + 2;
     if (let && hoistable(inner, sl)) {
+      std::string expr = appendJsWithContent(inner.substr(sl.exprStart), srcStart + sl.exprStart, !clamp, sp, aw);
       hole = aw ? "async () => { " : "() => { ";
       appendJs(hole, inner.substr(sl.identStart, sl.identEnd - sl.identStart));
       hole += " = (\n";
-      appendJs(hole, inner.substr(sl.exprStart));
+      hole += expr;
       hole += "\n); }";
       return hole;
     }
+    std::string body = appendJsWithContent(inner, srcStart, !clamp, sp, aw);
     hole = aw ? "async () => {\n" : "() => {\n";
     if (let) hole += "let";
-    appendJs(hole, inner);
+    hole += body;
     if (let) hole += ";";
     hole += "\n}";
     return hole;
   }
 
-  // A statement anywhere (plan P2-12): STMT, which runs its hole and is no
-  // content; `#let x = [ … ]` (a content literal) is LET: its body is built
-  // where it stands and bound to x.
   bool stmt(const AstNode* n) {
     const StmtP& st = side<StmtP>(n);
-    std::string_view inner = strs.get(st.js);
+    std::string_view inner = strs->get(st.js);
     if (st.content) {
       const u32 h = newHole();
       size_t at = w.op(Lop::LET);
@@ -364,21 +1245,17 @@ struct Gen {
       holes[h] = std::move(t);
       return done(at, blockBody(n));
     }
-    const bool aw = jsMentions(inner, "await");
+    bool aw = jsMentions(inner, "await");
     const u32 h = newHole();
     size_t at = w.op(Lop::STMT);
     w.u(h);
-    holes[h] = stmtHole(inner, st.let, aw);
+    holes[h] = stmtHole(inner, st.let, aw, n->span);
     return done(at, aw);
   }
 
-  // A keyword form (plan P2-12). #if: IF, each branch its condition (a hole,
-  // evaluated in order until one holds) and its body; a body that declares
-  // names is a SCOPE. #for / #while: LOOP — the loop is JS, its body a scope
-  // evaluated per iteration.
   bool keyword(const AstNode* n) {
-    std::string_view kw = strs.get(n->str);
-    if (!n->nkids) {  // (the parser makes none: an unclosed body is an error)
+    std::string_view kw = strs->get(n->str);
+    if (!n->nkids) {
       emptyText();
       return false;
     }
@@ -391,11 +1268,12 @@ struct Gen {
       if (isElse(head)) {
         w.u(0);
       } else {
-        std::string_view c = src.slice(head);
-        const bool aw = jsMentions(c, "await");
+        std::string_view c = src->slice(head);
+        bool aw = jsMentions(c, "await");
         const u32 h = newHole();
+        std::string expr = appendJsWithContent(c, head.start, !clamp, br->span, aw);
         std::string t = aw ? "async () => (\n" : "() => (\n";
-        appendJs(t, c);
+        t += expr;
         t += "\n)";
         holes[h] = std::move(t);
         w.u(h + 1);
@@ -406,9 +1284,6 @@ struct Gen {
     return done(at, a);
   }
 
-  // A body with a hole table of its own: SCOPE (kw empty) or LOOP. Its hole
-  // is the scope in JS — the loop, the names it declares — and hands its
-  // table to __b, which evaluates the body against it.
   bool ownTable(const AstNode* br, const AstNode* form, std::string_view kw) {
     const u32 h = newHole();
     size_t at = w.op(kw.empty() ? Lop::SCOPE : Lop::LOOP);
@@ -421,11 +1296,10 @@ struct Gen {
     bool a = blockBody(br);
     std::vector<std::string> inner = std::move(holes);
     holes = std::move(outer);
-    std::string_view head = kw.empty() ? std::string_view{} : src.slice(side<BranchP>(br).head);
+    const Span headSpan = side<BranchP>(br).head;
+    std::string_view head = kw.empty() ? std::string_view{} : src->slice(headSpan);
     a |= jsMentions(head, "await");
-    // the scope's names start as the names they shadow (`#let n = n + 1`
-    // reads the outer n, as before its #let): read outside the block that
-    // declares them
+    std::string headExpanded = kw.empty() ? std::string{} : appendJsWithContent(head, headSpan.start, !clamp, form->span, a);
     std::vector<std::string> names;
     scopeNames(br, names);
     std::string t = a ? "async (__b) => {\n" : "(__b) => {\n";
@@ -433,16 +1307,19 @@ struct Gen {
       t += "const __r = [];\n";
       t += kw;
       t += " (\n";
-      appendJs(t, head);
+      t += headExpanded;
       t += "\n) {\n";
     }
-    for (size_t i = 0; i < names.size(); i++)
-      appendf(t, "const __s%zu = typeof %s === \"undefined\" ? undefined : %s;\n", i, names[i].c_str(),
-              names[i].c_str());
+    for (size_t i = 0; i < names.size(); i++) {
+      t += "const __s" + std::to_string(i) + " = typeof " + names[i] + " === \"undefined\" ? undefined : " + names[i] + ";\n";
+    }
     t += "{\n";
     if (!names.empty()) {
       t += "let ";
-      for (size_t i = 0; i < names.size(); i++) appendf(t, "%s%s = __s%zu", i ? ", " : "", names[i].c_str(), i);
+      for (size_t i = 0; i < names.size(); i++) {
+        if (i) t += ", ";
+        t += names[i] + " = __s" + std::to_string(i);
+      }
       t += ";\n";
     }
     t += kw.empty() ? "return " : "__r.push(";
@@ -457,71 +1334,113 @@ struct Gen {
     return done(at, a);
   }
 
-  // #expr, #f(args)[content]…: a hole. Content arguments go in structurally:
-  // the hole gets __k, and __k() evaluates them where the call's argument
-  // list ends (plan P2-02) — f(...[args], ...__k()), so an empty list, a
-  // trailing comma or a comment needs no text surgery.
   bool splice(const AstNode* n) {
     if (frag) return fragSplice(n);
     const SpliceP& sp = side<SpliceP>(n);
-    std::string_view expr = strs.get(sp.expr);
+    std::string_view expr = strs->get(sp.expr);
+    // In math: pure literal `#(42)` / `#("x")` may become PCALL mathHole in safe mode (or trusted pure literals).
+    if (inMath && safe) {
+      if (expr.size() >= 2 && expr.front() == '(' && expr.back() == ')') {
+        PureVal pv;
+        PureParser pp{expr.substr(1, expr.size() - 2)};
+        if (pp.parseSingle(pv) && pv.k != PureVal::Content && pv.k != PureVal::Array && pv.k != PureVal::Object) {
+          size_t at = w.op(Lop::PCALL);
+          w.u(w.str("mathHole"));
+          w.body += (char)kPcallCall;
+          span(n->span);
+          w.u(1);
+          bool unused = false;
+          emitPureConst(pv, {}, UINT32_MAX, false, n->span, unused);
+          w.u(0);
+          return done(at, false);
+        }
+      }
+      return unsafeError(n, "math expressions with JS are not allowed");
+    }
+    // Try Pure Data PCALL when outside math formulas.
+    std::string_view head, argStr;
+    bool isNamed = false, isCall = false;
+    std::vector<PureVal> parsedArgs;
+    if (!inMath && tryPureSplice(n, head, argStr, isNamed, isCall, parsedArgs)) {
+      bool allPure = true;
+      for (const PureVal& pv : parsedArgs) {
+        if (!pureValCheckContent(pv, argStr)) { allPure = false; break; }
+      }
+      if (allPure) {
+        size_t dot = head.find('.');
+        std::string_view root = dot == std::string_view::npos ? head : head.substr(0, dot);
+        size_t at = w.op(Lop::PCALL);
+        w.u(w.str(head));
+        u8 flags = (isCall ? kPcallCall : 0) | ((isCall && isNamed) ? kPcallNamed : 0);
+        w.body += (char)flags;
+        span(n->span);
+        w.u((u32)parsedArgs.size());
+        bool argsAwait = false;
+        const u32 argOffset = sp.lastCall ? n->span.start + 1 + sp.lastCall + 1 : UINT32_MAX;
+        for (const PureVal& pv : parsedArgs) {
+          emitPureConst(pv, argStr, argOffset, !clamp, n->span, argsAwait);
+        }
+        bool kidsAwait = kids(n->kids());
+        bool loads = isStdAsyncName(root);
+        return done(at, loads || argsAwait || kidsAwait);
+      }
+    }
+    if (safe) return unsafeError(n, expr);
+
     const u32 h = newHole();
     size_t at = w.op(Lop::HOLE);
     w.u(h);
     span(n->span);
     const bool kidsAwait = kids(n->kids());
-    // (plan P2-14) a splice that names a loading constructor awaits it
     bool loads = false;
-    for (const char* n : kStdAsync) loads = loads || jsMentions(expr, n);
-    const bool async = kidsAwait || loads || jsMentions(expr, "await");
-    std::string t = async ? "async " : "";
-    // a named argument list (plan P2-06) is one options object
+    for (const char* nm : kStdAsync) loads = loads || jsMentions(expr, nm);
+    bool async = kidsAwait || loads || jsMentions(expr, "await");
+    const u32 exprStart = n->span.start + 1;
+    std::string t;
     auto args = [&](std::string& o) {
       std::string_view a = expr.substr(sp.lastCall + 1, expr.size() - 1 - (sp.lastCall + 1));
       o += sp.named ? "(({" : "(...[";
-      appendJs(o, a);
+      o += appendJsWithContent(a, exprStart + sp.lastCall + 1, !clamp, n->span, async);
       o += sp.named ? "})" : "]";
     };
+    std::string body;
     if (n->nkids == 0 && sp.named) {
-      t += "() => (";
-      appendJs(t, expr.substr(0, sp.lastCall));
-      args(t);
-      t += "))";
+      body += "() => (";
+      body += appendJsWithContent(expr.substr(0, sp.lastCall), exprStart, !clamp, n->span, async);
+      args(body);
+      body += "))";
     } else if (n->nkids == 0 && inMath) {
-      // a formula's hole (plan P2-15): a number is a math value, a string
-      // text, content itself
-      t += "() => (__rt.std.mathHole(";
-      appendJs(t, expr);
-      t += "))";
+      body += "() => (__rt.std.mathHole(";
+      body += appendJsWithContent(expr, exprStart, !clamp, n->span, async);
+      body += "))";
     } else if (n->nkids == 0) {
-      t += "() => (";
-      appendJs(t, expr);
-      t += ")";
+      body += "() => (";
+      body += appendJsWithContent(expr, exprStart, !clamp, n->span, async);
+      body += ")";
     } else {
       const char* k = kidsAwait ? "...(await __k())" : "...__k()";
-      t += "(__k) => (";
+      body += "(__k) => (";
       if (sp.lastCall > 0) {
-        appendJs(t, expr.substr(0, sp.lastCall));
-        args(t);
-        t += ", ";
+        body += appendJsWithContent(expr.substr(0, sp.lastCall), exprStart, !clamp, n->span, async);
+        args(body);
+        body += ", ";
       } else {
-        t += "(";
-        appendJs(t, expr);
-        t += ")(";
+        body += "(";
+        body += appendJsWithContent(expr, exprStart, !clamp, n->span, async);
+        body += ")(";
       }
-      t += k;
-      t += "))";
+      body += k;
+      body += "))";
     }
+    t = async ? "async " : "";
+    t += body;
     holes[h] = std::move(t);
     return done(at, async);
   }
 
-  // a fragment's splice (plan P2-13): its hole's descriptor — {"v":k} the
-  // k-th interpolation, {"p":"a.b"} a value head ("k":1 with content
-  // arguments, "a":1 when they await) — else its source as text
   bool fragSplice(const AstNode* n) {
     if (!fragHole(n)) return literal(n);
-    std::string_view expr = strs.get(side<SpliceP>(n).expr);
+    std::string_view expr = strs->get(side<SpliceP>(n).expr);
     const u32 h = newHole();
     size_t at = w.op(Lop::HOLE);
     w.u(h);
@@ -539,22 +1458,37 @@ struct Gen {
     return done(at, a);
   }
 
-  // a fence or region argument list: a hole making the opts object; the
-  // operand is 0 (none) or (hole + 1) << 1 | awaits
+  // Emit inline Pure Data args (returns true & writes u(1)+Object) or falls back to argsHole.
+  bool tryEmitPureArgs(Span argsSpan, bool& awaitsOut) {
+    std::string_view a = src->slice(argsSpan);
+    PureParser pp{a};
+    PureVal obj;
+    if (!pp.parseNamedArgs(obj) || !pureValCheckContent(obj, a)) return false;
+    w.u(1);
+    return emitPureConst(obj, a, argsSpan.start, !clamp, argsSpan, awaitsOut);
+  }
+
   u32 argsHole(Span args, bool& awaits) {
     awaits = false;
     if (args.empty()) return 0;
-    if (frag) {  // a fragment evaluates no JavaScript
+    if (frag) {
       if (fdiags)
         fdiags->add(Sev::Info, "fragment-splice", args,
                     "a fragment runs no JavaScript: this argument list is dropped");
       return 0;
     }
+    if (safe) {
+      if (fdiags)
+        fdiags->add(Sev::Error, "unsafe-script", args,
+                    "JavaScript arguments are disabled in trust: 'safe' mode");
+      return 0;
+    }
     const u32 h = newHole();
-    std::string_view a = src.slice(args);
+    std::string_view a = src->slice(args);
     awaits = jsMentions(a, "await");
+    std::string expanded = appendJsWithContent(a, args.start, !clamp, args, awaits);
     std::string t = awaits ? "async () => ({" : "() => ({";
-    appendJs(t, a);
+    t += expanded;
     t += "})";
     holes[h] = std::move(t);
     return (h + 1) << 1 | (awaits ? 1 : 0);
@@ -576,7 +1510,7 @@ struct Gen {
       case SugarId::link: {
         size_t at = callHead(sugarCtor(n->sugar), &n->span, 1);
         key("url");
-        w.constStr(strs.get(side<LinkP>(n).url));
+        w.constStr(strs->get(side<LinkP>(n).url));
         return done(at, kids(n->kids()));
       }
       case SugarId::arg:
@@ -586,11 +1520,6 @@ struct Gen {
         return done(at, kids(n->kids()));
       }
       case SugarId::math: {
-        // one formula (plan P2-15): math{display, label} of its per-line
-        // fragments (mathsrc, each at its source) and holes, each in a
-        // frame — a failing hole is an error inside the formula. Display
-        // math is a block wherever it is (plan P2-11): the normal form places
-        // it (alone in its paragraph that block, inside one inline: N1)
         const bool display = side<MathP>(n).display;
         const StrRef label = side<MathP>(n).label;
         size_t at = callHead(sugarCtor(n->sugar), &n->span, (display ? 1 : 0) + (label ? 1 : 0));
@@ -600,7 +1529,7 @@ struct Gen {
         }
         if (label) {
           key("label");
-          w.constStr(strs.get(label));
+          w.constStr(strs->get(label));
         }
         w.u(n->nkids);
         bool a = false;
@@ -608,13 +1537,14 @@ struct Gen {
           if (k->kind == AstKind::Text) {
             callHead("mathsrc", &k->span, 1);
             key("src");
-            w.constStr(strs.get(k->str));
+            w.constStr(strs->get(k->str));
             w.u(0);
             continue;
           }
+          const bool savedMath = inMath;
           inMath = true;
           a |= block(k);
-          inMath = false;
+          inMath = savedMath;
         }
         return done(at, a);
       }
@@ -624,17 +1554,12 @@ struct Gen {
         key("level");
         num(h.level);
         key("label");
-        if (h.label) w.constStr(strs.get(h.label));
+        if (h.label) w.constStr(strs->get(h.label));
         else w.constNull();
         return done(at, kids(n->kids()));
       }
       case SugarId::ref: {
-        // a structured reference (plan P2-09; design T3 S3): @[a, b] is a
-        // parent ref with one child ref per id (the parent keeps the whole
-        // target), and @x[…] / @[x][…] carry their bracket as the `extra`
-        // child — a seq in slot "extra" the element row's template reads
-        // (a supplement word, or a citation's locator; D-L01)
-        std::string_view target = strs.get(n->str);
+        std::string_view target = strs->get(n->str);
         std::vector<std::string_view> ids;
         if (target.find(',') != std::string_view::npos) {
           for (size_t at = 0; at <= target.size();) {
@@ -660,8 +1585,6 @@ struct Gen {
         }
         bool a = false;
         if (n->nkids) {
-          // (the seq awaits when its kids do: a fence or a region in the
-          // bracket — its async bit is its own, as every call's)
           const size_t seq = callHead("seq", nullptr, 1);
           key("slot");
           w.constStr("extra");
@@ -678,11 +1601,11 @@ struct Gen {
         num(l.start);
         return done(at, kids(n->kids()));
       }
-      case SugarId::terms: {  // (plan P3-34; D-L08) a description list
+      case SugarId::terms: {
         size_t at = callHead(sugarCtor(n->sugar), &n->span, 0);
         return done(at, kids(n->kids()));
       }
-      case SugarId::termpart: {  // its item's term: a seq in slot "term"
+      case SugarId::termpart: {
         size_t at = callHead("seq", &n->span, 1);
         key("slot");
         w.constStr("term");
@@ -694,22 +1617,25 @@ struct Gen {
         return done(at, blockKids(n->kids()));
       }
       case SugarId::fence: {
-        // the dispatcher: an unknown tag falls back to a plain code block;
-        // a handler may be async, so a fence always awaits
         const FenceP& f = side<FenceP>(n);
-        bool argsAwait;
-        const u32 args = argsHole(f.args, argsAwait);
         size_t at = w.op(Lop::FENCE);
-        w.u(w.str(strs.get(f.lang)));
-        w.u(args);
-        w.u(f.label ? w.str(strs.get(f.label)) + 1 : 0);  // ` <id>` (plan P2-06): 0 = none
-        w.u(f.info ? w.str(strs.get(f.info)) + 1 : 0);    // the info words
-        w.u(w.str(strs.get(n->str)));
+        w.u(w.str(strs->get(f.lang)));
+        bool argsAwait = false;
+        if (f.args.empty()) {
+          w.u(0);
+        } else if (frag) {
+          w.u(argsHole(f.args, argsAwait));
+        } else if (!tryEmitPureArgs(f.args, argsAwait)) {
+          w.u(argsHole(f.args, argsAwait));
+        }
+        w.u(f.label ? w.str(strs->get(f.label)) + 1 : 0);
+        w.u(f.info ? w.str(strs->get(f.info)) + 1 : 0);
+        w.u(w.str(strs->get(n->str)));
         const Span body = this->at({f.bodyOffset, f.bodyEnd});
         w.u(body.start);
         w.u(body.end);
-        if (f.lines && !clamp) {  // per-line offsets (contained): "[o1,o2,…]"
-          std::string_view l = strs.get(f.lines);
+        if (f.lines && !clamp) {
+          std::string_view l = strs->get(f.lines);
           std::vector<u32> offs;
           u32 v = 0;
           bool digit = false;
@@ -733,46 +1659,58 @@ struct Gen {
       }
       case SugarId::region: {
         const RegionP& r = side<RegionP>(n);
-        bool a;
-        const u32 args = argsHole(r.args, a);
         size_t at = w.op(Lop::REGION);
-        w.u(w.str(strs.get(n->str)));
-        w.u(args);
-        w.u(r.label ? w.str(strs.get(r.label)) + 1 : 0);  // ` <id>` (plan P2-06): 0 = none
+        w.u(w.str(strs->get(n->str)));
+        bool a = false;
+        if (r.args.empty()) {
+          w.u(0);
+        } else if (frag) {
+          w.u(argsHole(r.args, a));
+        } else if (!tryEmitPureArgs(r.args, a)) {
+          w.u(argsHole(r.args, a));
+        }
+        w.u(r.label ? w.str(strs->get(r.label)) + 1 : 0);
         span(n->span);
         std::span<AstNode* const> ks = n->kids();
         w.u((u32)ks.size());
-        for (const AstNode* k : ks) a |= block(k);  // its interior: blocks like any (plan P2-11)
-        (void)a;  // a region always awaits: its handler may be async (P2-03)
+        for (const AstNode* k : ks) a |= block(k);
+        (void)a;
         return done(at, true);
       }
       case SugarId::rule:
         callHead(sugarCtor(n->sugar), &n->span, 0);
         w.u(0);
         return false;
-      case SugarId::linebreak:  // (plan P3-33) `\` at a line's end: the linebreak constructor
+      case SugarId::linebreak:
         callHead(sugarCtor(n->sugar), &n->span, 0);
         w.u(0);
         return false;
     }
     return false;
   }
+
+  void finalizeContents() {
+    for (CompiledContent& cc : compiledContents) {
+      cc.row.pc = (u32)w.body.size();
+      w.contents.push_back(cc.row);
+      w.body += cc.body;
+    }
+  }
 };
 
 }  // namespace
 
-Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs) {
+Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs,
+                CodegenOptions opts, DiagSink* diags) {
   Lowered L;
   LowerWriter w;
-  Gen g{src, strs, w, {}};
+  std::unordered_set<std::string> docDecls;
+  collectDocDecls(doc, src, strs, docDecls);
+  Gen g{&src, &strs, w, {}, false, false, false, opts.safe, 0, nullptr, diags, &docDecls, {}, {}, 0};
 
-  // hoisted #let names, deduplicated: a repeated #let is a reassignment (D-L02)
   std::vector<std::string> hoisted;
   g.scopeNames(doc, hoisted);
 
-  // a statement that declares at the top level (a #{…} with let/const/
-  // function…, a #let of a pattern) stays verbatim at its place in the
-  // module, unframed, so later code sees its bindings (D-I10)
   struct Verbatim {
     u32 block;
     std::string text;
@@ -785,29 +1723,28 @@ Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs)
     b.e = n->span.end;
     b.pc = (u32)w.body.size();
     b.holeLo = (u32)g.holes.size();
-    if (n->kind == AstKind::Stmt && !side<StmtP>(n).content) {
+    if (!opts.safe && n->kind == AstKind::Stmt && !side<StmtP>(n).content) {
       std::string_view inner = strs.get(side<StmtP>(n).js);
-      const bool aw = jsMentions(inner, "await");
+      bool aw = jsMentions(inner, "await");
       std::string verb;
       JsSimpleLet sl;
-      // #let x = e → x = (e) and a declaration-free #{…}: framed holes
       bool isHole = true;
       if (side<StmtP>(n).let) {
         if (!hoistable(inner, sl)) {
           isHole = false;
-          verb = "let";
-          appendJs(verb, inner);
-          verb += ";";
+          bool unused = false;
+          verb = "let" + g.appendJsWithContent(inner, n->span.start + 4, true, n->span, unused) + ";";
         }
       } else if (jsDeclares(inner)) {
         isHole = false;
-        appendJs(verb, inner);
+        bool unused = false;
+        verb = g.appendJsWithContent(inner, n->span.start + 2, true, n->span, unused);
       }
       if (isHole) {
         b.kind = LBlock::Stmt;
         b.flags = kBlockUser | kBlockFramed | (aw ? kBlockAsync : 0);
         const u32 h = g.newHole();
-        g.holes[h] = g.stmtHole(inner, side<StmtP>(n).let, aw);
+        g.holes[h] = g.stmtHole(inner, side<StmtP>(n).let, aw, n->span);
         size_t at = w.op(Lop::STMT);
         if (aw) w.markAsync(at);
         w.u(h);
@@ -818,27 +1755,25 @@ Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs)
         w.u((u32)verbatims.size());
         verbatims.push_back({(u32)w.blocks.size(), std::move(verb)});
       }
-    } else {  // a content literal is a content block of no content
+    } else {
       b.kind = LBlock::Content;
-      b.flags = g.holeCount(n) ? kBlockUser | kBlockFramed : 0;
+      b.flags = (g.holeCount(n) || g.hasFrame(n)) ? kBlockUser | kBlockFramed : 0;
       if (g.value(n)) b.flags |= kBlockAsync;
     }
     b.holeHi = (u32)g.holes.size();
     w.blocks.push_back(b);
   }
   w.holes = (u32)g.holes.size();
+  g.finalizeContents();
 
-  // The hole module (only when there is user code):
-  //   outer function: the user-visible names, shadowable by #let
-  //   inner function: hoisted names, the holes, and the program run in
-  //   segments around the verbatim statements
-  const bool module = !g.holes.empty() || !verbatims.empty();
+  if (opts.safe) {
+    assert(g.holes.empty() && verbatims.empty());
+  }
+
+  const bool module = !opts.safe && (!g.holes.empty() || !verbatims.empty());
   if (module) {
     std::string& js = L.js;
-    std::vector<size_t> marks;  // byte offsets of each piece's start and end
-    // the std names the user code mentions (schema.json's constructors and
-    // std functions: stdnames.gen.h) — a name it never mentions cannot be
-    // referenced, so a new constructor changes no module
+    std::vector<size_t> marks;
     std::vector<bool> used(std::size(kStdNames), false);
     auto mark = [&](std::string_view code) {
       jsIdentsDeep(code, [&](std::string_view id) {
@@ -849,7 +1784,8 @@ Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs)
     };
     for (const std::string& h : g.holes) mark(h);
     for (const Verbatim& v : verbatims) mark(v.text);
-    appendf(js, "export const abi = 0x%08x;\nexport default async (__rt, $) => {\n", PROGRAM_ABI);
+    for (const std::string& h : g.subHoleCodeForUsedScan) mark(h);
+    js += "\"use strict\";\n";
     std::string names;
     for (size_t i = 0; i < std::size(kStdNames); i++) {
       if (!used[i]) continue;
@@ -882,8 +1818,7 @@ Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs)
       js += "\n";
     }
     appendf(js, "await __rt.run(__h, %zu);\n", verbatims.size());
-    js += "})();\n};\n//# sourceURL=tsm:doc\n";
-    // the marks as UTF-16 offsets (the host slices the module as a JS string)
+    js += "})();\n//# sourceURL=tsm:doc\n";
     std::vector<u32> u16(marks.size());
     u32 units = 0;
     size_t bi = 0;
@@ -922,13 +1857,11 @@ Lowered codegenFragments(const std::vector<FragmentText>& texts, const Span* cla
     DiagSink d;
     const Skeleton sk = linepass(src, arena, d);
     const AstNode* doc = parseDoc(src, sk, arena, strs, d);
-    Gen g{src, strs, w, std::move(holes)};
+    Gen g{&src, &strs, w, std::move(holes)};
     g.frag = true;
     g.base = ft.base;
     g.clamp = clamp;
     g.fdiags = &d;
-    // its content (as a content body's, syntax-design §7): one paragraph —
-    // statements aside — is its inline content
     std::vector<AstNode*> kids(doc->kids().begin(), doc->kids().end());
     size_t paras = 0, other = 0;
     for (const AstNode* k : kids) {

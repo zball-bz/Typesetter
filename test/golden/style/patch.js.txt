@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {style} = __rt.std;
 return (async () => {
 const __h = [
@@ -9,12 +8,7 @@ const __h = [
 () => {
  $.style.popTo(0); 
 },
-(__k) => (style(...[{color: "#a8432a"}], ...__k())),
-(__k) => (style(...[{font: '"LXGW WenKai", serif'}], ...__k())),
-(__k) => (style(...[{sizePx: 22}], ...__k())),
-() => ({style: {font: '"LXGW WenKai", serif', lang: "zh-TW"}}),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

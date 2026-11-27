@@ -1,38 +1,48 @@
-// The code-token provider of the browser worker (plan P5-02): the built-in
-// provider's contract (shared/resources/providers/tokens.mjs), answered on
-// the highlighter's own thread (hl-worker.mjs). The shell starts that
-// worker beside this one and joins them with a MessageChannel ('hl-port');
-// it loads nothing until a prefetch — which worker.mjs sends right after
-// compile for the languages a document's fences name — or a request.
-// Without a port (another host), or when the thread fails, the tokens are
-// made here as before.
+// The code-token provider of the browser worker (plan P5-02; v2 Phase 1B):
+// adds timeout + auto-detach fallback and buffers prefetch requests until the
+// lazy highlighter thread attaches.
 import { tokenProvider } from '../shared/resources/providers/tokens.mjs';
 
-let port = null;       // to the highlighter worker; false: it failed
+let port = null;       // null = unattached yet; false = detached/failed; MessagePort = active
 let nextId = 1;
-const waiting = new Map();  // id → resolve
+const waiting = new Map();  // id → { resolve, timer }
+const queuedPrefetch = new Set();
 
-// the shell's port (worker.mjs 'hl-port'): answers arrive on it
 export function attachHighlighter(p) {
   port = p;
   p.onmessage = ({ data }) => {
-    const done = waiting.get(data.id);
+    const entry = waiting.get(data.id);
+    if (!entry) return;
     waiting.delete(data.id);
-    done?.(data.runs);
+    clearTimeout(entry.timer);
+    entry.resolve(data.runs);
   };
+  p.onmessageerror = () => detachHighlighter();
+  for (const lang of queuedPrefetch) p.postMessage({ op: 'prefetch', lang });
+  queuedPrefetch.clear();
 }
-// it could not start (the shell saw its error): answer here from now on
+
 export function detachHighlighter() {
   port = false;
-  for (const done of waiting.values()) done(null);
+  queuedPrefetch.clear();
+  for (const entry of waiting.values()) {
+    clearTimeout(entry.timer);
+    entry.resolve(null);
+  }
   waiting.clear();
 }
 
-function tokenizeThere(lang, text) {
+function tokenizeThere(lang, text, timeoutMs = 10000) {
   if (!port) return Promise.resolve(null);
   const id = nextId++;
   return new Promise((resolve) => {
-    waiting.set(id, resolve);
+    const timer = setTimeout(() => {
+      if (waiting.delete(id)) {
+        detachHighlighter();
+        resolve(null);
+      }
+    }, timeoutMs);
+    waiting.set(id, { resolve, timer });
     port.postMessage({ op: 'tokenize', id, lang, text });
   });
 }
@@ -40,12 +50,13 @@ function tokenizeThere(lang, text) {
 export const threadedTokenProvider = {
   prefetch(lang) {
     if (port) port.postMessage({ op: 'prefetch', lang });
-    else tokenProvider.prefetch(lang);
+    else if (port === false) tokenProvider.prefetch(lang);
+    else queuedPrefetch.add(lang);
   },
   async resolve(rows, ctx) {
-    // every row at once: the thread answers them in order
+    if (!port) return tokenProvider.resolve(rows, ctx);
     const runs = await Promise.all(rows.map((r) => tokenizeThere(r.lang, r.text)));
-    if (runs.some((r) => r === null)) return tokenProvider.resolve(rows, ctx);  // no thread: here
+    if (runs.some((r) => r === null)) return tokenProvider.resolve(rows, ctx);
     return rows.map((r, i) => ({ resId: r.resId, runs: runs[i] }));
   },
 };

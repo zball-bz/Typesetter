@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {slot, strong} = __rt.std;
 return (async () => {
 const __h = [
@@ -14,10 +13,7 @@ const __h = [
   $.element('key', {html: {element: 'kbd', inline: true}})
 
 },
-() => ({label: "t1"}),
-(__k) => (strong(...[{role: 'key'}], ...__k())),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

@@ -1,15 +1,13 @@
-lower v1 abi 3d3ccfbb docEnd 902 holes 2 module 116a19289f3a32f5
-piece 0 hole 0 js [103,202)
-piece 1 hole 1 js [204,303)
+lower v2 abi c879abf3 docEnd 902 holes 0 module none
 block 0 content [0,108)
   CALL para [0,108)
     TEXT "两张同侧浮动图连续出现时应当堆叠，而不是把第二张清到第一张之下留出空白。" [0,108)
-block 1 content [110,236) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [110,236)
+block 1 content [110,236) async
+  REGION async "figure" args={"src":"photos/a.jpg","alt":"甲","w":400,"h":300,"scale":0.4,"float":"right","label":"fig-a"} [110,236)
     CALL para [212,227)
       TEXT "第一张图。" [212,227)
-block 2 content [238,385) user framed async holes 1..2
-  REGION async "figure" args=hole 1 [238,385)
+block 2 content [238,385) async
+  REGION async "figure" args={"src":"photos/b.jpg","alt":"乙","w":400,"h":200,"scale":0.4,"float":"right","label":"fig-b"} [238,385)
     CALL para [340,376)
       TEXT "第二张图，紧接着第一张。" [340,376)
 block 3 content [387,411)

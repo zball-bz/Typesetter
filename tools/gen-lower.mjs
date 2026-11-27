@@ -25,9 +25,9 @@ const protocol = one('LOWER_PROTOCOL');
 const table = (macro) => [...def.matchAll(new RegExp(`^${macro}\\((\\w+),\\s*(\\d+)`, 'gm'))]
   .map((m) => ({ name: m[1], code: Number(m[2]) }));
 const lops = table('LOP'), consts = table('CONST'), blocks = table('BLOCK'),
-  bflags = table('BFLAG'), pieces = table('PIECE'), cflags = table('CFLAG');
+  bflags = table('BFLAG'), pieces = table('PIECE'), cflags = table('CFLAG'), pcflags = table('PCFLAG');
 for (const [what, t, max] of [['LOP', lops, 127], ['CONST', consts, 255], ['BLOCK', blocks, 255],
-  ['BFLAG', bflags, 128], ['PIECE', pieces, 255], ['CFLAG', cflags, 128]]) {
+  ['BFLAG', bflags, 128], ['PIECE', pieces, 255], ['CFLAG', cflags, 128], ['PCFLAG', pcflags, 128]]) {
   if (!t.length) throw new Error(`lower.def: no ${what} rows`);
   if (new Set(t.map((r) => r.code)).size !== t.length) throw new Error(`lower.def: duplicate ${what} code`);
   if (t.some((r) => r.code > max)) throw new Error(`lower.def: ${what} code above ${max}`);
@@ -58,6 +58,7 @@ ${enumC('LBlock', blocks, 'u8')}
 ${enumC('LPiece', pieces, 'u8')}
 ${bflags.map((r) => `constexpr u8 kBlock${r.name} = ${r.code};`).join('\n')}
 ${cflags.map((r) => `constexpr u8 kCall${r.name} = ${r.code};`).join('\n')}
+${pcflags.map((r) => `constexpr u8 kPcall${r.name} = ${r.code};`).join('\n')}
 
 inline const char* lopName(u8 op) {
   switch (op & 0x7f) {
@@ -80,6 +81,7 @@ export const LBLOCK = ${obj(blocks)};
 export const LPIECE = ${obj(pieces)};
 export const BFLAG = ${obj(bflags)};
 export const CFLAG = ${obj(cflags)};
+export const PCFLAG = ${obj(pcflags)};
 `;
 const outputs = {
   'engine/src/codegen/lower.gen.h': h,

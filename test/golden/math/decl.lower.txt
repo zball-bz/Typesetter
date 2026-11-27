@@ -1,5 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 622 holes 1 module 42e9573b8786c169
-piece 0 hole 0 js [128,409)
+lower v2 abi c879abf3 docEnd 622 holes 1 module 12bc2bfbc3fd8133
+piece 0 hole 0 js [75,356)
 block 0 content [0,127)
   CALL para [0,127)
     TEXT "Before any declaration, " [0,23) raw=0:0,24:23

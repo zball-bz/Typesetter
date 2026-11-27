@@ -1,15 +1,12 @@
-lower v1 abi 3d3ccfbb docEnd 624 holes 2 module b87c479251bcbd5a
-piece 0 hole 0 js [129,205)
-piece 1 hole 1 js [207,224)
+lower v2 abi c879abf3 docEnd 624 holes 0 module none
 block 0 content [0,150)
   CALL para [0,150)
     TEXT "Any block floats (plan P3-15): a figure whose body is a table floats right at 45% of the measure, its caption beneath it, the text beside it narrowed." [0,150)
-block 1 content [152,309) user framed async holes 0..2
-  REGION async "figure" args=hole 0 [152,309)
-    FRAME async [229,283) holes 1..2
-      REGION async "table" args=hole 1 [229,283)
-        CALL para [246,275)
-          TEXT "Name | Qty\nAlpha | 2\nBeta | 3" [246,275) seps=5,17,26
+block 1 content [152,309) async
+  REGION async "figure" args={"label":"tbl-float","style":{"place":{"float":"right","width":"45%"}}} [152,309)
+    REGION async "table" args={"cols":2} [229,283)
+      CALL para [246,275)
+        TEXT "Name | Qty\nAlpha | 2\nBeta | 3" [246,275) seps=5,17,26
     CALL para [284,300)
       TEXT "A floated table." [284,300)
 block 2 content [311,570)

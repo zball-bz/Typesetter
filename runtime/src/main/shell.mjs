@@ -106,14 +106,15 @@ const MATH_FONT_FACE = { family: MATH_FONT.family, src: TSR_MATH_FONT_URL, role:
 const injectedFonts = new Set();
 function ensureFontFaces(fonts) {
   for (const f of fonts ?? []) {
-    const key = `${f.family}|${f.weight ?? 'normal'}|${f.style ?? 'normal'}`;
-    if (!f.family || !f.src || injectedFonts.has(key)) continue;
+    const src = f?.src ? String(f.src) : '';
+    const key = `${f?.family ?? ''}|${f?.weight ?? 'normal'}|${f?.style ?? 'normal'}|${src}`;
+    if (!f?.family || !src || injectedFonts.has(key)) continue;
     injectedFonts.add(key);
     const style = document.createElement('style');
     style.dataset.tsrFont = f.family;
     style.textContent =
       `@font-face { font-family: ${JSON.stringify(f.family)};` +
-      ` src: url(${JSON.stringify(String(f.src))});` +
+      ` src: url(${JSON.stringify(src)});` +
       ` font-weight: ${f.weight ?? 'normal'}; font-style: ${f.style ?? 'normal'};` +
       ` font-display: block; }`;
     document.head.appendChild(style);
@@ -184,30 +185,91 @@ function imageDimsByElement({ src }) {
 // or its bottom). Raw content is laid out in one context, block or inline
 // (LAYOUT_CSS .tsr-raw/.tsr-iraw): wrapping, normal line-height. Without a
 // view (a print fork's first round), the container, else the body.
+function measureHtmlBatchIn(where) {
+  return ({ items = [], scope }) => {
+    const byScope = new Map();
+    const out = new Array(items.length);
+    items.forEach((item, i) => {
+      const sc = item.scope ?? scope;
+      let list = byScope.get(sc);
+      if (!list) byScope.set(sc, (list = []));
+      list.push({ item, i });
+    });
+    for (const [sc, list] of byScope) {
+      const host = where(sc) ?? document.body;
+      const probe = document.createElement('div');
+      probe.dataset.tsrShell = 'probe';
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;' +
+                            'white-space:nowrap;width:max-content;contain:layout style';
+      const nodes = list.map(({ item, i }) => {
+        const box = document.createElement('span');
+        box.className = 'tsr-iraw';
+        box.style.cssText = `width:${Number(item.widthPx) || 0}px;height:auto;overflow:visible`;
+        box.innerHTML = String(item.html ?? '');
+        const mark = document.createElement('span');
+        mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+        probe.append(box, mark);
+        return { i, box, mark };
+      });
+      host.appendChild(probe);
+      try {
+        for (const { i, box, mark } of nodes) {
+          const b = box.getBoundingClientRect();
+          const m = mark.getBoundingClientRect();
+          out[i] = { h: b.height, baseline: Math.min(b.height, Math.max(0, m.top - b.top)) };
+        }
+      } finally {
+        probe.remove();
+      }
+    }
+    return out;
+  };
+}
+
 function measureHtmlIn(where) {
-  return ({ html, widthPx, scope }) => {
-    const host = where(scope) ?? document.body;
-    const probe = document.createElement('div');
-    probe.dataset.tsrShell = 'probe';
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;' +
-                          'white-space:nowrap;width:max-content;contain:layout style';
-    const box = document.createElement('span');
-    box.className = 'tsr-iraw';
-    box.style.cssText = `width:${Number(widthPx) || 0}px;height:auto;overflow:visible`;
-    box.innerHTML = String(html);  // the trusted passthrough the page will paint (security-review §1)
+  const batch = measureHtmlBatchIn(where);
+  return (item) => batch({ items: [item], scope: item.scope })[0];
+}
+
+function measureTextDom({ kind, items = [] }) {
+  const probe = document.createElement('div');
+  probe.dataset.tsrShell = 'probe';
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:pre;contain:layout style';
+  const nodes = items.map((item) => {
+    const st = item.style ?? {};
+    const row = document.createElement('span');
+    row.style.cssText = 'display:inline-block;white-space:pre;line-height:normal;';
+    row.style.fontFamily = st.family || 'serif';
+    row.style.fontSize = `${Number(st.sizePx) || 16}px`;
+    row.style.fontWeight = String(st.weight ?? 400);
+    row.style.fontStyle = st.italic ? 'italic' : 'normal';
+    if (st.features) row.style.fontFeatureSettings = st.features;
+    if (st.lang) row.setAttribute('lang', st.lang);
+    if (kind === 'width') {
+      row.textContent = String(item.text ?? '');
+      probe.appendChild(row);
+      return { row };
+    }
+    const text = document.createTextNode(kind === 'ink' ? 'Hp' : 'Mg');
     const mark = document.createElement('span');
     mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
-    probe.append(box, mark);
-    host.appendChild(probe);
-    try {
-      const b = box.getBoundingClientRect();
+    row.append(text, mark);
+    probe.appendChild(row);
+    return { row, mark };
+  });
+  document.body.appendChild(probe);
+  try {
+    return nodes.map(({ row, mark }) => {
+      const b = row.getBoundingClientRect();
+      if (kind === 'width') return { px: b.width };
       const m = mark.getBoundingClientRect();
-      return { h: b.height, baseline: Math.min(b.height, Math.max(0, m.top - b.top)) };
-    } finally {
-      probe.remove();
-    }
-  };
+      return { ascent: Math.max(0, m.top - b.top), descent: Math.max(0, b.bottom - m.top) };
+    });
+  } finally {
+    probe.remove();
+  }
 }
 
 // (plan P3-30, D-T06) the container's language: the document's, as the
@@ -246,15 +308,23 @@ export function createEngine(opts = {}) {
   worker.postMessage({ type: 'wasm-pending' });
   WebAssembly.compileStreaming(fetch(new URL('../../../engine/build-wasm/typesetter.wasm', import.meta.url)))
     .then((module) => worker.postMessage({ type: 'wasm', module }), () => worker.postMessage({ type: 'wasm', module: null }));
-  // (plan P5-02) the highlighter's own thread, started with the engine's:
-  // code tokens are made there (the worker asks it over a channel)
-  const hl = new MessageChannel();
-  try {
-    const hlWorker = new Worker(new URL('../worker/hl-worker.mjs', import.meta.url), { type: 'module' });
-    hlWorker.onerror = () => worker.postMessage({ type: 'hl-failed' });
-    hlWorker.postMessage({ type: 'port', port: hl.port1 }, [hl.port1]);
-    worker.postMessage({ type: 'hl-port', port: hl.port2 }, [hl.port2]);
-  } catch { /* no thread: the worker makes its tokens itself */ }
+  let hlWorker = null;
+  let hlStarted = false;
+  let engineDisposed = false;
+  const startHighlighter = () => {
+    if (hlStarted || engineDisposed) return;
+    hlStarted = true;
+    const hl = new MessageChannel();
+    try {
+      hlWorker = new Worker(new URL('../worker/hl-worker.mjs', import.meta.url), { type: 'module' });
+      hlWorker.onerror = () => worker.postMessage({ type: 'hl-failed' });
+      hlWorker.postMessage({ type: 'port', port: hl.port1 }, [hl.port1]);
+      worker.postMessage({ type: 'hl-port', port: hl.port2 }, [hl.port2]);
+    } catch {
+      hlWorker = null;
+      worker.postMessage({ type: 'hl-failed' });
+    }
+  };
   // host policy (schema "policy": round cap, font deadline, caches, …)
   if (opts.policy) worker.postMessage({ type: 'policy', policy: opts.policy });
   if (opts.providers?.length)
@@ -267,7 +337,13 @@ export function createEngine(opts = {}) {
     for (const s of sessions.values()) if (s.docId === docId) return s.view.root ?? s.container;
     return null;
   };
-  const capabilities = { ...defaultCapabilities(), measureHtml: measureHtmlIn(viewOf), ...(opts.capabilities ?? {}) };
+  const capabilities = {
+    ...defaultCapabilities(),
+    measureHtml: measureHtmlIn(viewOf),
+    measureHtmlBatch: measureHtmlBatchIn(viewOf),
+    measureTextDom,
+    ...(opts.capabilities ?? {}),
+  };
   let nextId = 1;
   const pending = new Map(); // id → {resolve, reject, onSemantic}
   const sessions = new Map(); // container → session
@@ -280,6 +356,7 @@ export function createEngine(opts = {}) {
   };
   worker.onmessage = (ev) => {
     const { id, type } = ev.data;
+    if (type === 'need-hl') { startHighlighter(); return; }
     if (type === 'cap?') { answerCapability(ev.data); return; }
     const p = pending.get(id);
     if (!p) return;
@@ -317,11 +394,12 @@ export function createEngine(opts = {}) {
   const commitTo = async (s, res) => {
     let c;
     try {
-      c = commit(s.view, decodeResult(res.frame, res.html));
+      c = commit(s.view, decodeResult(res.frame, res.html, res.generationOffset ?? 0));
     } catch (e) {
       if (!(e instanceof StaleKeys)) throw e;
       const again = await request({ type: 'render', id: nextId++, docId: s.docId, held: new Uint8Array(0) });
-      c = commit(s.view, decodeResult(again.frame, again.html));
+      if (s.disposed) throw superseded('commit');
+      c = commit(s.view, decodeResult(again.frame, again.html, again.generationOffset ?? 0));
     }
     if (!c.ignored) for (const cb of [...s.onCommit]) cb(c.ranges);
     return c;
@@ -524,9 +602,10 @@ export function createEngine(opts = {}) {
       docLang(container, res.lang);
       await settleFonts(fonts);  // paint with the faces the engine measured
       if (s.disposed) throw superseded('typeset');
-      const before = rectsOf(container);
+      const trackUpgrades = progressive !== false || !!onUpgrade;
+      const before = trackUpgrades ? rectsOf(container) : null;
       await commitTo(s, res);
-      const upgrades = upgradeRecords(s.view, before);
+      const upgrades = trackUpgrades ? upgradeRecords(s.view, before) : [];
       onUpgrade?.(upgrades);
       installBehaviors(s);
       const view = s.view;
@@ -611,8 +690,13 @@ export function createEngine(opts = {}) {
       return sessions.get(container)?.view ?? null;
     },
     dispose() {
+      engineDisposed = true;
       for (const s of [...sessions.values()]) disposeSession(s);
+      for (const p of pending.values()) p.reject(new Error('engine disposed'));
+      pending.clear();
       worker.terminate();
+      hlWorker?.terminate();
+      hlWorker = null;
     },
   };
 }

@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 return (async () => {
 let ok;
 const __h = [
@@ -12,5 +11,4 @@ await __rt.run(__h, 0);
  let = 1 
 await __rt.run(__h, 1);
 })();
-};
 //# sourceURL=tsm:doc

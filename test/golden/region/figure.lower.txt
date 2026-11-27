@@ -1,10 +1,9 @@
-lower v1 abi 3d3ccfbb docEnd 244 holes 1 module 311d5870e2932639
-piece 0 hole 0 js [103,126)
+lower v2 abi c879abf3 docEnd 244 holes 0 module none
 block 0 content [0,9)
   CALL heading [0,9) level=1 label="top"
     TEXT "Regions" [2,9)
-block 1 content [17,112) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [17,112)
+block 1 content [17,112) async
+  REGION async "figure" args={"label":"fig1"} [17,112)
     CALL para [41,103)
       TEXT "A pretend figure body line\ncontinuing on a second source line." [41,103)
 block 2 content [114,197) async

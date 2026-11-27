@@ -12,8 +12,8 @@
 // calling convention (__rt.std, __rt.run(__h, segment), __rt.syntax(block),
 // a hole is h[i](__k) with __k() its content arguments; SCOPE and LOOP
 // holes h[i](__b), LET holes h[i](value): plan P2-12).
-LOWER_VERSION(1)
-LOWER_PROTOCOL(2)
+LOWER_VERSION(2)
+LOWER_PROTOCOL(3)
 
 // LOP(name, code, operands) — body ops, preorder. The high bit of the op
 // byte (0x80) marks a subtree that awaits (a fence, a region — their
@@ -27,27 +27,31 @@ LOP(FENCE,    5, "lang args label+1 info+1 body bodyOffset bodyEnd lines:const s
 LOP(REGION,   6, "name args label+1 s e nItems value*")
 LOP(STMT,     8, "hole")                                  // its value: nothing
 LOP(VERBATIM, 9, "ordinal")
-// args (FENCE, REGION): 0 = none, else (hole + 1) << 1 | 1 when that hole
-// awaits. VERBATIM's ordinal k: the k-th verbatim block, piece holes + k;
-// the module runs segment k up to it.
+// args (FENCE, REGION): 0 = none, 1 = inline Pure Data LConst::Object, else
+// (hole + 1) << 1 | 1 when that hole awaits. VERBATIM's ordinal k: the k-th
+// verbatim block, piece holes + k; the module runs segment k up to it.
 // Keyword forms and statements anywhere (plan P2-12):
 LOP(IF,       10, "nBranch (cond+1 value)*")   // cond 0: else; no branch taken: nothing
 LOP(SCOPE,    11, "hole nHoles value")         // a body with its own #let names
 LOP(LOOP,     12, "hole nHoles s e value")     // #for / #while: the body per iteration
 LOP(LET,      13, "hole value")                // #let x = [ … ]: its value: nothing
+// Pure Data static call/value (v2 safe mode & zero-hole optimization):
+LOP(PCALL,    14, "path flags s e nArgs argConst* nKids value*")
 // SCOPE and LOOP: the hole is h(__b) (the scope or the loop, in JS), and
 // __b(table) evaluates the value against `table`: a hole table of its own
 // (nHoles holes, numbered from 0), whose functions close over the scope's
 // names. LET's hole is h(v): it binds the name to the value.
 
-// CONST(name, tag) — a literal value (attrs, fence lines)
-CONST(Null,  0)
-CONST(False, 1)
-CONST(True,  2)
-CONST(Uint,  3)
-CONST(F64,   4)
-CONST(Str,   5)
-CONST(Array, 6)
+// CONST(name, tag) — a literal value (attrs, fence lines, Pure Data)
+CONST(Null,    0)
+CONST(False,   1)
+CONST(True,    2)
+CONST(Uint,    3)
+CONST(F64,     4)
+CONST(Str,     5)
+CONST(Array,   6)
+CONST(Object,  7)
+CONST(Content, 8)
 
 // BLOCK(name, code) — a top-level block's kind in the block table
 BLOCK(Content,  0)
@@ -65,3 +69,7 @@ PIECE(Verbatim, 1)
 
 // CALL flags
 CFLAG(Spanned, 1)
+
+// PCALL flags (Pure Data static call/value)
+PCFLAG(Call,  1)
+PCFLAG(Named, 2)

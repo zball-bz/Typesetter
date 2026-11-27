@@ -1,8 +1,8 @@
-lower v1 abi 3d3ccfbb docEnd 48 holes 4 module ac679f6966c7f540
-piece 0 hole 0 js [110,131)
-piece 1 hole 1 js [133,142)
-piece 2 hole 2 js [144,165)
-piece 3 hole 3 js [167,176)
+lower v2 abi c879abf3 docEnd 48 holes 4 module 9eef7923fc362170
+piece 0 hole 0 js [57,78)
+piece 1 hole 1 js [80,89)
+piece 2 hole 2 js [91,112)
+piece 3 hole 3 js [114,123)
 block 0 stmt [0,10) user framed holes 0..1
   STMT 0
 block 1 content [12,22) user framed holes 1..2

@@ -1,10 +1,6 @@
-lower v1 abi 3d3ccfbb docEnd 580 holes 6 module a6891235f14c2443
-piece 0 hole 0 js [129,203)
-piece 1 hole 1 js [205,234)
-piece 2 hole 2 js [236,287)
-piece 3 hole 3 js [289,352)
-piece 4 hole 4 js [354,399)
-piece 5 hole 5 js [401,463)
+lower v2 abi c879abf3 docEnd 580 holes 2 module c55efe072192939f
+piece 0 hole 0 js [76,150)
+piece 1 hole 1 js [152,181)
 block 0 stmt [0,67) user framed holes 0..1
   STMT 0
 block 1 content [69,190)
@@ -12,22 +8,22 @@ block 1 content [69,190)
     TEXT "塊級作用域——這一段整體改用文楷與繁體語言標記，破折號與省略號……\n照常走定義寬。" [69,190)
 block 2 stmt [192,214) user framed holes 1..2
   STMT 1
-block 3 content [216,429) user framed holes 2..5
+block 3 content [216,429) user framed
   CALL para [216,429)
     TEXT "回到默认样式的段落，行内有" [216,255)
-    HOLE 2 [255,295)
+    PCALL style [255,295)({"color":"#a8432a"})
       TEXT "着色强调" [282,294)
     TEXT "、\n" [295,298) raw=0:0,4:3
-    HOLE 3 [299,351)
+    PCALL style [299,351)({"font":"\"LXGW WenKai\", serif"})
       TEXT "楷体片段" [338,350)
     TEXT "和" [351,354)
-    HOLE 4 [354,388)
+    PCALL style [354,388)({"sizePx":22})
       TEXT "放大片段" [375,387)
     TEXT "，\n连同 " [388,398) raw=0:0,11:10
     CALL strong [399,407)
       TEXT "粗体" [400,406)
     TEXT " 一起参与断行。" [408,429) raw=0:0,1:0
-block 4 content [431,579) user framed async holes 5..6
-  REGION async "aside" args=hole 5 [431,579)
+block 4 content [431,579) async
+  REGION async "aside" args={"style":{"font":"\"LXGW WenKai\", serif","lang":"zh-TW"}} [431,579)
     CALL para [493,571)
       TEXT "區域級作用域：字體與語言一起換，內部照樣是普通標記。" [493,571)

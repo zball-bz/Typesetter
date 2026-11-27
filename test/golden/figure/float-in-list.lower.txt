@@ -1,9 +1,8 @@
-lower v1 abi 3d3ccfbb docEnd 450 holes 1 module ca1399e3a014375e
-piece 0 hole 0 js [103,210)
+lower v2 abi c879abf3 docEnd 450 holes 0 module none
 block 0 content [0,60)
   CALL para [0,60)
     TEXT "A left float inside a list item (guard fixture, plan P0-01)." [0,60)
-block 1 content [62,449) user framed async holes 0..1
+block 1 content [62,449) async
   CALL async list [62,449) ordered=false start=1
     CALL item [62,92)
       CALL para [64,92)
@@ -11,10 +10,9 @@ block 1 content [62,449) user framed async holes 0..1
     CALL async item [93,419)
       CALL para [95,130)
         TEXT "Second item holds a floated figure." [95,130)
-      FRAME async [134,276) holes 0..1
-        REGION async "figure" args=hole 0 [134,276)
-          CALL para [244,265)
-            TEXT "A small floated icon." [244,265)
+      REGION async "figure" args={"src":"photos/icon.png","alt":"icon","w":200,"h":200,"scale":0.4,"float":"left","label":"fig-icon"} [134,276)
+        CALL para [244,265)
+          TEXT "A small floated icon." [244,265)
       CALL para [280,419)
         TEXT "The item text continues beside the float and should narrow around it for a few lines before returning to the full measure of the list body." [280,419)
     CALL item [420,449)

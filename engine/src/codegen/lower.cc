@@ -13,10 +13,6 @@ u64 fnv1a64(std::string_view s) {
   return h;
 }
 
-// The WHATWG UTF-8 decoder's reading: a sequence's allowed second byte
-// depends on its lead (no overlongs, no surrogates, nothing past U+10FFFF);
-// a broken sequence becomes one U+FFFD for its maximal valid prefix and the
-// unexpected byte is read again.
 static size_t utf8Seq(std::string_view s, size_t i, bool& ok) {
   const size_t n = s.size();
   const u8 c = (u8)s[i];
@@ -137,6 +133,11 @@ std::string LowerWriter::finish(u64 hash, bool module, u32 docEnd) const {
     out += (char)b.flags;
     for (u32 v : {b.s, b.e, b.holeLo, b.holeHi, b.pc}) putVarint(out, v);
   }
+  putVarint(out, (u32)contents.size());
+  for (const LContentRow& c : contents) {
+    out += (char)c.flags;
+    for (u32 v : {c.s, c.e, c.nHoles, c.pc}) putVarint(out, v);
+  }
   putVarint(out, holes);
   putVarint(out, (u32)pieces.size());
   for (const LPieceRow& p : pieces) {
@@ -150,7 +151,7 @@ std::string LowerWriter::finish(u64 hash, bool module, u32 docEnd) const {
 
 // ---- reader -------------------------------------------------------------------
 namespace {
-constexpr int kMaxDepth = 4096;  // nesting of values (far beyond any document)
+constexpr int kMaxDepth = 4096;  // nesting of value ops
 
 struct Cur {
   std::string_view b;
@@ -161,7 +162,7 @@ struct Cur {
     for (int shift = 0; shift < 35; shift += 7) {
       if (p >= b.size()) return false;
       u8 c = (u8)b[p++];
-      if (shift == 28 && (c & 0x70)) return false;  // beyond 32 bits
+      if (shift == 28 && (c & 0xf0)) return false;  // beyond 32 bits
       v |= (u32)(c & 127) << shift;
       if (!(c & 128)) return true;
     }
@@ -181,14 +182,15 @@ struct Cur {
   }
 };
 
-// Walks (and when `out` is set, prints) the op grammar of lower.def.
 struct Walker {
   const LowerProgram& P;
   Cur c;
   std::string* out;
   std::string why;
-  u32 next = 0;  // holes are numbered in preorder: the next one expected
-  u32 limit = UINT32_MAX;  // a scope's table size (plan P2-12); top level: P.holes
+  u32 next = 0;
+  u32 limit = UINT32_MAX;
+  u32 contentRefs = 0;
+  std::vector<u32>* edgesOut = nullptr;
 
   u32 cap() const { return limit == UINT32_MAX ? P.holes : limit; }
 
@@ -205,7 +207,6 @@ struct Walker {
     if (out) appendf(*out, " [%u,%u)", s, e);
     return true;
   }
-  // an optional string: 0 = none, else its ref + 1
   bool optStr(u32& r) {
     if (!c.u(r)) return fail("truncated string ref");
     if (r > P.strs.size()) return fail("string ref out of range");
@@ -222,8 +223,8 @@ struct Walker {
     appendEscaped(*out, P.strs[r]);
     *out += '"';
   }
-  bool constant(int depth) {
-    if (depth > 8) return fail("constant nesting");
+  bool constant(int depth, bool* awaitsOut = nullptr) {
+    if (depth >= (int)kLowerMaxConstDepth) return fail("constant nesting");
     u8 tag;
     if (!c.byte(tag)) return fail("truncated constant");
     switch ((LConst)tag) {
@@ -258,31 +259,65 @@ struct Walker {
       case LConst::Array: {
         u32 n;
         if (!c.u(n)) return fail("truncated constant");
-        if (n > c.b.size() - c.p) return fail("array length out of range");
+        if (n > kLowerMaxCollectionLen || n > c.b.size() - c.p) return fail("array length out of range");
         if (out) *out += "[";
         for (u32 i = 0; i < n; i++) {
           if (out && i) *out += ",";
-          if (!constant(depth + 1)) return false;
+          if (!constant(depth + 1, awaitsOut)) return false;
         }
         if (out) *out += "]";
+        return true;
+      }
+      case LConst::Object: {
+        u32 n;
+        if (!c.u(n)) return fail("truncated constant");
+        if (n > kLowerMaxCollectionLen || n > (c.b.size() - c.p) / 2) return fail("object length out of range");
+        if (out) *out += "{";
+        for (u32 i = 0; i < n; i++) {
+          u32 k;
+          if (!strRef(k)) return false;
+          if (out) {
+            if (i) *out += ",";
+            quoted(k);
+            *out += ":";
+          }
+          if (!constant(depth + 1, awaitsOut)) return false;
+        }
+        if (out) *out += "}";
+        return true;
+      }
+      case LConst::Content: {
+        u32 idx;
+        if (!c.u(idx)) return fail("truncated constant");
+        if (++contentRefs > kLowerMaxContentRefs) return fail("content ref budget exceeded");
+        if (idx >= P.contents.size()) return fail("content ref out of range");
+        if (P.contents[idx].nHoles != 0) return fail("constant content cannot have holes");
+        if (edgesOut) edgesOut->push_back(idx);
+        if (awaitsOut && (P.contents[idx].flags & kBlockAsync)) *awaitsOut = true;
+        if (out) appendf(*out, "#content(%u)", idx);
         return true;
       }
     }
     return fail("unknown constant tag");
   }
-  // a hole reference; each is the next in preorder
   bool holeRef(u32& h) {
     if (!c.u(h)) return fail("truncated hole ref");
     if (h != next) return fail("hole out of preorder");
     if (next++ >= cap()) return fail("hole ref out of range");
     return true;
   }
-  // a FENCE / REGION args operand: 0, or (hole + 1) << 1 | awaits
-  bool argsRef(u32& a, bool& awaits) {
+  // FENCE / REGION args: 0 = none, 1 = inline Pure Data LConst::Object, else (hole + 1) << 1 | awaits
+  bool argsRef(u32& a, bool& awaits, bool& isPure) {
     awaits = false;
+    isPure = false;
     if (!c.u(a)) return fail("truncated args ref");
     if (a == 0) return true;
-    if (a < 2) return fail("bad args ref");
+    if (a == 1) {
+      isPure = true;
+      if (c.p >= c.b.size() || c.b[c.p] != (char)(u8)LConst::Object) return fail("pure args must be object");
+      if (out) *out += " args=";
+      return constant(0, &awaits);
+    }
     awaits = a & 1;
     if ((a >> 1) - 1 != next) return fail("hole out of preorder");
     if (next++ >= cap()) return fail("hole ref out of range");
@@ -290,10 +325,9 @@ struct Walker {
   }
   bool count(u32& n) {
     if (!c.u(n)) return fail("truncated count");
-    if (n > c.b.size() - c.p) return fail("count out of range");  // each item takes a byte
+    if (n > c.b.size() - c.p) return fail("count out of range");
     return true;
   }
-  // one value; async: the op claims to await (checked against its kids)
   bool value(int depth, bool& awaits) {
     if (depth > kMaxDepth) return fail("nesting too deep");
     u8 opb;
@@ -313,8 +347,6 @@ struct Walker {
         if (out) *out += " ";
         quoted(r);
         if (!span(s, e) || !count(nm)) return false;
-        // the cooked→raw map: cooked offsets increasing within the text, raw
-        // offsets non-decreasing within the span
         u32 pc = 0, pr = 0;
         for (u32 k = 0; k < nm; k++) {
           u32 c0, r0;
@@ -324,7 +356,6 @@ struct Walker {
           pc = c0;
           pr = r0;
         }
-        // its cell cuts (plan P2-11): cooked offsets of '|', increasing
         u32 ns;
         if (!count(ns)) return false;
         for (u32 k = 0, prev = 0; k < ns; k++) {
@@ -362,6 +393,36 @@ struct Walker {
         }
         break;
       }
+      case Lop::PCALL: {
+        u32 path, na, nk;
+        u8 flags;
+        if (!strRef(path) || !c.byte(flags)) return fail("truncated PCALL");
+        if (flags & ~(kPcallCall | kPcallNamed)) return fail("unknown PCALL flags");
+        if (out) *out += " " + std::string(P.strs[path]);
+        if (!span(s, e) || !count(na)) return false;
+        if (na > kLowerMaxCollectionLen) return fail("PCALL arg count out of range");
+        if ((flags & kPcallNamed) && (!(flags & kPcallCall) || na != 1)) return fail("bad named PCALL");
+        if (!(flags & kPcallCall) && na != 0) return fail("non-call PCALL cannot take args");
+        bool argsAwait = false;
+        for (u32 i = 0; i < na; i++) {
+          if ((flags & kPcallNamed) && (c.p >= c.b.size() || c.b[c.p] != (char)(u8)LConst::Object))
+            return fail("named PCALL arg must be object");
+          if (out) *out += i ? ", " : "(";
+          bool ka = false;
+          if (!constant(0, &ka)) return false;
+          argsAwait |= ka;
+        }
+        if (out && na) *out += ")";
+        if (!count(nk)) return false;
+        if (out) *out += "\n";
+        for (u32 i = 0; i < nk; i++) {
+          bool a;
+          if (!value(depth + 1, a)) return false;
+          kidsAwait |= a;
+        }
+        if ((argsAwait || kidsAwait) && !async) return fail("PCALL with awaiting args/kids must await");
+        return true;
+      }
       case Lop::HOLE: {
         u32 h, nk;
         if (!holeRef(h)) return false;
@@ -374,7 +435,7 @@ struct Walker {
           kidsAwait |= a;
         }
         if (kidsAwait && !async) return fail("HOLE with awaiting kids must await");
-        return true;  // a hole may await on its own
+        return true;
       }
       case Lop::FRAME: {
         u32 lo, hi;
@@ -389,15 +450,18 @@ struct Walker {
       }
       case Lop::FENCE: {
         u32 lang, args, label, info, body, off, bend;
-        bool argsAwait;
-        if (!strRef(lang) || !argsRef(args, argsAwait) || !optStr(label) || !optStr(info) || !strRef(body) ||
+        bool argsAwait, argsPure;
+        if (!strRef(lang)) return false;
+        if (out) {
+          *out += " ";
+          quoted(lang);
+        }
+        if (!argsRef(args, argsAwait, argsPure) || !optStr(label) || !optStr(info) || !strRef(body) ||
             !c.u(off) || !c.u(bend))
           return fail("truncated FENCE");
         if (off > bend || bend > P.docEnd) return fail("FENCE body range out of range");
         if (out) {
-          *out += " ";
-          quoted(lang);
-          if (args) appendf(*out, " args=hole %u%s", (args >> 1) - 1, argsAwait ? " async" : "");
+          if (args >= 2) appendf(*out, " args=hole %u%s", (args >> 1) - 1, argsAwait ? " async" : "");
           if (label) {
             *out += " label=";
             quoted(label - 1);
@@ -417,12 +481,15 @@ struct Walker {
       }
       case Lop::REGION: {
         u32 name, args, label, n;
-        bool argsAwait;
-        if (!strRef(name) || !argsRef(args, argsAwait) || !optStr(label)) return fail("truncated REGION");
+        bool argsAwait, argsPure;
+        if (!strRef(name)) return false;
         if (out) {
           *out += " ";
           quoted(name);
-          if (args) appendf(*out, " args=hole %u%s", (args >> 1) - 1, argsAwait ? " async" : "");
+        }
+        if (!argsRef(args, argsAwait, argsPure) || !optStr(label)) return fail("truncated REGION");
+        if (out) {
+          if (args >= 2) appendf(*out, " args=hole %u%s", (args >> 1) - 1, argsAwait ? " async" : "");
           if (label) {
             *out += " label=";
             quoted(label - 1);
@@ -439,11 +506,11 @@ struct Walker {
         if (!async) return fail("REGION must await");
         return true;
       }
-      case Lop::STMT: {  // a statement anywhere (plan P2-12): no content
+      case Lop::STMT: {
         u32 h;
         if (!holeRef(h)) return false;
         if (out) appendf(*out, " %u\n", h);
-        return true;  // its hole may await on its own
+        return true;
       }
       case Lop::LET: {
         u32 h;
@@ -475,11 +542,10 @@ struct Walker {
           kidsAwait |= a;
         }
         if (kidsAwait && !async) return fail("IF with awaiting branches must await");
-        return true;  // a condition may await on its own
+        return true;
       }
       case Lop::SCOPE:
       case Lop::LOOP: {
-        // its own hole table, numbered from 0 (the hole's __b hands it over)
         u32 h, nh;
         if (!holeRef(h) || !c.u(nh)) return fail("truncated SCOPE");
         if (out) appendf(*out, " %u table %u", h, nh);
@@ -496,15 +562,44 @@ struct Walker {
         if (!ok) return false;
         if (used != nh) return fail("scope hole table differs from its holes");
         if (a && !async) return fail("SCOPE with an awaiting body must await");
-        return true;  // the scope may await on its own (a loop head)
+        return true;
       }
-      case Lop::VERBATIM: 
+      case Lop::VERBATIM:
         return fail("op not a value");
     }
     if (kidsAwait != async) return fail("async bit disagrees with the subtree");
     return true;
   }
 };
+
+// Bounded acyclic check across LConst::Content dependency graph.
+bool checkContentGraph(const std::vector<std::vector<u32>>& edges, std::string& why) {
+  const size_t n = edges.size();
+  std::vector<u8> state(n, 0);
+  std::vector<u32> depth(n, 0);
+  auto dfs = [&](auto& self, size_t u) -> bool {
+    state[u] = 1;
+    u32 maxChild = 0;
+    for (u32 v : edges[u]) {
+      if (v >= n) { why = "content ref out of range"; return false; }
+      if (state[v] == 1) { why = "content cyclic reference"; return false; }
+      if (state[v] == 0 && !self(self, v)) return false;
+      maxChild = std::max(maxChild, 1u + depth[v]);
+    }
+    state[u] = 2;
+    depth[u] = maxChild;
+    if (maxChild > kLowerMaxConstDepth) {
+      why = "content nesting";
+      return false;
+    }
+    return true;
+  };
+  for (size_t i = 0; i < n; i++) {
+    if (state[i] == 0 && !dfs(dfs, i)) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why) {
@@ -529,14 +624,15 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
   u32 mod, n;
   if (!c.u(mod) || mod > 1 || !c.u(p.docEnd)) return bad("truncated header");
   p.module = mod == 1;
-  if (!c.u(n) || n > bytes.size() - c.p) return bad("bad string count");
+  if (!c.u(n) || n > (bytes.size() - c.p) / 2) return bad("bad string count");
   std::vector<std::pair<u32, u32>> lens(n);
   u64 blob = 0;
   for (auto& [bl, ul] : lens) {
     if (!c.u(bl) || !c.u(ul)) return bad("truncated string table");
+    if (bl > kLowerMaxStringBytes) return bad("string too large");
     blob += bl;
+    if (blob > bytes.size() - c.p) return bad("string blob out of range");
   }
-  if (blob > bytes.size() - c.p) return bad("string blob out of range");
   for (auto [bl, ul] : lens) {
     std::string_view s = bytes.substr(c.p, bl);
     if (!validUtf8(s)) return bad("string not UTF-8");
@@ -550,7 +646,7 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
     if (!c.u(r) || r >= p.strs.size()) return bad("ctor name out of range");
     p.ctors.push_back(r);
   }
-  if (!c.u(n) || n > bytes.size() - c.p) return bad("bad block count");
+  if (!c.u(n) || n > (bytes.size() - c.p) / 7) return bad("bad block count");
   for (u32 i = 0; i < n; i++) {
     LBlockRow b;
     u8 kind;
@@ -562,8 +658,18 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
       return bad("truncated block table");
     p.blocks.push_back(b);
   }
+  if (!c.u(n) || n > (bytes.size() - c.p) / 5) return bad("bad content count");
+  for (u32 i = 0; i < n; i++) {
+    LContentRow cr;
+    if (!c.byte(cr.flags)) return bad("truncated content table");
+    if (cr.flags & ~kBlockAsync) return bad("unknown content flags");
+    if (!c.u(cr.s) || !c.u(cr.e) || !c.u(cr.nHoles) || !c.u(cr.pc))
+      return bad("truncated content table");
+    if (cr.s > cr.e || cr.e > p.docEnd) return bad("content span out of range");
+    p.contents.push_back(cr);
+  }
   if (!c.u(p.holes)) return bad("truncated hole count");
-  if (!c.u(n) || n > bytes.size() - c.p) return bad("bad piece count");
+  if (!c.u(n) || n > (bytes.size() - c.p) / 4) return bad("bad piece count");
   for (u32 i = 0; i < n; i++) {
     LPieceRow r;
     u8 kind;
@@ -577,7 +683,6 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
   if (!c.u(bodyLen) || bodyLen != bytes.size() - c.p) return bad("body length differs");
   p.body = bytes.substr(c.p);
   if (p.module != !p.pieces.empty()) return bad("module flag disagrees with the pieces");
-  // pieces: the holes in order, then the verbatim blocks
   u32 nh = 0;
   for (const LPieceRow& r : p.pieces) {
     if (r.kind == LPiece::Hole) {
@@ -586,15 +691,15 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
       return bad("verbatim piece names no verbatim block");
     }
   }
-  // (a fragment program, plan P2-13, has no module: its holes come out of band)
   if (p.module && nh != p.holes) return bad("hole count differs from the pieces");
   if (p.pieces.size() - nh > p.blocks.size()) return bad("more verbatim pieces than blocks");
-  // blocks tile the body; each holds exactly its grammar
+  const u32 blocksEnd = p.contents.empty() ? bodyLen : p.contents[0].pc;
+  if (blocksEnd > bodyLen) return bad("content offset out of range");
   u32 next = 0, verbatims = 0;
   for (size_t i = 0; i < p.blocks.size(); i++) {
     const LBlockRow& b = p.blocks[i];
-    const u32 end = i + 1 < p.blocks.size() ? p.blocks[i + 1].pc : bodyLen;
-    if (b.pc > end || end > bodyLen) return bad("block offsets out of order");
+    const u32 end = i + 1 < p.blocks.size() ? p.blocks[i + 1].pc : blocksEnd;
+    if (b.pc > end || end > blocksEnd) return bad("block offsets out of order");
     if (b.s > b.e || b.e > p.docEnd) return bad("block span out of range");
     if (b.holeLo > b.holeHi || b.holeHi > p.holes) return bad("block hole range out of range");
     if (b.holeLo != next) return bad("block hole range out of order");
@@ -625,6 +730,23 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
     next = w.next;
     if (awaits != bool(b.flags & kBlockAsync)) return bad("block async flag differs from its ops");
   }
+  if (!p.blocks.empty() && p.holes != next) return bad("unused trailing holes");
+  std::vector<std::vector<u32>> contentEdges(p.contents.size());
+  for (size_t i = 0; i < p.contents.size(); i++) {
+    const LContentRow& cr = p.contents[i];
+    const u32 end = i + 1 < p.contents.size() ? p.contents[i + 1].pc : bodyLen;
+    if (cr.pc > end || end > bodyLen) return bad("content offsets out of order");
+    Walker w{p, Cur{p.body.substr(0, end), cr.pc}, nullptr, {}, 0, cr.nHoles, 0, &contentEdges[i]};
+    bool awaits = false;
+    if (!w.value(0, awaits)) {
+      why = w.why;
+      return false;
+    }
+    if (w.c.p != end) return bad("content does not end where the next begins");
+    if (w.next != cr.nHoles) return bad("content hole count differs from its holes");
+    if (awaits != bool(cr.flags & kBlockAsync)) return bad("content async flag differs from its ops");
+  }
+  if (!checkContentGraph(contentEdges, why)) return false;
   return true;
 }
 
@@ -641,10 +763,11 @@ std::string dumpLowerProgram(std::string_view bytes) {
     appendf(out, "piece %zu %s %u js [%u,%u)\n", i, r.kind == LPiece::Hole ? "hole" : "verbatim block",
             r.ref, r.js0, r.js1);
   }
+  const u32 blocksEnd = p.contents.empty() ? (u32)p.body.size() : p.contents[0].pc;
   static const char* kKinds[] = {"content", "stmt", "verbatim"};
   for (size_t i = 0; i < p.blocks.size(); i++) {
     const LBlockRow& b = p.blocks[i];
-    const u32 end = i + 1 < p.blocks.size() ? p.blocks[i + 1].pc : (u32)p.body.size();
+    const u32 end = i + 1 < p.blocks.size() ? p.blocks[i + 1].pc : blocksEnd;
     appendf(out, "block %zu %s [%u,%u)", i, kKinds[(u8)b.kind], b.s, b.e);
     if (b.flags & kBlockUser) out += " user";
     if (b.flags & kBlockFramed) out += " framed";
@@ -662,6 +785,17 @@ std::string dumpLowerProgram(std::string_view bytes) {
       w.c.u(ref);
       appendf(out, "  %s%s %u\n", lopName(opb), (opb & kLopAsync) ? " async" : "", ref);
     }
+  }
+  for (size_t i = 0; i < p.contents.size(); i++) {
+    const LContentRow& cr = p.contents[i];
+    const u32 end = i + 1 < p.contents.size() ? p.contents[i + 1].pc : (u32)p.body.size();
+    appendf(out, "content %zu [%u,%u)", i, cr.s, cr.e);
+    if (cr.flags & kBlockAsync) out += " async";
+    if (cr.nHoles) appendf(out, " holes 0..%u", cr.nHoles);
+    out += "\n";
+    Walker w{p, Cur{p.body.substr(0, end), cr.pc}, &out, {}, 0, cr.nHoles};
+    bool a;
+    w.value(1, a);
   }
   return out;
 }

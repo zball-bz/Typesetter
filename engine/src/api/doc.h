@@ -336,7 +336,7 @@ struct Doc {
     src.init(std::move(source));
     skel = linepass(src, arena, diags, FrontEndOptions{cfg.frontMatter});  // (plan P3-35) its host options
     ast = parseDoc(src, skel, arena, strs, diags);
-    js = codegen(ast, src, strs);
+    js = codegen(ast, src, strs, CodegenOptions{cfg.trust == kTrustSafe}, &diags);
   }
 
   // Ingest (decode + instantiate) and Resolve in one call, as hosts use it.
@@ -409,7 +409,8 @@ struct Doc {
       for (StyleRule& r : defaults) r.builtin = true;
       cascade.setBase(std::move(defaults), std::move(host));
     }
-    tree = instantiate(raw, arena, strs, styles, nodeProps, cascade, diags, *registry);
+    tree = instantiate(raw, arena, strs, styles, nodeProps, cascade, diags, *registry,
+                       cfg.allowRawHtml && cfg.trust != kTrustSafe);
     checkDeclarations(raw, tree, *registry, strs, diags);
     mathEnv.build(tree.decls, strs, diags);
     validThrough = (int)Stage::Ingest;

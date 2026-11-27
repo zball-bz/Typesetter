@@ -1,4 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 638 holes 0 module none
+lower v2 abi c879abf3 docEnd 638 holes 0 module none
 block 0 content [0,60)
   CALL para [0,60)
     TEXT "微积分与级数展开中的典型公式与渐近表示：" [0,60)

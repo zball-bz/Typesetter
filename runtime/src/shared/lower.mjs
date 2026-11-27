@@ -1,45 +1,36 @@
-// The LowerProgram interpreter (plan P2-02; design T2 S5; docs/lowering-
-// design.md). The engine compiles a document's markup into one binary
-// program of constructor calls (engine/src/codegen/lower.h has the layout,
-// lower.def the opcodes) and the user's JavaScript into a hole module; this
-// file decodes the program and runs it against the executor's constructors.
-// Static markup never becomes JavaScript text: it cannot fail to parse, and
-// it is never parsed by V8.
-//
-// The hole module calls __rt.run(__h, k) for each segment k of the program
-// (the stretches between verbatim statements); a document without user code
-// has no module and runs as segment 0 alone. Every block that runs user code
-// executes inside a frame: an exception becomes an error block (top level)
-// or an error node in its parent (any deeper block), and the style stack
-// returns to the frame's entry height. A statement (STMT, LET) and an IF
-// that takes no branch are no content: their value is undefined, which no
-// parent keeps (plan P2-12).
+// The LowerProgram interpreter (plan P2-02; design T2 S5; v2 Phase 1B).
+// Decodes TSLP v2 binaries (including PCALL pure-data calls, LConst::Object,
+// LConst::Content fragments, and inline FENCE/REGION pure args) with explicit
+// bounds checks matching engine/src/codegen/lower.h.
 import {
-  LOP, LCONST, LBLOCK, BFLAG, CFLAG, LOP_ASYNC, PROGRAM_ABI, LOWER_VERSION,
+  LOP, LCONST, LBLOCK, BFLAG, CFLAG, PCFLAG, LOP_ASYNC, PROGRAM_ABI, LOWER_VERSION,
 } from './lower.gen.mjs';
 
-// a hole the SyntaxError isolation stubbed (D-I11): it throws this, and the
-// frame around it reports script-syntax
 export const STUB = Object.freeze({ stub: 'syntax' });
-
-// (plan P3-01; D-L12) a nested statement that set rules ($.set inside
-// content) has them as its value: they style the rest of the content it
-// stands in — the siblings after it, each rule a style.where around them
 export const SCOPED = Symbol('scoped-rules');
 export const isScoped = (x) => x !== null && typeof x === 'object' && SCOPED in x;
 
-const utf8 = new TextDecoder();
+const MAX_CONST_DEPTH = 32;
+const MAX_COLLECTION_LEN = 65536;
+const MAX_STRING_BYTES = 4 * 1024 * 1024;
+const MAX_FRAGMENT_REFS = 65536;
+const MAX_VALUE_DEPTH = 4096;
 
-// bytes (Uint8Array) → the program's tables and body
+const BAD_PATH_KEY = new Set(['__proto__', 'prototype', 'constructor']);
+const utf8 = new TextDecoder();
+const utf8enc = new TextEncoder();
+
 export function decodeProgram(bytes) {
+  const bad = (why) => { throw new Error(`LowerProgram: ${why}`); };
+  if (!(bytes instanceof Uint8Array)) bad('expected Uint8Array');
   const b = bytes;
   let p = 0;
-  const bad = (why) => { throw new Error(`LowerProgram: ${why}`); };
   const u = () => {
     let v = 0, mul = 1;
     for (let i = 0; i < 5; i++) {
       if (p >= b.length) bad('truncated');
       const c = b[p++];
+      if (i === 4 && (c & 0xf0)) bad('varint overflow');
       v += (c & 127) * mul;
       if (!(c & 128)) return v;
       mul *= 128;
@@ -53,47 +44,74 @@ export function decodeProgram(bytes) {
   let hash = '';
   for (let i = 16; i >= 9; i--) hash += b[i].toString(16).padStart(2, '0');
   p = 17;
-  const module = u() === 1;
+  const modFlag = u();
+  if (modFlag > 1) bad('truncated header');
+  const module = modFlag === 1;
   const docEnd = u();
   const nStr = u();
+  if (nStr > (b.length - p) / 2) bad('bad string count');
   const lens = new Array(nStr);
   let blob = 0;
   for (let i = 0; i < nStr; i++) {
     const bl = u();
+    if (bl > MAX_STRING_BYTES) bad('string too large');
     lens[i] = u();
     blob += bl;
+    if (blob > b.length - p) bad('string blob out of range');
   }
-  if (p + blob > b.length) bad('string blob out of range');
-  // one decode for every string; each is a slice by its UTF-16 length
   const all = utf8.decode(b.subarray(p, p + blob));
   p += blob;
   const strs = new Array(nStr);
-  for (let i = 0, at = 0; i < nStr; i++) {
+  let at = 0;
+  for (let i = 0; i < nStr; i++) {
+    if (at + lens[i] > all.length) bad('string UTF-16 length differs');
     strs[i] = all.slice(at, at + lens[i]);
     at += lens[i];
   }
-  const ctors = new Array(u());
-  for (let i = 0; i < ctors.length; i++) ctors[i] = strs[u()];
-  const blocks = new Array(u());
-  for (let i = 0; i < blocks.length; i++) {
+  if (at !== all.length) bad('string UTF-16 length differs');
+
+  const nCtor = u();
+  if (nCtor > b.length - p) bad('bad ctor count');
+  const ctors = new Array(nCtor);
+  for (let i = 0; i < nCtor; i++) {
+    const r = u();
+    if (r >= nStr) bad('ctor name out of range');
+    ctors[i] = strs[r];
+  }
+
+  const nBlock = u();
+  if (nBlock > (b.length - p) / 7) bad('bad block count');
+  const blocks = new Array(nBlock);
+  for (let i = 0; i < nBlock; i++) {
+    if (p + 2 > b.length) bad('truncated block table');
     const kind = b[p++], flags = b[p++];
     blocks[i] = { kind, flags, s: u(), e: u(), holeLo: u(), holeHi: u(), pc: u() };
   }
+
+  const nContent = u();
+  if (nContent > (b.length - p) / 5) bad('bad content count');
+  const contents = new Array(nContent);
+  for (let i = 0; i < nContent; i++) {
+    if (p >= b.length) bad('truncated content table');
+    const flags = b[p++];
+    if (flags & ~BFLAG.Async) bad('unknown content flags');
+    contents[i] = { flags, s: u(), e: u(), nHoles: u(), pc: u() };
+  }
+
   const holes = u();
-  const pieces = new Array(u());
-  for (let i = 0; i < pieces.length; i++) {
+  const nPiece = u();
+  if (nPiece > (b.length - p) / 4) bad('bad piece count');
+  const pieces = new Array(nPiece);
+  for (let i = 0; i < nPiece; i++) {
+    if (p >= b.length) bad('truncated piece table');
     const kind = b[p++];
     pieces[i] = { kind, ref: u(), js0: u(), js1: u() };
   }
   const bodyLen = u();
   if (p + bodyLen !== b.length) bad('body length differs');
-  return { abi, hash, module, docEnd, strs, ctors, blocks, holes, pieces, body: b.subarray(p) };
+  return { abi, hash, module, docEnd, strs, ctors, blocks, contents, holes, pieces, body: b.subarray(p) };
 }
 
-// A fragment request (plan P2-13; tsr2_fragments' wire form,
-// engine/src/codegen/codegen.h): texts (strings), each at its source offset
-// (bases: exact spans) or all at the clamp span [s, e].
-const utf8enc = new TextEncoder();
 export function fragmentRequest(texts, bases, clamp) {
   const bs = texts.map((t) => utf8enc.encode(String(t)));
   const out = new Uint8Array(13 + bs.reduce((n, b) => n + 8 + b.length, 0));
@@ -111,7 +129,7 @@ export function fragmentRequest(texts, bases, clamp) {
   });
   return out;
 }
-// its answer: the program's bytes and {holes, diags} (or {error})
+
 export function fragmentResponse(res) {
   const dv = new DataView(res.buffer, res.byteOffset, res.byteLength);
   const pl = dv.getUint32(0, true);
@@ -119,91 +137,236 @@ export function fragmentResponse(res) {
   return { program: res.subarray(4, 4 + pl), info: JSON.parse(utf8.decode(res.subarray(8 + pl, 8 + pl + jl))) };
 }
 
-// env (the executor's half): ob (OpBuf), call(ctor, attrs, kids) (a bound
-// constructor call: shared/stdlib.mjs), region(name, args, items),
-// loop(results) (a loop's iterations as one value, plan P2-12),
-// fence(tag, args, body, offset, lines), val(x), emit(node), at(node, s, e,
-// fresh) (a result at its occurrence: SPAN if made since id `fresh`, else
-// an AT alias),
-// height() (the style stack), styleInValue(h) (a nested statement left
-// styles pushed: popped to h — its rules returned as {[SCOPED]: [rule
-// nodes]}, D-L12; a plain style diagnosed), where(rule, kids) (a
-// style.where of a rule node's attributes),
-// setCurrent(block), fail(err, height, s, e) → an error node,
-// failBlock(err, height, block) (emits the error block), and here {s, e}:
-// the interpreter keeps it on the innermost splice, region, frame or block
-// it runs, which is where a diagnostic of the run points.
 export class Lowering {
-  constructor(prog, env) {
+  constructor(prog, env, state = null) {
     this.prog = prog;
     this.env = env;
     this.b = prog.body;
-    this.dv = new DataView(prog.body.buffer, prog.body.byteOffset, prog.body.byteLength);
     this.S = prog.strs;
-    this.C = prog.ctors.map((name) => {
-      if (typeof env.std[name] !== 'function') throw new Error(`LowerProgram: no constructor ${name}`);
-      return name;
-    });
+    if (state) {
+      this.state = state;
+    } else {
+      const segStart = [0];
+      prog.blocks.forEach((blk, i) => { if (blk.kind === LBLOCK.Verbatim) segStart.push(i + 1); });
+      const C = prog.ctors.map((name) => {
+        if (typeof env.std[name] !== 'function') throw new Error(`LowerProgram: no constructor ${name}`);
+        return name;
+      });
+      this.state = {
+        fragRefs: 0,
+        contentDepth: 0,
+        valueDepth: 0,
+        dv: new DataView(prog.body.buffer, prog.body.byteOffset, prog.body.byteLength),
+        C,
+        segStart,
+      };
+    }
+    this.dv = this.state.dv;
+    this.C = this.state.C;
+    this.segStart = this.state.segStart;
     this.p = 0;
     this.h = [];
     this.seg = 0;
     this.running = false;
-    // segment k: the blocks after verbatim block k-1, up to verbatim block k
-    this.segStart = [0];
-    prog.blocks.forEach((blk, i) => { if (blk.kind === LBLOCK.Verbatim) this.segStart.push(i + 1); });
+  }
+
+  childCursor(pc, h) {
+    const c = new Lowering(this.prog, this.env, this.state);
+    c.p = pc;
+    c.h = h ?? [];
+    return c;
+  }
+
+  strRef() {
+    const r = this.u();
+    if (r >= this.S.length) throw new Error('LowerProgram: string ref out of range');
+    return this.S[r];
   }
 
   u() {
     const b = this.b;
+    if (this.p >= b.length) throw new Error('LowerProgram: truncated');
     let c = b[this.p++];
     if (c < 128) return c;
     let v = c & 127, mul = 128;
-    for (;;) {
+    for (let i = 1; i < 5; i++) {
+      if (this.p >= b.length) throw new Error('LowerProgram: truncated');
       c = b[this.p++];
+      if (i === 4 && (c & 0xf0)) throw new Error('LowerProgram: varint overflow');
       v += (c & 127) * mul;
       if (c < 128) return v;
       mul *= 128;
     }
+    throw new Error('LowerProgram: varint too long');
   }
-  k() {
-    switch (this.b[this.p++]) {
+
+  kScalar(tag) {
+    switch (tag) {
       case LCONST.Null: return null;
       case LCONST.False: return false;
       case LCONST.True: return true;
       case LCONST.Uint: return this.u();
       case LCONST.F64: {
+        if (this.p + 8 > this.b.length) throw new Error('LowerProgram: truncated f64');
         const v = this.dv.getFloat64(this.p, true);
         this.p += 8;
         return v;
       }
-      case LCONST.Str: return this.S[this.u()];
-      case LCONST.Array: {
-        const n = this.u(), a = new Array(n);
-        for (let i = 0; i < n; i++) a[i] = this.k();
-        return a;
-      }
+      case LCONST.Str: return this.strRef();
     }
     throw new Error('LowerProgram: bad constant');
   }
-  // a CALL's attributes, bound by name (the constructor's params and
-  // options: shared/stdlib.mjs)
+
+  k(depth = 0) {
+    if (depth >= MAX_CONST_DEPTH) throw new Error('LowerProgram: constant nesting');
+    if (this.p >= this.b.length) throw new Error('LowerProgram: truncated constant');
+    const tag = this.b[this.p++];
+    switch (tag) {
+      case LCONST.Array: {
+        const n = this.u();
+        if (n > MAX_COLLECTION_LEN || n > this.b.length - this.p) throw new Error('LowerProgram: array length out of range');
+        const a = new Array(n);
+        for (let i = 0; i < n; i++) a[i] = this.k(depth + 1);
+        return a;
+      }
+      case LCONST.Object: {
+        const n = this.u();
+        if (n > MAX_COLLECTION_LEN || n > ((this.b.length - this.p) >> 1)) throw new Error('LowerProgram: object length out of range');
+        const o = Object.create(null);
+        for (let i = 0; i < n; i++) {
+          const key = this.strRef();
+          o[key] = this.k(depth + 1);
+        }
+        return o;
+      }
+      case LCONST.Content: {
+        const idx = this.u();
+        return this.content(idx);
+      }
+      default:
+        return this.kScalar(tag);
+    }
+  }
+
+  async ka(depth = 0) {
+    if (depth >= MAX_CONST_DEPTH) throw new Error('LowerProgram: constant nesting');
+    if (this.p >= this.b.length) throw new Error('LowerProgram: truncated constant');
+    const tag = this.b[this.p++];
+    switch (tag) {
+      case LCONST.Array: {
+        const n = this.u();
+        if (n > MAX_COLLECTION_LEN || n > this.b.length - this.p) throw new Error('LowerProgram: array length out of range');
+        const a = new Array(n);
+        for (let i = 0; i < n; i++) a[i] = await this.ka(depth + 1);
+        return a;
+      }
+      case LCONST.Object: {
+        const n = this.u();
+        if (n > MAX_COLLECTION_LEN || n > ((this.b.length - this.p) >> 1)) throw new Error('LowerProgram: object length out of range');
+        const o = Object.create(null);
+        for (let i = 0; i < n; i++) {
+          const key = this.strRef();
+          o[key] = await this.ka(depth + 1);
+        }
+        return o;
+      }
+      case LCONST.Content: {
+        const idx = this.u();
+        return await this.content(idx);
+      }
+      default:
+        return this.kScalar(tag);
+    }
+  }
+
+  skipK(depth = 0) {
+    if (depth >= MAX_CONST_DEPTH) throw new Error('LowerProgram: constant nesting');
+    if (this.p >= this.b.length) throw new Error('LowerProgram: truncated constant');
+    const tag = this.b[this.p++];
+    switch (tag) {
+      case LCONST.Array: {
+        const n = this.u();
+        if (n > MAX_COLLECTION_LEN || n > this.b.length - this.p) throw new Error('LowerProgram: array length out of range');
+        for (let i = 0; i < n; i++) this.skipK(depth + 1);
+        return;
+      }
+      case LCONST.Object: {
+        const n = this.u();
+        if (n > MAX_COLLECTION_LEN || n > ((this.b.length - this.p) >> 1)) throw new Error('LowerProgram: object length out of range');
+        for (let i = 0; i < n; i++) {
+          this.u();
+          this.skipK(depth + 1);
+        }
+        return;
+      }
+      case LCONST.Content:
+        this.u();
+        return;
+      default:
+        this.kScalar(tag);
+    }
+  }
+
   attrs() {
     const n = this.u();
-    if (n === 0) return {};
-    const a = {};
+    if (n === 0) return Object.create(null);
+    if (n > MAX_COLLECTION_LEN || n > this.b.length - this.p) throw new Error('LowerProgram: attrs length out of range');
+    const a = Object.create(null);
     for (let i = 0; i < n; i++) {
-      const key = this.S[this.u()];
-      a[key] = this.k();
+      const key = this.strRef();
+      a[key] = this.k(0);
     }
     return a;
   }
+
   hole(i) {
     const f = this.h[i];
     if (typeof f !== 'function') throw STUB;
     return f;
   }
 
-  // ---- one segment of top-level blocks (the module's __rt.run) ------------
+  content(idx, table = []) {
+    const contents = this.prog.contents;
+    if (!Array.isArray(contents) || idx < 0 || idx >= contents.length) {
+      throw new Error(`LowerProgram: content ref ${idx} out of range`);
+    }
+    const row = contents[idx];
+    const args = table ?? [];
+    if (args.length !== row.nHoles) {
+      throw new Error(`LowerProgram: content ${idx} expected ${row.nHoles} holes, got ${args.length}`);
+    }
+    if (++this.state.fragRefs > MAX_FRAGMENT_REFS) {
+      throw new Error('LowerProgram: content ref budget exceeded');
+    }
+    if (this.state.contentDepth >= MAX_CONST_DEPTH) {
+      throw new Error('LowerProgram: constant nesting');
+    }
+    this.state.contentDepth++;
+    const child = this.childCursor(row.pc, args);
+    if (row.flags & BFLAG.Async) {
+      return (async () => {
+        try { return await child.va(); }
+        finally { this.state.contentDepth--; }
+      })();
+    }
+    try { return child.v(); }
+    finally { this.state.contentDepth--; }
+  }
+
+  resolveStdPath(path) {
+    const parts = String(path).split('.');
+    let cur = this.env.std, parent = null;
+    for (let i = 0; i < parts.length; i++) {
+      const key = parts[i];
+      if (BAD_PATH_KEY.has(key) || cur === null || (typeof cur !== 'object' && typeof cur !== 'function') || !Object.hasOwn(cur, key)) {
+        return null;
+      }
+      parent = cur;
+      cur = cur[key];
+    }
+    return { parent, fn: cur };
+  }
+
   async run(h, seg) {
     if (this.running) throw new Error('__rt.run: re-entered');
     if (seg !== this.seg || seg >= this.segStart.length) throw new Error('__rt.run: segment out of order');
@@ -237,17 +400,13 @@ export class Lowering {
           env.failBlock(err, h0, i);
         }
       }
-      if (end < blocks.length) env.setCurrent(end);  // the verbatim statement runs next
+      if (end < blocks.length) env.setCurrent(end);
     } finally {
       this.running = false;
       this.seg++;
     }
   }
 
-  // ---- one fragment (plan P2-13) -------------------------------------------
-  // block i of a fragment program — m`…`, m.parse, a sidecar note — as a
-  // value, against the hole table h the host built from its descriptors:
-  // its content, a promise when it awaits (a fence in it)
   fragment(i, h) {
     const blk = this.prog.blocks[i];
     this.h = h;
@@ -255,273 +414,355 @@ export class Lowering {
     return blk.flags & BFLAG.Async ? this.va() : this.v();
   }
 
-  // ---- values -------------------------------------------------------------
-  // v: a value that does not await (no async bit); va: any value
   v() {
-    const op = this.b[this.p++];
-    const { env } = this;
-    switch (op) {
-      case LOP.TEXT: {
-        const str = this.S[this.u()];
-        const n = env.ob.makeText(str);
-        const s = this.u(), e = this.u();
-        env.ob.span(n, s, e);
-        const nm = this.u();
-        let m = null;
-        if (nm) {  // its cooked→raw map (plan P2-04)
-          m = new Array(2 * nm);
-          for (let k = 0; k < m.length; k++) m[k] = this.u();
-          env.ob.rawmap(n, m);
+    if (this.state.valueDepth > MAX_VALUE_DEPTH) throw new Error('LowerProgram: nesting too deep');
+    this.state.valueDepth++;
+    try {
+      if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
+      const op = this.b[this.p++];
+      const { env } = this;
+      switch (op) {
+        case LOP.TEXT: {
+          const str = this.strRef();
+          const n = env.ob.makeText(str);
+          const s = this.u(), e = this.u();
+          env.ob.span(n, s, e);
+          const nm = this.u();
+          let m = null;
+          if (nm) {
+            m = new Array(2 * nm);
+            for (let k = 0; k < m.length; k++) m[k] = this.u();
+            env.ob.rawmap(n, m);
+          }
+          const ns = this.u();
+          const seps = new Array(ns);
+          for (let k = 0; k < ns; k++) seps[k] = this.u();
+          if (ns || /\n|^\s|\s$/.test(str)) env.ob.prov.set(n.opId, { s, e, map: m, seps });
+          return n;
         }
-        // its cell cuts (plan P2-11): with its soft breaks, the provenance
-        // body.rows() reads (JS-only, never on the wire)
-        const ns = this.u();
-        const seps = new Array(ns);
-        for (let k = 0; k < ns; k++) seps[k] = this.u();
-        if (ns || /\n|^\s|\s$/.test(str)) env.ob.prov.set(n.opId, { s, e, map: m, seps });
-        return n;
-      }
-      case LOP.CALL: {
-        const fl = this.b[this.p++], f = this.C[this.u()];
-        let s = 0, e = 0;
-        if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
-        const attrs = this.attrs();
-        const fresh = env.ob.nextId;
-        const kids = [];
-        for (let n = this.u(); n > 0; n--) {
-          const x = this.v();
-          if (x !== undefined) kids.push(x);
+        case LOP.CALL: {
+          const fl = this.b[this.p++], f = this.C[this.u()];
+          let s = 0, e = 0;
+          if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
+          const attrs = this.attrs();
+          const fresh = env.ob.nextId;
+          const nk = this.u();
+          const kids = [];
+          for (let n = nk; n > 0; n--) {
+            const x = this.v();
+            if (x !== undefined) kids.push(x);
+          }
+          const node = env.call(f, attrs, this.withRules(kids));
+          return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
         }
-        const node = env.call(f, attrs, this.withRules(kids));
-        return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
-      }
-      case LOP.HOLE: {
-        const f = this.hole(this.u());
-        const s = this.u(), e = this.u();  // (S5: a hole's result is unspanned)
-        const nk = this.u();
-        const { here } = env, ps = here.s, pe = here.e;
-        here.s = s;
-        here.e = e;
-        const fresh = env.ob.nextId;
-        try {
-          return env.at(env.val(nk ? this.callHole(f, nk, false) : f()), s, e, fresh);
-        } finally {
-          here.s = ps;
-          here.e = pe;
-        }
-      }
-      case LOP.FRAME: {
-        const s = this.u(), e = this.u();
-        this.u(); this.u();
-        const h0 = env.height(), p0 = this.p;
-        const { here } = env, ps = here.s, pe = here.e;
-        here.s = s;
-        here.e = e;
-        try {
-          return this.v();
-        } catch (err) {
-          this.p = p0;
-          this.skipValue();
-          return env.fail(err, h0, s, e);
-        } finally {
-          here.s = ps;
-          here.e = pe;
-        }
-      }
-      case LOP.STMT: {
-        const h0 = env.height();
-        this.hole(this.u())();
-        return env.height() > h0 ? env.styleInValue(h0) : undefined;
-      }
-      case LOP.LET: {
-        const f = this.hole(this.u());
-        f(this.v());
-        return undefined;
-      }
-      case LOP.IF: {
-        let r, taken = false;
-        for (let n = this.u(); n > 0; n--) {
-          const c = this.u();
-          if (!taken && (c === 0 || this.hole(c - 1)())) {
-            taken = true;
-            r = this.v();
-          } else {
-            this.skipValue();
+        case LOP.PCALL: {
+          const path = this.strRef();
+          const fl = this.b[this.p++];
+          const s = this.u(), e = this.u();
+          const na = this.u();
+          if (na > MAX_COLLECTION_LEN) throw new Error('LowerProgram: PCALL arg count out of range');
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
+          const fresh = env.ob.nextId;
+          try {
+            const args = new Array(na);
+            for (let i = 0; i < na; i++) args[i] = this.k(0);
+            const nk = this.u();
+            const rawKids = [];
+            for (let i = 0; i < nk; i++) {
+              const x = this.v();
+              if (x !== undefined) rawKids.push(x);
+            }
+            const kids = this.withRules(rawKids);
+            const resolved = this.resolveStdPath(path);
+            if (!resolved) throw new TypeError(`${path} is not defined`);
+            let out;
+            if (fl & PCFLAG.Call) {
+              if (typeof resolved.fn !== 'function') throw new TypeError(`${path} is not a function`);
+              out = resolved.parent ? resolved.fn.apply(resolved.parent, [...args, ...kids]) : resolved.fn(...args, ...kids);
+            } else {
+              out = resolved.fn;
+            }
+            return env.at(env.val(out), s, e, fresh);
+          } finally {
+            here.s = ps;
+            here.e = pe;
           }
         }
-        return r;
+        case LOP.HOLE: {
+          const f = this.hole(this.u());
+          const s = this.u(), e = this.u();
+          const nk = this.u();
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
+          const fresh = env.ob.nextId;
+          try {
+            return env.at(env.val(nk ? this.callHole(f, nk, false) : f()), s, e, fresh);
+          } finally {
+            here.s = ps;
+            here.e = pe;
+          }
+        }
+        case LOP.FRAME: {
+          const s = this.u(), e = this.u();
+          this.u(); this.u();
+          const h0 = env.height(), p0 = this.p;
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
+          try {
+            return this.v();
+          } catch (err) {
+            this.p = p0;
+            this.skipValue();
+            return env.fail(err, h0, s, e);
+          } finally {
+            here.s = ps;
+            here.e = pe;
+          }
+        }
+        case LOP.STMT: {
+          const h0 = env.height();
+          this.hole(this.u())();
+          return env.height() > h0 ? env.styleInValue(h0) : undefined;
+        }
+        case LOP.LET: {
+          const f = this.hole(this.u());
+          f(this.v());
+          return undefined;
+        }
+        case LOP.IF: {
+          let r, taken = false;
+          for (let n = this.u(); n > 0; n--) {
+            const c = this.u();
+            if (!taken && (c === 0 || this.hole(c - 1)())) {
+              taken = true;
+              r = this.v();
+            } else {
+              this.skipValue();
+            }
+          }
+          return r;
+        }
+        case LOP.SCOPE: {
+          const f = this.hole(this.u());
+          this.u();
+          const pc = this.p;
+          const r = f((table) => this.scoped(table, pc));
+          this.p = pc;
+          this.skipValue();
+          return r;
+        }
+        case LOP.LOOP: {
+          const f = this.hole(this.u());
+          this.u();
+          const s = this.u(), e = this.u();
+          const pc = this.p, fresh = env.ob.nextId;
+          const r = f((table) => this.scoped(table, pc));
+          this.p = pc;
+          this.skipValue();
+          return env.at(env.loop(r), s, e, fresh);
+        }
       }
-      case LOP.SCOPE: {
-        const f = this.hole(this.u());
-        this.u();
-        const pc = this.p;
-        const r = f((table) => this.scoped(table, pc, () => this.v()));
-        this.p = pc;
-        this.skipValue();
-        return r;
-      }
-      case LOP.LOOP: {
-        const f = this.hole(this.u());
-        this.u();
-        const s = this.u(), e = this.u();
-        const pc = this.p, fresh = env.ob.nextId;
-        const r = f((table) => this.scoped(table, pc, () => this.v()));
-        this.p = pc;
-        this.skipValue();
-        return env.at(env.loop(r), s, e, fresh);
-      }
+      throw new Error(`LowerProgram: op ${op} at ${this.p - 1}`);
+    } finally {
+      this.state.valueDepth--;
     }
-    throw new Error(`LowerProgram: op ${op} at ${this.p - 1}`);
   }
 
-  // a scope's body (SCOPE, LOOP: plan P2-12), against its own hole table —
-  // once per call, from its start
-  scoped(table, pc, value) {
-    const h0 = this.h;
-    this.h = table;
-    this.p = pc;
-    try {
-      return value();
-    } finally {
-      this.h = h0;
-    }
+  scoped(table, pc) {
+    return this.childCursor(pc, table).v();
   }
+
   async scopedAsync(table, pc) {
-    const h0 = this.h;
-    this.h = table;
-    this.p = pc;
-    try {
-      return await this.va();
-    } finally {
-      this.h = h0;
-    }
+    return await this.childCursor(pc, table).va();
   }
 
   async va() {
+    if (this.state.valueDepth > MAX_VALUE_DEPTH) throw new Error('LowerProgram: nesting too deep');
+    if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
     const op = this.b[this.p];
     if (!(op & LOP_ASYNC)) return this.v();
-    this.p++;
-    const { env } = this;
-    switch (op & 0x7f) {
-      case LOP.CALL: {
-        const fl = this.b[this.p++], f = this.C[this.u()];
-        let s = 0, e = 0;
-        if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
-        const attrs = this.attrs();
-        const fresh = env.ob.nextId;
-        const kids = [];
-        for (let n = this.u(); n > 0; n--) {
-          const x = await this.va();
-          if (x !== undefined) kids.push(x);
+    this.state.valueDepth++;
+    try {
+      this.p++;
+      const { env } = this;
+      switch (op & 0x7f) {
+        case LOP.CALL: {
+          const fl = this.b[this.p++], f = this.C[this.u()];
+          let s = 0, e = 0;
+          if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
+          const attrs = this.attrs();
+          const fresh = env.ob.nextId;
+          const kids = [];
+          for (let n = this.u(); n > 0; n--) {
+            const x = await this.va();
+            if (x !== undefined) kids.push(x);
+          }
+          const node = env.call(f, attrs, this.withRules(kids));
+          return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
         }
-        const node = env.call(f, attrs, this.withRules(kids));
-        return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
-      }
-      case LOP.HOLE: {
-        const f = this.hole(this.u());
-        const s = this.u(), e = this.u();
-        const nk = this.u();
-        const { here } = env, ps = here.s, pe = here.e;
-        here.s = s;
-        here.e = e;
-        const fresh = env.ob.nextId;
-        try {
-          return env.at(env.val(await (nk ? this.callHole(f, nk, true) : f())), s, e, fresh);
-        } finally {
-          here.s = ps;
-          here.e = pe;
-        }
-      }
-      case LOP.FRAME: {
-        const s = this.u(), e = this.u();
-        this.u(); this.u();
-        const h0 = env.height(), p0 = this.p;
-        const { here } = env, ps = here.s, pe = here.e;
-        here.s = s;
-        here.e = e;
-        try {
-          return await this.va();
-        } catch (err) {
-          this.p = p0;
-          this.skipValue();
-          return env.fail(err, h0, s, e);
-        } finally {
-          here.s = ps;
-          here.e = pe;
-        }
-      }
-      case LOP.FENCE: {
-        const lang = this.S[this.u()], a = this.u(), lb = this.u(), inf = this.u();
-        const body = this.S[this.u()], off = this.u(), end = this.u();
-        const lines = this.k(), s = this.u(), e = this.u();
-        const fresh = env.ob.nextId;
-        let args = a ? this.hole((a >> 1) - 1)() : {};
-        if (a & 1) args = await args;
-        if (lb) args = { label: this.S[lb - 1], ...args };  // ` <id>`: an explicit label: wins
-        const info = inf ? this.S[inf - 1] : '';
-        return env.at(env.val(await env.fence(lang, args, body, off, lines, end, info)), s, e, fresh);
-      }
-      case LOP.REGION: {
-        const name = this.S[this.u()], a = this.u(), lb = this.u(), s = this.u(), e = this.u();
-        const fresh = env.ob.nextId;
-        let args = a ? this.hole((a >> 1) - 1)() : {};
-        if (a & 1) args = await args;
-        if (lb) args = { label: this.S[lb - 1], ...args };  // ` <id>`: an explicit label: wins
-        const items = [];
-        for (let n = this.u(); n > 0; n--) {
-          const x = await this.va();
-          if (x !== undefined) items.push(x);
-        }
-        return env.at(await this.region(name, args, this.withRules(items), s, e), s, e, fresh);
-      }
-      case LOP.STMT: {
-        const h0 = env.height();
-        await this.hole(this.u())();
-        return env.height() > h0 ? env.styleInValue(h0) : undefined;
-      }
-      case LOP.LET: {
-        const f = this.hole(this.u());
-        f(await this.va());
-        return undefined;
-      }
-      case LOP.IF: {
-        let r, taken = false;
-        for (let n = this.u(); n > 0; n--) {
-          const c = this.u();
-          if (!taken && (c === 0 || await this.hole(c - 1)())) {
-            taken = true;
-            r = await this.va();
-          } else {
-            this.skipValue();
+        case LOP.PCALL: {
+          const path = this.strRef();
+          const fl = this.b[this.p++];
+          const s = this.u(), e = this.u();
+          const na = this.u();
+          if (na > MAX_COLLECTION_LEN) throw new Error('LowerProgram: PCALL arg count out of range');
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
+          const fresh = env.ob.nextId;
+          try {
+            const args = new Array(na);
+            for (let i = 0; i < na; i++) args[i] = await this.ka(0);
+            const nk = this.u();
+            const rawKids = [];
+            for (let i = 0; i < nk; i++) {
+              const x = await this.va();
+              if (x !== undefined) rawKids.push(x);
+            }
+            const kids = this.withRules(rawKids);
+            const resolved = this.resolveStdPath(path);
+            if (!resolved) throw new TypeError(`${path} is not defined`);
+            let out;
+            if (fl & PCFLAG.Call) {
+              if (typeof resolved.fn !== 'function') throw new TypeError(`${path} is not a function`);
+              out = await (resolved.parent ? resolved.fn.apply(resolved.parent, [...args, ...kids]) : resolved.fn(...args, ...kids));
+            } else {
+              out = await resolved.fn;
+            }
+            return env.at(env.val(out), s, e, fresh);
+          } finally {
+            here.s = ps;
+            here.e = pe;
           }
         }
-        return r;
+        case LOP.HOLE: {
+          const f = this.hole(this.u());
+          const s = this.u(), e = this.u();
+          const nk = this.u();
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
+          const fresh = env.ob.nextId;
+          try {
+            return env.at(env.val(await (nk ? this.callHole(f, nk, true) : f())), s, e, fresh);
+          } finally {
+            here.s = ps;
+            here.e = pe;
+          }
+        }
+        case LOP.FRAME: {
+          const s = this.u(), e = this.u();
+          this.u(); this.u();
+          const h0 = env.height(), p0 = this.p;
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
+          try {
+            return await this.va();
+          } catch (err) {
+            this.p = p0;
+            this.skipValue();
+            return env.fail(err, h0, s, e);
+          } finally {
+            here.s = ps;
+            here.e = pe;
+          }
+        }
+        case LOP.FENCE: {
+          const lang = this.strRef(), a = this.u();
+          let args;
+          if (a === 0) args = Object.create(null);
+          else if (a === 1) args = await this.ka(0);
+          else {
+            args = this.hole((a >>> 1) - 1)();
+            if (a & 1) args = await args;
+          }
+          const lb = this.u(), inf = this.u();
+          const body = this.strRef(), off = this.u(), end = this.u();
+          const lines = await this.ka(0), s = this.u(), e = this.u();
+          const fresh = env.ob.nextId;
+          if (lb) {
+            const label = this.S[lb - 1];
+            args = Object.assign(Object.create(null), { label }, args);
+          }
+          const info = inf ? this.S[inf - 1] : '';
+          return env.at(env.val(await env.fence(lang, args, body, off, lines, end, info)), s, e, fresh);
+        }
+        case LOP.REGION: {
+          const name = this.strRef(), a = this.u();
+          let args;
+          if (a === 0) args = Object.create(null);
+          else if (a === 1) args = await this.ka(0);
+          else {
+            args = this.hole((a >>> 1) - 1)();
+            if (a & 1) args = await args;
+          }
+          const lb = this.u(), s = this.u(), e = this.u();
+          const fresh = env.ob.nextId;
+          if (lb) {
+            const label = this.S[lb - 1];
+            args = Object.assign(Object.create(null), { label }, args);
+          }
+          const items = [];
+          for (let n = this.u(); n > 0; n--) {
+            const x = await this.va();
+            if (x !== undefined) items.push(x);
+          }
+          return env.at(await this.region(name, args, this.withRules(items), s, e), s, e, fresh);
+        }
+        case LOP.STMT: {
+          const h0 = env.height();
+          await this.hole(this.u())();
+          return env.height() > h0 ? env.styleInValue(h0) : undefined;
+        }
+        case LOP.LET: {
+          const f = this.hole(this.u());
+          f(await this.va());
+          return undefined;
+        }
+        case LOP.IF: {
+          let r, taken = false;
+          for (let n = this.u(); n > 0; n--) {
+            const c = this.u();
+            if (!taken && (c === 0 || await this.hole(c - 1)())) {
+              taken = true;
+              r = await this.va();
+            } else {
+              this.skipValue();
+            }
+          }
+          return r;
+        }
+        case LOP.SCOPE: {
+          const f = this.hole(this.u());
+          this.u();
+          const pc = this.p;
+          const r = await f((table) => this.scopedAsync(table, pc));
+          this.p = pc;
+          this.skipValue();
+          return r;
+        }
+        case LOP.LOOP: {
+          const f = this.hole(this.u());
+          this.u();
+          const s = this.u(), e = this.u();
+          const pc = this.p, fresh = env.ob.nextId;
+          const r = await f((table) => this.scopedAsync(table, pc));
+          this.p = pc;
+          this.skipValue();
+          return env.at(env.loop(r), s, e, fresh);
+        }
       }
-      case LOP.SCOPE: {
-        const f = this.hole(this.u());
-        this.u();
-        const pc = this.p;
-        const r = await f((table) => this.scopedAsync(table, pc));
-        this.p = pc;
-        this.skipValue();
-        return r;
-      }
-      case LOP.LOOP: {
-        const f = this.hole(this.u());
-        this.u();
-        const s = this.u(), e = this.u();
-        const pc = this.p, fresh = env.ob.nextId;
-        const r = await f((table) => this.scopedAsync(table, pc));
-        this.p = pc;
-        this.skipValue();
-        return env.at(env.loop(r), s, e, fresh);
-      }
+      throw new Error(`LowerProgram: op ${op} at ${this.p - 1}`);
+    } finally {
+      this.state.valueDepth--;
     }
-    throw new Error(`LowerProgram: op ${op} at ${this.p - 1}`);
   }
 
-  // the region constructor (or a handler, which may be async) runs at the
-  // region
   async region(name, args, items, s, e) {
     const { here } = this.env, ps = here.s, pe = here.e;
     here.s = s;
@@ -534,36 +775,28 @@ export class Lowering {
     }
   }
 
-  // A hole with content arguments: f(__k), where __k() evaluates them — once,
-  // at the point the call's argument list reaches them (so they are built
-  // after the call's own arguments, as written). Not called (an optional
-  // call that short-circuits): they are skipped.
   callHole(f, nk, async) {
     const kp = this.p;
+    for (let i = 0; i < nk; i++) this.skipValue();
+    const endPc = this.p;
     let got, live = true;
     const k = () => {
       if (!live) throw new Error('content arguments are evaluated during their call only');
-      if (got === undefined) {
-        this.p = kp;
-        got = this.kids(nk);
-      }
+      if (got === undefined) got = this.childCursor(kp, this.h).kids(nk);
       return got;
     };
-    const done = () => {
+    const finish = () => {
       live = false;
-      if (got === undefined) {
-        this.p = kp;
-        for (let i = 0; i < nk; i++) this.skipValue();
-      }
+      this.p = endPc;
     };
     if (!async) {
-      try { return f(k); } finally { done(); }
+      try { return f(k); } finally { finish(); }
     }
     return (async () => {
-      try { return await f(k); } finally { done(); }
+      try { return await f(k); } finally { finish(); }
     })();
   }
-  // the content arguments: an array, or its promise when one awaits
+
   kids(nk) {
     const out = [];
     for (let i = 0; i < nk; i++) {
@@ -573,6 +806,7 @@ export class Lowering {
     }
     return this.withRules(out);
   }
+
   async kidsAsync(out, n) {
     for (let i = 0; i < n; i++) {
       const x = await this.va();
@@ -580,9 +814,7 @@ export class Lowering {
     }
     return this.withRules(out);
   }
-  // a content list with the rules nested statements set (D-L12): the
-  // siblings after each such statement inside a style.where per rule (the
-  // later rule inner); a rule with nothing after it styles nothing
+
   withRules(items) {
     const m = items.findIndex(isScoped);
     if (m < 0) return items;
@@ -594,8 +826,9 @@ export class Lowering {
     return [...items.slice(0, m), ...inner];
   }
 
-  // past one value without running it (a failed frame, unused content args)
-  skipValue() {
+  skipValue(depth = 0) {
+    if (depth > MAX_VALUE_DEPTH) throw new Error('LowerProgram: nesting too deep');
+    if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
     const b = this.b;
     switch (b[this.p++] & 0x7f) {
       case LOP.TEXT: {
@@ -608,30 +841,46 @@ export class Lowering {
         const fl = b[this.p++];
         this.u();
         if (fl & CFLAG.Spanned) { this.u(); this.u(); }
-        for (let n = this.u(); n > 0; n--) { this.u(); this.k(); }
-        for (let n = this.u(); n > 0; n--) this.skipValue();
+        for (let n = this.u(); n > 0; n--) { this.u(); this.skipK(); }
+        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
+        return;
+      }
+      case LOP.PCALL: {
+        this.u();
+        this.p++;
+        this.u(); this.u();
+        for (let n = this.u(); n > 0; n--) this.skipK();
+        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
         return;
       }
       case LOP.HOLE: {
         this.u(); this.u(); this.u();
-        for (let n = this.u(); n > 0; n--) this.skipValue();
+        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
         return;
       }
-      case LOP.FRAME: this.u(); this.u(); this.u(); this.u(); this.skipValue(); return;
-      case LOP.FENCE:
-        this.u(); this.u(); this.u(); this.u(); this.u(); this.u(); this.u(); this.k(); this.u(); this.u();
+      case LOP.FRAME: this.u(); this.u(); this.u(); this.u(); this.skipValue(depth + 1); return;
+      case LOP.FENCE: {
+        this.u();
+        const a = this.u();
+        if (a === 1) this.skipK();
+        this.u(); this.u(); this.u(); this.u(); this.u(); this.skipK(); this.u(); this.u();
         return;
-      case LOP.REGION:
-        this.u(); this.u(); this.u(); this.u(); this.u();
-        for (let n = this.u(); n > 0; n--) this.skipValue();
+      }
+      case LOP.REGION: {
+        this.u();
+        const a = this.u();
+        if (a === 1) this.skipK();
+        this.u(); this.u(); this.u();
+        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
         return;
+      }
       case LOP.STMT: this.u(); return;
-      case LOP.LET: this.u(); this.skipValue(); return;
+      case LOP.LET: this.u(); this.skipValue(depth + 1); return;
       case LOP.IF:
-        for (let n = this.u(); n > 0; n--) { this.u(); this.skipValue(); }
+        for (let n = this.u(); n > 0; n--) { this.u(); this.skipValue(depth + 1); }
         return;
-      case LOP.SCOPE: this.u(); this.u(); this.skipValue(); return;
-      case LOP.LOOP: this.u(); this.u(); this.u(); this.u(); this.skipValue(); return;
+      case LOP.SCOPE: this.u(); this.u(); this.skipValue(depth + 1); return;
+      case LOP.LOOP: this.u(); this.u(); this.u(); this.u(); this.skipValue(depth + 1); return;
     }
     throw new Error('LowerProgram: bad op');
   }

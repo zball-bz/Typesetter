@@ -1,6 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 308 holes 2 module 1180cfc8794beebd
-piece 0 hole 0 js [103,173)
-piece 1 hole 1 js [175,208)
+lower v2 abi c879abf3 docEnd 308 holes 0 module none
 block 0 content [0,14)
   CALL heading [0,14) level=1 label="intro"
     TEXT "Introduction" [2,14)
@@ -15,12 +13,12 @@ block 1 content [24,146)
     TEXT " and " [136,139) raw=0:0,1:0,5:3
     CALL ref [140,145) target="eq-a"
     TEXT "." [145,146)
-block 2 content [148,237) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [148,237)
+block 2 content [148,237) async
+  REGION async "figure" args={"src":"a.png","alt":"a figure","w":120,"h":60,"label":"fig-a"} [148,237)
     CALL para [219,228)
       TEXT "A figure." [219,228)
-block 3 content [239,285) user framed async holes 1..2
-  REGION async "table" args=hole 1 [239,285)
+block 3 content [239,285) async
+  REGION async "table" args={"cols":2,"label":"tab-a"} [239,285)
     CALL para [272,277)
       TEXT "x | y" [272,277) seps=2
 block 4 content [287,307)

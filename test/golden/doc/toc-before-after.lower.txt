@@ -1,9 +1,7 @@
-lower v1 abi 3d3ccfbb docEnd 43 holes 2 module 532ceec1b59ac953
-piece 0 hole 0 js [127,138)
-piece 1 hole 1 js [140,151)
-block 0 content [0,4) user framed holes 0..1
+lower v2 abi c879abf3 docEnd 43 holes 0 module none
+block 0 content [0,4) user framed
   CALL para [0,4)
-    HOLE 0 [0,4)
+    PCALL toc [0,4)
 block 1 content [6,11)
   CALL heading [6,11) level=1 label=null
     TEXT "One" [8,11)
@@ -13,6 +11,6 @@ block 2 content [13,29)
 block 3 content [31,36)
   CALL heading [31,36) level=1 label=null
     TEXT "Two" [33,36)
-block 4 content [38,42) user framed holes 1..2
+block 4 content [38,42) user framed
   CALL para [38,42)
-    HOLE 1 [38,42)
+    PCALL toc [38,42)

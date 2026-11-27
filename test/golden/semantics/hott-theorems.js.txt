@@ -1,14 +1,7 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {counterUpdate, ref, slot, strong, when} = __rt.std;
+"use strict";
+const {slot, strong, when} = __rt.std;
 return (async () => {
 const __h = [
-() => (counterUpdate('thm', {set: [9]})),
-() => ({label: "thm-ua", title: "Univalence"}),
-() => ({label: "lem-transport"}),
-() => (ref("thm-ua", {form: "title"})),
-() => (ref("thm-ua", {form: "number"})),
-() => (ref("lem-transport", {supplement: "Lem. "})),
 ];
 await __rt.run(__h, 0);
 
@@ -25,5 +18,4 @@ await __rt.run(__h, 0);
 
 await __rt.run(__h, 1);
 })();
-};
 //# sourceURL=tsm:doc

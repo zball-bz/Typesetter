@@ -1,10 +1,10 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 // Run style properties (plans P1-02, P2-08): the $.style.push / #style / style:
 // keys and their value domains.
-export const STYLE_KEYS = Object.freeze({"weight":"weight","italic":"italic","decoration":"decoration","fontRole":"fontRole","baseline":"baseline","code.hang":"hang","size":"size","font":"font","lang":"lang","color":"color","sizePx":"sizePx","par.indent":"parIndent","par.align":"parAlign","par.hyphenate":"parHyphenate","par.singleLine":"parSingleLine","block.gap":"blockGap","block.indent":"blockIndent","block.keepWithNext":"keepWithNext","list.marker":"listMarker","codeblock.snapKerning":"snapKerning","codeblock.sidecarFrac":"sidecarFrac","codeblock.contIndent":"contIndent","codeblock.overlays":"overlays","keep":"keep","space.before":"spaceBefore","space.after":"spaceAfter","break.before":"breakBefore","break.after":"breakAfter","par.hang":"parHang","par.hangAfter":"parHangAfter","box.padding":"boxPadding","box.border":"boxBorder","box.borderColor":"boxBorderColor","box.background":"boxBackground","media":"media","beside":"beside","breaker.tolerance":"breakerTolerance","breaker.emergencyStretch":"breakerStretch","place.float":"placeFloat","place.width":"placeWidth","place.gap":"placeGap","text.features":"features","text.punct":"punct","text.space":"textSpace","text.wrap":"textWrap","text.autospace":"autospace","text.hyphens":"hyphens","text.overflowWrap":"overflowWrap"});
-export const STYLE_SUGAR = Object.freeze({"bold":["weight",700],"italic":["italic",true],"underline":["decoration",1],"overline":["decoration",2],"strike":["decoration",4]});
-export const STYLE_FLAGS = Object.freeze({"decoration":{"under":1,"over":2,"strike":4}});
-export const DOMAINS = Object.freeze({
+export const STYLE_KEYS = Object.freeze(Object.assign(Object.create(null), {"weight":"weight","italic":"italic","decoration":"decoration","fontRole":"fontRole","baseline":"baseline","code.hang":"hang","size":"size","font":"font","lang":"lang","color":"color","sizePx":"sizePx","par.indent":"parIndent","par.align":"parAlign","par.hyphenate":"parHyphenate","par.singleLine":"parSingleLine","block.gap":"blockGap","block.indent":"blockIndent","block.keepWithNext":"keepWithNext","list.marker":"listMarker","codeblock.snapKerning":"snapKerning","codeblock.sidecarFrac":"sidecarFrac","codeblock.contIndent":"contIndent","codeblock.overlays":"overlays","keep":"keep","space.before":"spaceBefore","space.after":"spaceAfter","break.before":"breakBefore","break.after":"breakAfter","par.hang":"parHang","par.hangAfter":"parHangAfter","box.padding":"boxPadding","box.border":"boxBorder","box.borderColor":"boxBorderColor","box.background":"boxBackground","media":"media","beside":"beside","breaker.tolerance":"breakerTolerance","breaker.emergencyStretch":"breakerStretch","place.float":"placeFloat","place.width":"placeWidth","place.gap":"placeGap","text.features":"features","text.punct":"punct","text.space":"textSpace","text.wrap":"textWrap","text.autospace":"autospace","text.hyphens":"hyphens","text.overflowWrap":"overflowWrap"}));
+export const STYLE_SUGAR = Object.freeze(Object.assign(Object.create(null), {"bold":["weight",700],"italic":["italic",true],"underline":["decoration",1],"overline":["decoration",2],"strike":["decoration",4]}));
+export const STYLE_FLAGS = Object.freeze(Object.assign(Object.create(null), {"decoration":{"under":1,"over":2,"strike":4}}));
+export const DOMAINS = Object.freeze(Object.assign(Object.create(null), {
   ident: Object.freeze({ max: 64, re: /^(?:[A-Za-z_][A-Za-z0-9_\-]*)$/u }),
   label: Object.freeze({ max: 512, re: /^(?:[^\x00-\x1f\x7f]+)$/u }),
   lang: Object.freeze({ max: 64, re: /^(?:[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*)$/u }),
@@ -23,11 +23,11 @@ export const DOMAINS = Object.freeze({
   lens: Object.freeze({ max: 80, re: /^(?:(0|[0-9]{1,4}(\.[0-9]{1,4})?(em|px))( (0|[0-9]{1,4}(\.[0-9]{1,4})?(em|px))){0,3})$/u }),
   where: Object.freeze({ max: 256, re: /^(?:[A-Za-z_][A-Za-z0-9_]*=[^;\x00-\x1f]*(;[A-Za-z_][A-Za-z0-9_]*=[^;\x00-\x1f]*)*)$/u }),
   features: Object.freeze({ max: 256, re: /^(?:( *("[A-Za-z0-9]{4}"|'[A-Za-z0-9]{4}')( +(on|off|[0-9]{1,3}))?( *, *("[A-Za-z0-9]{4}"|'[A-Za-z0-9]{4}')( +(on|off|[0-9]{1,3}))?)* *)?)$/u }),
-});
+}));
 const utf8Length = (s) => { let n = 0; for (const c of s) { const cp = c.codePointAt(0); n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4; } return n; };
 // the JS twin of the C++ matchDomain (early diagnostics; the reader decides)
 export function validDomain(name, s) {
-  const d = DOMAINS[name];
+  const d = Object.hasOwn(DOMAINS, name) ? DOMAINS[name] : null;
   if (!d || typeof s !== 'string') return false;
   return (!d.max || utf8Length(s) <= d.max) && d.re.test(s);
 }

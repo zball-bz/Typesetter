@@ -1,9 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 448 holes 4 module 44f21e1881488c01
-piece 0 hole 0 js [136,163)
-piece 1 hole 1 js [165,205)
-piece 2 hole 2 js [207,247)
-piece 3 hole 3 js [249,289)
-block 0 content [0,177) user framed holes 0..1
+lower v2 abi c879abf3 docEnd 448 holes 0 module none
+block 0 content [0,177) user framed
   CALL para [0,177)
     TEXT "A claim with a space before its note " [0,36) raw=0:0,37:36
     CALL note [37,49)
@@ -12,7 +8,7 @@ block 0 content [0,177) user framed holes 0..1
     CALL note [96,107)
       TEXT "Another." [98,106)
     TEXT " sits between words, and one written " [108,143) raw=0:0,1:0,37:35
-    HOLE 0 [144,166)
+    PCALL note [144,166)
       TEXT "Called by name." [150,165)
     TEXT " as a call." [167,177) raw=0:0,1:0
 block 1 content [179,302)
@@ -24,15 +20,15 @@ block 1 content [179,302)
     CALL note [269,287)
       TEXT "括号之后。" [271,286)
     TEXT "同样如此。" [287,302)
-block 2 content [304,447) user framed holes 1..4
+block 2 content [304,447) user framed
   CALL para [304,447)
     TEXT "Attached by hand: a dagger " [304,330) raw=0:0,27:26
-    HOLE 1 [331,351)
+    PCALL attach [331,351)("prev")
       TEXT "†" [347,350)
     TEXT " hugs its word, a pilcrow " [352,376) raw=0:0,1:0,26:24
-    HOLE 2 [377,396)
+    PCALL attach [377,396)("next")
       TEXT "¶" [393,395)
     TEXT " its next word, and a dot " [397,421) raw=0:0,1:0,26:24
-    HOLE 3 [422,441)
+    PCALL attach [422,441)("both")
       TEXT "·" [438,440)
     TEXT " both." [442,447) raw=0:0,1:0

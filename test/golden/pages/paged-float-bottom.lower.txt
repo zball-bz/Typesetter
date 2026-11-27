@@ -1,10 +1,9 @@
-lower v1 abi 3d3ccfbb docEnd 398 holes 1 module 0ba8ae9074b91ec1
-piece 0 hole 0 js [103,208)
+lower v2 abi c879abf3 docEnd 398 holes 0 module none
 block 0 content [0,135)
   CALL para [0,135)
     TEXT "Opening text that occupies the first part of the sheet so the following float begins roughly one hundred pixels above the sheet bottom." [0,135)
-block 1 content [137,280) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [137,280)
+block 1 content [137,280) async
+  REGION async "figure" args={"src":"photos/box.png","alt":"box","w":300,"h":300,"scale":0.4,"float":"right","label":"fig-box"} [137,280)
     CALL para [243,271)
       TEXT "Right float near the bottom." [243,271)
 block 2 content [282,397)

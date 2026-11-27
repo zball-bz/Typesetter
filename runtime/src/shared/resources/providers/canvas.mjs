@@ -1,45 +1,149 @@
-// Built-in providers of text measurement (plan P3-21; design T9 A2): widths
-// and vertical metrics measured by the worker's canvas under the request's
-// metric key — the font string built from the key (its stack, size,
-// weight, style), never from ambient state. Its memo dedups one round only:
-// the engine's Session keeps the answers across documents.
+// Built-in providers of text measurement (plan P3-21; v2 Phase 1B):
+// groups by metric key, keys by lang+dppx, and delegates OpenType `features`
+// rows to the main-thread `measureTextDom` capability when available.
 import { CanvasMeasurer } from '../../../worker/canvas_measure.mjs';
 
-// a metric key → the canvas font (phase 1: the stack, size, weight, style)
-const styleOf = (mk) => ({ family: mk.stack, sizePx: mk.sizePx, weight: mk.weight, italic: mk.italic });
+const styleOf = (mk) => ({
+  family: (mk.stack && String(mk.stack).trim()) || 'serif',
+  sizePx: mk.sizePx,
+  weight: mk.weight,
+  italic: mk.italic,
+  lang: mk.lang ?? '',
+  dppx: mk.dppx ?? 1,
+  features: mk.features ?? '',
+});
+
+const groupByMk = (rows) => {
+  const byMk = new Map();
+  for (const r of rows) {
+    let g = byMk.get(r.mk);
+    if (!g) byMk.set(r.mk, (g = []));
+    g.push(r);
+  }
+  return byMk;
+};
 
 export function canvasProviders(measurer = new CanvasMeasurer()) {
+  const measureFeatureBatch = async (kind, featRows, mks, capability) => {
+    if (!featRows.length || !capability) return null;
+    try {
+      const items = featRows.map((r) => {
+        const mk = mks[r.mk];
+        return {
+          style: styleOf(mk),
+          ...(kind === 'width' ? { text: r.text } : {}),
+        };
+      });
+      const ans = await capability('measureTextDom', { kind, items }, 4000);
+      if (!Array.isArray(ans) || ans.length !== featRows.length) return null;
+      return ans;
+    } catch {
+      return null;
+    }
+  };
+
   return {
     textWidth: {
-      resolve(rows, { req, tm }) {
-        const seen = new Map();  // per round: keys that share a canvas font
+      async resolve(rows, { req, tm, capability }) {
         if (tm) tm.words = (tm.words ?? 0) + rows.length;
-        return rows.map((r) => {
-          measurer.setStyle(styleOf(req.mks[r.mk]));
-          const k = measurer.fontKey + '\0' + r.text;
-          let px = seen.get(k);
-          if (px === undefined) seen.set(k, (px = measurer.width(r.text)));
-          return { resId: r.resId, px };
-        });
+        const out = new Array(rows.length);
+        const indexOf = new Map();
+        rows.forEach((r, idx) => indexOf.set(r, idx));
+        const featRows = [];
+        const canvasGroups = [];
+        for (const [mkId, group] of groupByMk(rows)) {
+          const mk = req.mks[mkId];
+          if (mk.features && capability) featRows.push(...group);
+          else canvasGroups.push([mk, group]);
+        }
+        if (featRows.length) {
+          const domAns = await measureFeatureBatch('width', featRows, req.mks, capability);
+          if (domAns) {
+            featRows.forEach((r, i) => {
+              out[indexOf.get(r)] = { resId: r.resId, px: domAns[i].px };
+            });
+          } else {
+            for (const [mkId, group] of groupByMk(featRows)) canvasGroups.push([req.mks[mkId], group]);
+          }
+        }
+        const seen = new Map();
+        for (const [mk, group] of canvasGroups) {
+          measurer.setStyle(styleOf(mk));
+          const prefix = `${measurer.fontKey}\0${mk.lang ?? ''}\0${mk.dppx ?? 1}\0${mk.features ?? ''}\0`;
+          for (const r of group) {
+            const k = prefix + r.text;
+            let px = seen.get(k);
+            if (px === undefined) seen.set(k, (px = measurer.width(r.text)));
+            out[indexOf.get(r)] = { resId: r.resId, px };
+          }
+        }
+        return out;
       },
     },
     fontVmet: {
-      resolve(rows, { req }) {
-        return rows.map((r) => {
-          measurer.setStyle(styleOf(req.mks[r.mk]));
-          const { ascent, descent } = measurer.vmet();
-          return { resId: r.resId, asc: ascent, desc: descent };
-        });
+      async resolve(rows, { req, capability }) {
+        const out = new Array(rows.length);
+        const indexOf = new Map();
+        rows.forEach((r, idx) => indexOf.set(r, idx));
+        const featRows = [];
+        const canvasGroups = [];
+        for (const [mkId, group] of groupByMk(rows)) {
+          const mk = req.mks[mkId];
+          if (mk.features && capability) featRows.push(...group);
+          else canvasGroups.push([mkId, mk, group]);
+        }
+        if (featRows.length) {
+          const domAns = await measureFeatureBatch('vmet', featRows, req.mks, capability);
+          if (domAns) {
+            featRows.forEach((r, i) => {
+              out[indexOf.get(r)] = { resId: r.resId, asc: domAns[i].ascent, desc: domAns[i].descent };
+            });
+          } else {
+            for (const [mkId, group] of groupByMk(featRows)) canvasGroups.push([mkId, req.mks[mkId], group]);
+          }
+        }
+        const seen = new Map();
+        for (const [, mk, group] of canvasGroups) {
+          measurer.setStyle(styleOf(mk));
+          const k = `${measurer.fontKey}\0${mk.lang ?? ''}\0${mk.dppx ?? 1}\0${mk.features ?? ''}`;
+          let m = seen.get(k);
+          if (!m) seen.set(k, (m = measurer.vmet()));
+          for (const r of group) out[indexOf.get(r)] = { resId: r.resId, asc: m.ascent, desc: m.descent };
+        }
+        return out;
       },
     },
-    // (plan P5-01) asked for only under math.referenceInk
     fontInk: {
-      resolve(rows, { req }) {
-        return rows.map((r) => {
-          measurer.setStyle(styleOf(req.mks[r.mk]));
-          const { ascent, descent } = measurer.ink();
-          return { resId: r.resId, asc: ascent, desc: descent };
-        });
+      async resolve(rows, { req, capability }) {
+        const out = new Array(rows.length);
+        const indexOf = new Map();
+        rows.forEach((r, idx) => indexOf.set(r, idx));
+        const featRows = [];
+        const canvasGroups = [];
+        for (const [mkId, group] of groupByMk(rows)) {
+          const mk = req.mks[mkId];
+          if (mk.features && capability) featRows.push(...group);
+          else canvasGroups.push([mkId, mk, group]);
+        }
+        if (featRows.length) {
+          const domAns = await measureFeatureBatch('ink', featRows, req.mks, capability);
+          if (domAns) {
+            featRows.forEach((r, i) => {
+              out[indexOf.get(r)] = { resId: r.resId, asc: domAns[i].ascent, desc: domAns[i].descent };
+            });
+          } else {
+            for (const [mkId, group] of groupByMk(featRows)) canvasGroups.push([mkId, req.mks[mkId], group]);
+          }
+        }
+        const seen = new Map();
+        for (const [, mk, group] of canvasGroups) {
+          measurer.setStyle(styleOf(mk));
+          const k = `${measurer.fontKey}\0${mk.lang ?? ''}\0${mk.dppx ?? 1}\0${mk.features ?? ''}`;
+          let m = seen.get(k);
+          if (!m) seen.set(k, (m = measurer.ink()));
+          for (const r of group) out[indexOf.get(r)] = { resId: r.resId, asc: m.ascent, desc: m.descent };
+        }
+        return out;
       },
     },
   };

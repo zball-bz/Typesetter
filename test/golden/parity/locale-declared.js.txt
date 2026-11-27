@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {figure, table, terms} = __rt.std;
 return (async () => {
 const __h = [
@@ -10,9 +9,7 @@ const __h = [
   $.doc({lang: 'en-x-copy'})
 
 },
-() => ({label: "f1"}),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

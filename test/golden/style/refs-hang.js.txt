@@ -1,6 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {entry} = __rt.std;
+"use strict";
 return (async () => {
 let refs;
 const __h = [
@@ -15,10 +13,7 @@ const __h = [
  $.collector('refs', {like: 'bibliography'})
 ); },
 () => (refs()),
-(__k) => (entry(...[{role: "bibentry", key: "kp81"}], ...__k())),
-(__k) => (entry(...[{role: "bibentry", key: "knuth84"}], ...__k())),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

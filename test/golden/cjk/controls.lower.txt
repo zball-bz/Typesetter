@@ -1,9 +1,9 @@
-lower v1 abi 3d3ccfbb docEnd 509 holes 5 module e69c4688db18cfef
-piece 0 hole 0 js [103,120)
-piece 1 hole 1 js [122,138)
-piece 2 hole 2 js [140,188)
-piece 3 hole 3 js [190,219)
-piece 4 hole 4 js [221,236)
+lower v2 abi c879abf3 docEnd 509 holes 5 module 84f84bdc001d2c69
+piece 0 hole 0 js [50,67)
+piece 1 hole 1 js [69,85)
+piece 2 hole 2 js [87,135)
+piece 3 hole 3 js [137,166)
+piece 4 hole 4 js [168,183)
 block 0 content [0,197) user framed holes 0..4
   CALL para [0,197)
     TEXT "Stretch " [0,7) raw=0:0,8:7

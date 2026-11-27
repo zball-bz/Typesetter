@@ -1,5 +1,4 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {group, para} = __rt.std;
 return (async () => {
 let box, card;
@@ -10,12 +9,8 @@ const __h = [
 () => { card = (
  (o, ...c) => group({role: "card", label: o.label}, para(...c))
 ); },
-() => ({tone: "warm"}),
-() => ({label: "a1"}),
-() => ({lineNo: true}),
 (__k) => (card(({label: "c1", tone: "cool"}), ...__k())),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

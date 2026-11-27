@@ -1,7 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 733 holes 2 module c1409c97ac12fc03
-piece 0 hole 0 js [134,159)
-piece 1 hole 1 js [161,190)
-block 0 content [0,140) user framed holes 0..1
+lower v2 abi c879abf3 docEnd 733 holes 0 module none
+block 0 content [0,140) user framed
   CALL para [0,140)
     TEXT "Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; " [0,81) raw=0:0,82:81
     CALL strong [82,88)
@@ -10,13 +8,13 @@ block 0 content [0,140) user framed holes 0..1
     CALL em [93,103)
       TEXT "emphasis" [94,102)
     TEXT " still pair, as does " [104,123) raw=0:0,1:0,21:19
-    HOLE 0 [124,135)
+    PCALL em [124,135)
       TEXT "inside" [128,134)
     TEXT "word." [135,140)
-block 1 content [142,238) user framed holes 1..2
+block 1 content [142,238) user framed
   CALL para [142,238)
     TEXT "A bare value after a word is text: word#todo, C#, user@host.org; a call stays one: H" [142,226)
-    HOLE 1 [226,236)
+    PCALL strong [226,236)
       TEXT "2" [234,235)
     TEXT "O." [236,238)
 block 2 content [240,334)

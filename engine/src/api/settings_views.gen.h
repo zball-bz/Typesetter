@@ -20,6 +20,10 @@ using ClassMap = std::array<double, 8>;
 inline constexpr u8 kRenderMathBoxes = 0;
 inline constexpr u8 kRenderMathSource = 1;
 
+// exec.trust (plan P3-27: an enum setting is its value's index)
+inline constexpr u8 kTrustTrusted = 0;
+inline constexpr u8 kTrustSafe = 1;
+
 // Adjacent-punctuation compression style (clreq; v2 App C).
 //   Full: every adjacent gap compressed (newspaper-tight)
 //   Book: close+close and open+open set solid, but a breakable half-width
@@ -60,6 +64,7 @@ struct IngestSettings {
   const std::string& semCollectors;  // semantics.collectors
   const std::string& semHtml;  // semantics.html
   const std::string& semSystems;  // semantics.systems
+  const bool& allowRawHtml;  // render.allowRawHtml
   const std::string& styleRules;  // style.rules
   IngestSettings(const Config& c);  // NOLINT: a Config is its view
 };

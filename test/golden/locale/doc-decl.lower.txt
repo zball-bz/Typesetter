@@ -1,6 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 345 holes 2 module 2887109e439797d5
-piece 0 hole 0 js [137,212)
-piece 1 hole 1 js [214,305)
+lower v2 abi c879abf3 docEnd 345 holes 1 module d26dc4fdff6263cc
+piece 0 hole 0 js [84,159)
 block 0 stmt [0,68) user framed holes 0..1
   STMT 0
 block 1 content [70,192)
@@ -10,8 +9,8 @@ block 1 content [70,192)
     TEXT ", plan P3-30) over the host's zh-CN, and its own word for a figure (" [112,180)
     CALL code [180,190) text="$.locale"
     TEXT ")." [190,192)
-block 2 content [194,303) user framed async holes 1..2
-  REGION async "figure" args=hole 1 [194,303)
+block 2 content [194,303) async
+  REGION async "figure" args={"src":"photos/tower.jpg","alt":"tower","w":400,"h":300,"scale":0.4,"label":"fig-a"} [194,303)
     CALL para [286,294)
       TEXT "A tower." [286,294)
 block 3 content [305,321)

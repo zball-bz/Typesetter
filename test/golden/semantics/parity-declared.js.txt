@@ -1,10 +1,7 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
+"use strict";
 const {node, ref, slot, strong, term} = __rt.std;
 return (async () => {
 const __h = [
-() => ({label: "f1"}),
-() => ({label: "f2"}),
 () => {
 
   // the built-in figure row, declared by the document under another name
@@ -23,5 +20,4 @@ const __h = [
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

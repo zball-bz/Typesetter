@@ -1,6 +1,5 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {quote, strong} = __rt.std;
+"use strict";
+const {quote} = __rt.std;
 return (async () => {
 let callout;
 const __h = [
@@ -8,11 +7,8 @@ const __h = [
  (body) => quote(body)
 ); },
 (__k) => ((callout)(...__k())),
-(__k) => ((strong)(...__k())),
 (__k) => ((callout)(...__k())),
-(__k) => ((quote)(...__k())),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

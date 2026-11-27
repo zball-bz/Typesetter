@@ -1,13 +1,11 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {counterUpdate, node, slot, toc} = __rt.std;
+"use strict";
+const {counterUpdate, node, slot} = __rt.std;
 return (async () => {
 let appendix;
 const __h = [
 () => { appendix = (
  () => counterUpdate('chapter', {set: [0], numbering: 'A', supplement: {en: 'Appendix '}})
 ); },
-() => (toc()),
 () => (appendix()),
 ];
 await __rt.run(__h, 0);
@@ -27,5 +25,4 @@ await __rt.run(__h, 0);
 
 await __rt.run(__h, 1);
 })();
-};
 //# sourceURL=tsm:doc

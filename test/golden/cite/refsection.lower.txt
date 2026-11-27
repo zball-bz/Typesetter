@@ -1,11 +1,8 @@
-lower v1 abi 3d3ccfbb docEnd 687 holes 7 module 363304369db109a2
-piece 0 hole 0 js [139,205)
-piece 1 hole 1 js [207,221)
-piece 2 hole 2 js [223,237)
-piece 3 hole 3 js [239,253)
-piece 4 hole 4 js [255,319)
-piece 5 hole 5 js [321,388)
-piece 6 hole 6 js [390,457)
+lower v2 abi c879abf3 docEnd 687 holes 4 module dfd196010189a06b
+piece 0 hole 0 js [60,126)
+piece 1 hole 1 js [128,142)
+piece 2 hole 2 js [144,158)
+piece 3 hole 3 js [160,174)
 block 0 stmt [0,55) user framed holes 0..1
   STMT 0
 block 1 content [57,77)
@@ -52,15 +49,15 @@ block 5 content [378,421)
 block 6 content [423,430) user framed holes 3..4
   CALL para [423,430)
     HOLE 3 [423,430)
-block 7 content [432,527) user framed holes 4..5
+block 7 content [432,527) user framed
   CALL para [432,527)
-    HOLE 4 [432,527)
+    PCALL entry [432,527)({"role":"bibentry","key":"kp81"})
       TEXT "Knuth and Plass, Breaking paragraphs into lines, 1981." [472,526)
-block 8 content [529,598) user framed holes 5..6
+block 8 content [529,598) user framed
   CALL para [529,598)
-    HOLE 5 [529,598)
+    PCALL entry [529,598)({"role":"bibentry","key":"knuth84"})
       TEXT "Knuth, The TeXbook, 1984." [572,597)
-block 9 content [600,686) user framed holes 6..7
+block 9 content [600,686) user framed
   CALL para [600,686)
-    HOLE 6 [600,686)
+    PCALL entry [600,686)({"role":"bibentry","key":"liang83"})
       TEXT "Liang, Word hyphenation by computer, 1983." [643,685)

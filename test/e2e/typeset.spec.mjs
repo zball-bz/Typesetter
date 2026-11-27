@@ -1463,7 +1463,7 @@ test('raw(measure: host): measured where it is painted, at its width; relayout m
     iraw: [...document.querySelectorAll('#out .tsr-iraw')].map((e) => ({
       h: e.getBoundingClientRect().height, va: e.style.verticalAlign, clipped: e.scrollHeight > e.clientHeight + 1 })),
   }));
-  const r = await page.evaluate(async (s) => await window.__tsr.typeset(s, { widthPx: 300, progressive: false }), source);
+  const r = await page.evaluate(async (s) => await window.__tsr.typeset(s, { widthPx: 300, progressive: false, allowRawHtml: true }), source);
   expect(r.diags).not.toMatch(/box-measure|box-unsettled|raw-measure/);
   const narrow = await boxes();
   expect(narrow.raw[0].h).toBeCloseTo(57, 1);           // a fixed-height div

@@ -1,6 +1,5 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {each, entry, item, link, list, lof, lot, para, slot, strong, when} = __rt.std;
+"use strict";
+const {each, entry, item, link, list, para, slot, strong, when} = __rt.std;
 return (async () => {
 let theorems;
 const __h = [
@@ -16,16 +15,8 @@ const __h = [
 () => { theorems = (
  $.collector('theorems', {select: ['theorem'], head: [para(strong('Theorems'))], wrap: [list(false, each('items'))], entry: [item(para(link({to: 'target'}, slot('supplement'), slot('number')), when('title', ' — ', slot('title'))))]})
 ); },
-() => (lof()),
-() => (lot()),
 () => (theorems()),
-() => ({src: "photos/a.png", alt: "a", w: 200, h: 100, label: "fig-a"}),
-() => ({cols: 2, label: "tbl-b"}),
-() => ({label: "tbl-c"}),
-() => ({cols: 2}),
-() => ({title: "Main", label: "thm-main"}),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

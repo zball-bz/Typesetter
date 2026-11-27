@@ -18,6 +18,7 @@ struct Inst {
   const Registry& reg;
   Cascade& cascade;
   NodePropsTable& propsTable;
+  bool allowRawHtml = false;
   u32 epoch = 0;  // the positional declarations before the EMIT being copied
   bool depth = false;  // a rule selects by depth: ancestors are tracked
   struct PathRec {
@@ -165,6 +166,14 @@ struct Inst {
         n = limitNode(sp, "instantiation node budget");
       } else if (p.depth > kMaxDepth) {
         n = limitNode(sp, "maximum nesting depth");
+      } else if (rn.kind == Kind::raw && !allowRawHtml) {
+        diags.add(Sev::Error, "raw-disabled", sp, "raw HTML is disabled");
+        n = arena.make<ContentNode>();
+        n->kind = Kind::error;
+        n->span = sp;
+        n->declEpoch = epoch;
+        n->args.push_back({ArgK::message, ArgTag::Str, 0, strs.intern("raw HTML is disabled")});
+        n->args.push_back({ArgK::code, ArgTag::Str, 0, strs.intern("raw-disabled")});
       } else {
         budget--;
         // its own delta: a styled node's attributes (unless it is a rule: a
@@ -307,14 +316,14 @@ struct Inst {
 }  // namespace
 
 ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTable& styles, NodePropsTable& props,
-                        Cascade& cascade, DiagSink& diags, const Registry& reg) {
+                        Cascade& cascade, DiagSink& diags, const Registry& reg, bool allowRawHtml) {
   ContentTree t;
   ContentNode* root = arena.make<ContentNode>();
   root->kind = Kind::doc;
   t.root = root;
   if (!raw.ok) return t;
 
-  Inst inst{raw, arena, strs, styles, diags, reg, cascade, props, 0, false, {}};
+  Inst inst{raw, arena, strs, styles, diags, reg, cascade, props, allowRawHtml, 0, false, {}};
   inst.budget = std::max<size_t>(kInstMinBudget, kInstPerRawNode * raw.nodes.size());
   // depth selectors (plan P3-01) need each node's ancestors
   inst.depth = cascade.usesDepth();

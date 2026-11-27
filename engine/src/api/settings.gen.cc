@@ -27,6 +27,7 @@ IngestSettings::IngestSettings(const Config& c)
       semCollectors(c.semCollectors),
       semHtml(c.semHtml),
       semSystems(c.semSystems),
+      allowRawHtml(c.allowRawHtml),
       styleRules(c.styleRules) {}
 ResolveSettings::ResolveSettings(const Config& c)
     : lang(c.lang),
@@ -173,6 +174,8 @@ const Row kRows[] = {
     {"render.math", stageBit(Stage::Paint), false},
     {"a11y.mathLabel", stageBit(Stage::Paint), false},
     {"a11y.textLayer", stageBit(Stage::Paint), false},
+    {"exec.trust", stageBit(Stage::Compile), false},
+    {"render.allowRawHtml", stageBit(Stage::Ingest), false},
     {"style.rules", stageBit(Stage::Ingest), true},
 };
 constexpr u32 kRowCount = sizeof kRows / sizeof kRows[0];
@@ -601,7 +604,19 @@ bool applyRow(Config& c, u32 row, const JsonValue& v, std::string& why) {
       c.a11yTextLayer = v.b;
       return true;
     }
-    case 65: {  // style.rules
+    case 65: {  // exec.trust
+      static const char* const kM[] = {"trusted", "safe"};
+      int m = member(v, kM, 2, why);
+      if (m < 0) return false;
+      c.trust = (u8)m;
+      return true;
+    }
+    case 66: {  // render.allowRawHtml
+      if (v.t != JsonValue::T::Bool) return type(why, "true or false");
+      c.allowRawHtml = v.b;
+      return true;
+    }
+    case 67: {  // style.rules
       if (v.t != JsonValue::T::Arr) return type(why, "an array");
       c.styleRules.clear();
       if (!v.arr.empty()) jsonDump(c.styleRules, v);
@@ -813,12 +828,16 @@ std::string settingsJson(const Config& c) {
   out += c.runWidths ? "true" : "false";
   out += ", \"math\": ";
   { static const char* const kM[] = {"boxes", "source"}; jsonString(out, kM[(int)c.renderMath]); }
+  out += ", \"allowRawHtml\": ";
+  out += c.allowRawHtml ? "true" : "false";
   out += "}, \"source\": {\"frontMatter\": ";
   out += c.frontMatter ? "true" : "false";
   out += "}, \"a11y\": {\"mathLabel\": ";
   out += c.a11yMathLabel ? "true" : "false";
   out += ", \"textLayer\": ";
   out += c.a11yTextLayer ? "true" : "false";
+  out += "}, \"exec\": {\"trust\": ";
+  { static const char* const kM[] = {"trusted", "safe"}; jsonString(out, kM[(int)c.trust]); }
   out += "}, \"style\": {\"rules\": ";
   out += c.styleRules.empty() ? "[]" : c.styleRules;
   out += "}}";

@@ -1,6 +1,5 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {node, note} = __rt.std;
+"use strict";
+const {node} = __rt.std;
 return (async () => {
 let endnotes;
 const __h = [
@@ -17,13 +16,9 @@ const __h = [
 () => { endnotes = (
  $.collector('endnotes', {like: 'notes', flow: 'endnotes', scope: 'section'})
 ); },
-(__k) => (note(...[{role: "endnote"}], ...__k())),
 () => (endnotes()),
-(__k) => (note(...[{role: "endnote"}], ...__k())),
-(__k) => (note(...[{role: "endnote"}], ...__k())),
 () => (endnotes()),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

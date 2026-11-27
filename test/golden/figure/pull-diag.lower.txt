@@ -1,14 +1,12 @@
-lower v1 abi 3d3ccfbb docEnd 369 holes 2 module d2b3e8e8c99233a4
-piece 0 hole 0 js [103,174)
-piece 1 hole 1 js [176,225)
+lower v2 abi c879abf3 docEnd 369 holes 0 module none
 block 0 content [0,99)
   CALL para [0,99)
     TEXT "拉取路径与占位框（原生桩提供 512×384；浏览器中加载失败也不会卡住）。" [0,99)
-block 1 content [101,248) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [101,248)
+block 1 content [101,248) async
+  REGION async "figure" args={"src":"photos/lighthouse.jpg","alt":"海边灯塔","label":"fig-light"} [101,248)
     CALL para [181,239)
       TEXT "黄昏时分的灯塔，尺寸来自 NEED_IMAGES 拉取。" [181,239)
-block 2 content [250,368) user framed async holes 1..2
-  REGION async "figure" args=hole 1 [250,368)
+block 2 content [250,368) async
+  REGION async "figure" args={"src":"javascript:alert(1)","alt":"恶意来源"} [250,368)
     CALL para [308,359)
       TEXT "这一条的来源被拒绝，渲染为占位框。" [308,359)

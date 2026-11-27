@@ -1,4 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 224 holes 0 module none
+lower v2 abi c879abf3 docEnd 224 holes 0 module none
 block 0 content [0,165)
   CALL para [0,165)
     TEXT "Raw ops fixture (hardbreak.tree.json): this line ends here" [0,58)

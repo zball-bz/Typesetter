@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 // The constructor specs (plan P2-03; docs/ctor-design.md): kind constructors
 // and derived ones, as the binder (runtime/src/shared/stdlib.mjs) reads them.
-export const CTOR_SPECS = Object.freeze({
+export const CTOR_SPECS = Object.freeze(Object.assign(Object.create(null), {
   "para": {
     "kind": "para",
     "params": [],
@@ -1317,12 +1317,12 @@ export const CTOR_SPECS = Object.freeze({
     "derived": true,
     "async": false
   }
-});
-export const STD_ALIASES = Object.freeze({
+}));
+export const STD_ALIASES = Object.freeze(Object.assign(Object.create(null), {
   "float": "side",
   "width": "w",
   "height": "h"
-});
+}));
 export const STD_FUNCTIONS = Object.freeze([
   "val",
   "m",

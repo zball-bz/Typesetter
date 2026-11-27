@@ -57,7 +57,15 @@ export async function exportStatic(bundle, {
   const settings = bundle.settings ?? {};
   // hydration: the resolved settings back verbatim, the host's own rows
   // (host.width, host.dppx, …: the browser's to say) aside
-  const { host: _host, ...pageSettings } = settings;
+  const { host: _host, ...restSettings } = settings;
+  const isSafe = bundle.trust === 'safe' || restSettings.exec?.trust === 'safe';
+  const pageSettings = isSafe
+    ? {
+      ...restSettings,
+      exec: { ...(restSettings.exec ?? {}), trust: 'safe' },
+      render: { ...(restSettings.render ?? {}), allowRawHtml: false },
+    }
+    : restSettings;
   const docinfo = bundle.docinfo ?? {};
   // (plan P3-30) the engine decides the language — the document's own, the
   // host's, or detected; an undecided one is und, never "auto"

@@ -1,15 +1,14 @@
-lower v1 abi 3d3ccfbb docEnd 1426 holes 3 module 7fda3ab20ca25b58
-piece 0 hole 0 js [168,284)
-piece 1 hole 1 js [286,299)
-piece 2 hole 2 js [301,319)
-piece 3 verbatim block 0 js [348,1359)
+lower v2 abi c879abf3 docEnd 1426 holes 2 module da1c95406e2dd168
+piece 0 hole 0 js [110,226)
+piece 1 hole 1 js [228,246)
+piece 2 verbatim block 0 js [275,1286)
 block 0 verbatim [0,1017) user
   VERBATIM 0
 block 1 stmt [1018,1123) user framed holes 0..1
   STMT 0
-block 2 content [1125,1131) user framed holes 1..2
+block 2 content [1125,1131) user framed
   CALL para [1125,1131)
-    HOLE 1 [1125,1131)
+    PCALL toc [1125,1131)
 block 3 content [1133,1146)
   CALL heading [1133,1146) level=1 label="part-f"
     TEXT "Foundations" [1135,1146)
@@ -32,9 +31,9 @@ block 8 content [1257,1270)
 block 9 content [1272,1279)
   CALL heading [1272,1279) level=2 label="ch-sets"
     TEXT "Sets" [1275,1279)
-block 10 content [1291,1302) user framed holes 2..3
+block 10 content [1291,1302) user framed holes 1..2
   CALL para [1291,1302)
-    HOLE 2 [1291,1302)
+    HOLE 1 [1291,1302)
 block 11 content [1304,1315)
   CALL heading [1304,1315) level=2 label="ch-n"
     TEXT "Notation" [1307,1315)

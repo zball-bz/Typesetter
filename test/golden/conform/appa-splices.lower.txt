@@ -1,15 +1,14 @@
-lower v1 abi 3d3ccfbb docEnd 439 holes 10 module 942b06a4cd95e394
-piece 0 hole 0 js [146,175)
-piece 1 hole 1 js [177,227)
-piece 2 hole 2 js [229,240)
-piece 3 hole 3 js [242,262)
-piece 4 hole 4 js [264,282)
-piece 5 hole 5 js [284,303)
-piece 6 hole 6 js [305,319)
-piece 7 hole 7 js [321,332)
-piece 8 hole 8 js [334,345)
-piece 9 hole 9 js [347,376)
-piece 10 verbatim block 3 js [405,426)
+lower v2 abi c879abf3 docEnd 439 holes 9 module 1a17515ecea3e804
+piece 0 hole 0 js [66,95)
+piece 1 hole 1 js [97,147)
+piece 2 hole 2 js [149,160)
+piece 3 hole 3 js [162,182)
+piece 4 hole 4 js [184,202)
+piece 5 hole 5 js [204,223)
+piece 6 hole 6 js [225,239)
+piece 7 hole 7 js [241,252)
+piece 8 hole 8 js [254,265)
+piece 9 verbatim block 3 js [294,315)
 block 0 stmt [0,18) user framed holes 0..1
   STMT 0
 block 1 stmt [19,58) user framed holes 1..2
@@ -27,7 +26,7 @@ block 2 content [60,176) user framed holes 2..6
     TEXT "." [175,176)
 block 3 verbatim [177,201) user
   VERBATIM 0
-block 4 content [201,438) user framed holes 6..10
+block 4 content [201,438) user framed holes 6..9
   CALL para [201,438)
     TEXT "Statement splice binds in document scope: " [201,242) raw=0:0,42:41
     HOLE 6 [243,250)
@@ -36,6 +35,6 @@ block 4 content [201,438) user framed holes 6..10
     TEXT ". Semicolon terminator: " [286,309) raw=0:0,24:23
     HOLE 8 [310,315)
     TEXT "[not an argument].\nContent argument desugars to a trailing argument: " [315,383) raw=0:0,69:68
-    HOLE 9 [384,402)
+    PCALL strong [384,402)
       TEXT "bold text" [392,401)
     TEXT ".\nLiteral hash: #who stays literal." [402,438) raw=0:0,17:18

@@ -1,4 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 244 holes 0 module none
+lower v2 abi c879abf3 docEnd 244 holes 0 module none
 block 0 content [0,101)
   CALL para [0,101)
     TEXT "A formula too wide for its number beside it sets the number below, at the measure's end (plan P3-26):" [0,101)

@@ -1,5 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 701 holes 1 module cd6fa36f0e9df3f1
-piece 0 hole 0 js [103,174)
+lower v2 abi c879abf3 docEnd 701 holes 0 module none
 block 0 content [0,14)
   CALL heading [0,14) level=1 label="top"
     TEXT "分页样例" [2,14)
@@ -14,8 +13,8 @@ block 3 content [323,383)
     TEXT "标题不落页尾；下面的代码块按逻辑行切分：" [323,383)
 block 4 content [385,494) async
   FENCE async "json" body="{\n  \"a\": 1,\n  \"b\": [2, 3],\n  \"c\": \"long enough to wrap at the narrow measure used by the tests\"\n}" at=[393,490) lines=null [385,494)
-block 5 content [496,611) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [496,611)
+block 5 content [496,611) async
+  REGION async "figure" args={"src":"photos/x.png","alt":"样图","w":200,"h":80,"label":"fig-p"} [496,611)
     CALL para [572,602)
       TEXT "图与图注保持在同页。" [572,602)
 block 6 content [613,700)

@@ -1,18 +1,16 @@
-lower v1 abi 3d3ccfbb docEnd 446 holes 2 module 20d011ae3e6e3e79
-piece 0 hole 0 js [103,201)
-piece 1 hole 1 js [203,282)
+lower v2 abi c879abf3 docEnd 446 holes 0 module none
 block 0 content [0,66)
   CALL para [0,66)
     TEXT "图片作为一等内容：块级插图、编号图注与引用。" [0,66)
-block 1 content [68,237) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [68,237)
+block 1 content [68,237) async
+  REGION async "figure" args={"src":"diagrams/pipeline.png","alt":"管线示意","w":300,"h":150,"scale":0.5,"label":"fig-pipe"} [68,237)
     CALL para [175,228)
       TEXT "排版管线示意图，" [175,199)
       CALL strong [199,213)
         TEXT "声明尺寸" [200,212)
       TEXT "不经拉取。" [213,228)
-block 2 content [239,383) user framed async holes 1..2
-  REGION async "figure" args=hole 1 [239,383)
+block 2 content [239,383) async
+  REGION async "figure" args={"src":"photos/wide.png","alt":"宽幅","w":1200,"h":300,"label":"fig-wide"} [239,383)
     CALL para [323,374)
       TEXT "过宽的图片收敛到版心，按比例缩放。" [323,374)
 block 3 content [385,445)

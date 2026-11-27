@@ -1,8 +1,7 @@
-lower v1 abi 3d3ccfbb docEnd 132 holes 1 module fa487b9976edb377
-piece 0 hole 0 js [127,161)
-block 0 content [0,21) user framed async holes 0..1
+lower v2 abi c879abf3 docEnd 132 holes 0 module none
+block 0 content [0,21) user framed async
   CALL async para [0,21)
-    HOLE async 0 [0,21)
+    PCALL async use [0,21)("./use-lib.mjs")
 block 1 content [23,80)
   CALL para [23,80)
     TEXT "A module brings a fence and a math function (plan P3-31):" [23,80)

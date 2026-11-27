@@ -61,32 +61,36 @@ function makeEnv() {
 
 // Bounds/budget-enforcing subclass over a real Uint8Array so DataView works natively.
 class BoundedLowering extends Lowering {
-  constructor(prog, env, maxSteps = 20000) {
-    super(prog, env);
+  constructor(prog, env, maxSteps = 20000, sharedState = null) {
+    super(prog, env, sharedState);
     this.maxSteps = maxSteps;
-    this.steps = 0;
+    if (!sharedState) this.state.steps = 0;
+  }
+  childCursor(pc, h) {
+    const c = new BoundedLowering(this.prog, this.env, this.maxSteps, this.state);
+    c.p = pc;
+    c.h = h ?? [];
+    return c;
   }
   step() {
-    if (++this.steps > this.maxSteps) throw new Error('LowerProgram: step budget');
+    if (++this.state.steps > this.maxSteps) throw new Error('LowerProgram: step budget');
     if (this.p < 0 || this.p >= this.b.length) throw new Error('LowerProgram: body oob');
   }
   u() {
-    const b = this.b;
     this.step();
-    let c = b[this.p++];
-    if (c < 128) return c;
-    let v = c & 127, mul = 128;
-    for (;;) {
-      this.step();
-      c = b[this.p++];
-      v += (c & 127) * mul;
-      if (c < 128) return v;
-      mul *= 128;
-    }
+    return super.u();
   }
-  k() {
+  k(depth = 0) {
     this.step();
-    return super.k();
+    return super.k(depth);
+  }
+  ka(depth = 0) {
+    this.step();
+    return super.ka(depth);
+  }
+  skipK(depth = 0) {
+    this.step();
+    return super.skipK(depth);
   }
   v() {
     this.step();
@@ -95,6 +99,10 @@ class BoundedLowering extends Lowering {
   va() {
     this.step();
     return super.va();
+  }
+  skipValue(depth = 0) {
+    this.step();
+    return super.skipValue(depth);
   }
 }
 

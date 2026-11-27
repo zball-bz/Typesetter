@@ -6,7 +6,7 @@ namespace tsr {
 
 constexpr std::uint8_t OPS_VERSION = 16;
 constexpr std::uint8_t OPS_MIN_COMPAT = 11;
-constexpr const char* SCHEMA_HASH = "d538ddb8";
+constexpr const char* SCHEMA_HASH = "6f6d9051";
 constexpr std::uint16_t KIND_COUNT = 39;
 constexpr std::uint16_t ARGK_COUNT = 112;
 

@@ -1,5 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 119 holes 1 module e4fcb1d889443a0c
-piece 0 hole 0 js [136,195)
+lower v2 abi c879abf3 docEnd 119 holes 0 module none
 block 0 content [0,70)
   CALL para [0,70)
     TEXT "Equal footing (plan P5-02): " [0,27) raw=0:0,28:27
@@ -7,6 +6,6 @@ block 0 content [0,70)
     TEXT " and " [34,37) raw=0:0,1:0,5:3
     CALL ref [38,46) target="liang83"
     TEXT " by the built-in format." [47,70) raw=0:0,1:0
-block 1 content [72,118) user framed async holes 0..1
+block 1 content [72,118) user framed async
   CALL async para [72,118)
-    HOLE async 0 [72,118)
+    PCALL async bibliography [72,118)("/test/fixtures/cite/refs.json")

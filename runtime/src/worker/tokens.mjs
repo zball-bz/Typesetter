@@ -15,6 +15,7 @@ const HL_BASE = new URL('../../assets/hl/', import.meta.url);
 const IS_NODE = typeof process !== 'undefined' && !!process.versions?.node;
 let tsMod = null;   // web-tree-sitter module (lazy)
 let initDone = null;
+let sharedParser = null;
 // name → {lang, query} | {failedAt}: a failed grammar load (missing asset,
 // network) is retried after LOAD_RETRY_MS instead of never (plan P0-11)
 const langs = new Map();
@@ -102,22 +103,25 @@ export async function tokenize(langTag, text) {
   const entry = await load(LANGUAGES[name].asset);
   if (!entry) return new Uint32Array(0);
   const u8 = u16ToU8Map(text);  // UTF-8 byte offsets (see above)
-  const parser = new tsMod.Parser();
-  parser.setLanguage(entry.lang);
-  const tree = parser.parse(text);
-  const caps = [];
-  for (const m of entry.query.matches(tree.rootNode)) {
-    for (const c of m.captures) {
-      const tag = tagOf(c.name);
-      if (tag < 0) continue;
-      const s = u8 ? u8[c.node.startIndex] : c.node.startIndex;
-      const e = u8 ? u8[c.node.endIndex] : c.node.endIndex;
-      caps.push({ s, e, pat: m.patternIndex, tag });
-    }
-  }
+  sharedParser ??= new tsMod.Parser();
+  sharedParser.setLanguage(entry.lang);
+  const tree = sharedParser.parse(text);
+  if (!tree) return new Uint32Array(0);
   const out = [];
-  for (const c of resolveCaptures(caps)) out.push(c.s, c.e, c.tag);
-  tree.delete();
-  parser.delete();
+  try {
+    const caps = [];
+    for (const m of entry.query.matches(tree.rootNode)) {
+      for (const c of m.captures) {
+        const tag = tagOf(c.name);
+        if (tag < 0) continue;
+        const s = u8 ? u8[c.node.startIndex] : c.node.startIndex;
+        const e = u8 ? u8[c.node.endIndex] : c.node.endIndex;
+        caps.push({ s, e, pat: m.patternIndex, tag });
+      }
+    }
+    for (const c of resolveCaptures(caps)) out.push(c.s, c.e, c.tag);
+  } finally {
+    tree.delete();
+  }
   return Uint32Array.from(out);
 }

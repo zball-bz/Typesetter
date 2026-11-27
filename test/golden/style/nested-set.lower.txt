@@ -1,7 +1,7 @@
-lower v1 abi 3d3ccfbb docEnd 486 holes 3 module 0bab171148ab5755
-piece 0 hole 0 js [103,169)
-piece 1 hole 1 js [171,216)
-piece 2 hole 2 js [218,259)
+lower v2 abi c879abf3 docEnd 486 holes 3 module 9ca401ed657e454b
+piece 0 hole 0 js [50,116)
+piece 1 hole 1 js [118,163)
+piece 2 hole 2 js [165,206)
 block 0 content [0,14)
   CALL heading [0,14) level=1 label=null
     TEXT "Scoped rules" [2,14)

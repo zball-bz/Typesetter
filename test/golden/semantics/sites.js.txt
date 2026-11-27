@@ -1,6 +1,5 @@
-export const abi = 0x3d3ccfbb;
-export default async (__rt, $) => {
-const {fill, glossary, group, toc} = __rt.std;
+"use strict";
+const {fill} = __rt.std;
 return (async () => {
 const __h = [
 () => {
@@ -11,11 +10,7 @@ const __h = [
   $.element('proof', {sites: [{where: 'append', at: 'last-para', template: [fill(), '∎']}]})
 
 },
-() => (toc),
-(__k) => (group(...[{role: "dterm", name: "lemma"}], ...__k())),
-() => (glossary),
 ];
 await __rt.run(__h, 0);
 })();
-};
 //# sourceURL=tsm:doc

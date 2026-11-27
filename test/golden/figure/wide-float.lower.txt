@@ -1,10 +1,9 @@
-lower v1 abi 3d3ccfbb docEnd 330 holes 1 module 83e1a641694b1039
-piece 0 hole 0 js [103,208)
+lower v2 abi c879abf3 docEnd 330 holes 0 module none
 block 0 content [0,86)
   CALL para [0,86)
     TEXT "A float nearly as wide as the measure leaves no column worth wrapping in (plan P3-08)." [0,86)
-block 1 content [88,216) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [88,216)
+block 1 content [88,216) async
+  REGION async "figure" args={"src":"photos/wide.png","alt":"wide","w":800,"h":200,"scale":0.8,"float":"right","label":"fig-w"} [88,216)
     CALL para [194,207)
       TEXT "A wide float." [194,207)
 block 2 content [218,329)

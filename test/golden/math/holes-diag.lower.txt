@@ -1,15 +1,15 @@
-lower v1 abi 3d3ccfbb docEnd 335 holes 11 module ccd2778bcdda991f
-piece 0 hole 0 js [144,166)
-piece 1 hole 1 js [168,189)
-piece 2 hole 2 js [191,226)
-piece 3 hole 3 js [228,256)
-piece 4 hole 4 js [258,292)
-piece 5 hole 5 js [294,330)
-piece 6 hole 6 js [332,367)
-piece 7 hole 7 js [369,411)
-piece 8 hole 8 js [413,442)
-piece 9 hole 9 js [444,471)
-piece 10 hole 10 js [473,506)
+lower v2 abi c879abf3 docEnd 335 holes 11 module 80d9c1bb49d07439
+piece 0 hole 0 js [91,113)
+piece 1 hole 1 js [115,136)
+piece 2 hole 2 js [138,173)
+piece 3 hole 3 js [175,203)
+piece 4 hole 4 js [205,239)
+piece 5 hole 5 js [241,277)
+piece 6 hole 6 js [279,314)
+piece 7 hole 7 js [316,358)
+piece 8 hole 8 js [360,389)
+piece 9 hole 9 js [391,418)
+piece 10 hole 10 js [420,453)
 block 0 stmt [0,11) user framed holes 0..1
   STMT 0
 block 1 stmt [12,22) user framed holes 1..2

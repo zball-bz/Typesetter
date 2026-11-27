@@ -732,7 +732,7 @@ static void unitHostBoxes(const fs::path& root) {
   auto htmlBoxPx = [](const Doc& doc) { return suToPx(doc.layout.paras[1].lines[0].height); };
   {
     Doc doc;
-    CHECK(fresh(doc) && doc.configure(R"({"host":{"width":300}})") == 0);
+    CHECK(doc.configure(R"({"host":{"width":300},"render":{"allowRawHtml":true}})") == 0 && fresh(doc));
     bool painted = false;
     u32 rounds = 0;
     for (; rounds < 16 && doc.typeset() != Doc::Status::Ok; rounds++) {
@@ -761,7 +761,7 @@ static void unitHostBoxes(const fs::path& root) {
   {
     // past the layout's asks a box keeps its declared height (box-unsettled)
     Doc doc;
-    CHECK(fresh(doc));
+    CHECK(doc.configure(R"({"render":{"allowRawHtml":true}})") == 0 && fresh(doc));
     for (u32 r = 0; r < 16; r++) {
       if (doc.typeset() == Doc::Status::Ok) break;
       if (doc.done(Stage::Measure)) {  // the layout asked: its boxes left unanswered, its last round
@@ -779,7 +779,7 @@ static void unitHostBoxes(const fs::path& root) {
       return k == BoxKind::Image && mock(k, ref, w, bw, bh, bb);
     };
     Doc doc;
-    CHECK(fresh(doc) && driveToCompletion(doc, none) && has(doc, "box-measure") && htmlBoxPx(doc) == 30);
+    CHECK(doc.configure(R"({"render":{"allowRawHtml":true}})") == 0 && fresh(doc) && driveToCompletion(doc, none) && has(doc, "box-measure") && htmlBoxPx(doc) == 30);
   }
 }
 
@@ -2187,7 +2187,7 @@ static void unitNestLimit() {
   }
   {  // within the bound nothing is cut
     Doc doc;
-    doc.compile(rep("> ", "", 40) + rep("#emph[", "]", 40));
+    doc.compile(rep("> ", "", 25) + rep("#emph[", "]", 25));
     for (const Diag& d : doc.diags.items) CHECK(std::string_view(d.code) != "nest-limit");
   }
 }
@@ -3258,7 +3258,7 @@ static void unitPhase1AFixes(const fs::path& root) {
       std::string rawOps;
       CHECK(readFile(root / "test" / "fixtures" / "region" / "raw-host-diag.ops", rawOps));
       Doc partialMidEmit;
-      CHECK(partialMidEmit.configure(R"({"host":{"width":360}})") == Doc::kApplied);
+      CHECK(partialMidEmit.configure(R"({"host":{"width":360},"render":{"allowRawHtml":true}})") == Doc::kApplied);
       CHECK(partialMidEmit.ingest((const u8*)rawOps.data(), rawOps.size()));
       CHECK(partialMidEmit.typeset() == Doc::Status::NeedMeasure);
       CHECK(!partialMidEmit.done(Stage::Emit) && !partialMidEmit.emitted.empty());
@@ -3386,6 +3386,213 @@ static void unitPhase1AFixes(const fs::path& root) {
   }
 }
 
+static void unitPhase1B() {
+  // 1. Pure Data PCALL & zero holes for static stdlib calls / objects / arrays / #[...]
+  {
+    Doc doc;
+    doc.compile("#link(\"https://example.com\")[Click *here*]\n\n"
+                "#!figure(src: \"a.png\", style: {color: \"navy\"}, alt: \"x\")\nCaption with #em[style].\n#figure!\n\n"
+                "#heading(level: 2, label: \"h2\")[Title]\n\n"
+                "#heading(2, #[Nested *content*])\n");
+    CHECK(doc.js.js.empty());
+    LowerProgram prog;
+    std::string why;
+    CHECK(readLowerProgram(doc.js.program, prog, why));
+    CHECK(!prog.module);
+    CHECK(prog.holes == 0);
+    CHECK(!prog.contents.empty());
+    std::string dump = dumpLowerProgram(doc.js.program);
+    CHECK(dump.find("PCALL link") != std::string::npos);
+    CHECK(dump.find("PCALL heading") != std::string::npos);
+    CHECK(dump.find("REGION async \"figure\" args=") != std::string::npos);
+    CHECK(dump.find("#content(0)") != std::string::npos);
+  }
+
+  // 2. Lexical shadowing disables PCALL; #[...] in JS preserves closure & #let scoping
+  {
+    Doc doc;
+    doc.compile("#let link = (u, ...k) => k\n#link(\"u\")[x]\n\n"
+                "#((v => #[value: #v])(\"ok\"))\n\n"
+                "#((() => #[#let inner = 42\nval=#inner])())\n");
+    LowerProgram prog;
+    std::string why;
+    CHECK(readLowerProgram(doc.js.program, prog, why));
+    CHECK(prog.module);
+    CHECK(prog.holes > 0);
+    std::string dump = dumpLowerProgram(doc.js.program);
+    CHECK(dump.find("PCALL link") == std::string::npos);
+    // Inside trusted JS #[...], inner #v must be a HOLE (not folded as PCALL) and inner #let must declare let inner
+    CHECK(doc.js.js.find("let inner;") != std::string::npos);
+  }
+
+  // 3. kMaxNesting = 64 applies to #let x = [ ... ] content bodies too
+  {
+    Doc doc;
+    std::string deepLet = "#let x = [";
+    for (int i = 0; i < 70; i++) deepLet += "#emph[";
+    deepLet += "0";
+    for (int i = 0; i < 70; i++) deepLet += "]";
+    deepLet += "]";
+    doc.compile(deepLet);
+    LowerProgram prog;
+    std::string why;
+    CHECK(readLowerProgram(doc.js.program, prog, why));
+    bool sawNest = false;
+    for (const Diag& d : doc.diags.items) sawNest |= std::string_view(d.code) == "nest-limit";
+    CHECK(sawNest);
+  }
+
+  // 4. exec.trust = safe blocks all JS constructs while allowing pure PCALL & #[...]
+  {
+    Doc doc;
+    doc.configure("{\"exec\":{\"trust\":\"safe\"}}");
+    doc.compile("#strong[Safe] #heading(2)[Title]\n\n"
+                "#let x = 1\n\n"
+                "#{ const y = 2 }\n\n"
+                "#if (true)[branch]\n\n"
+                "#for (const k of [1,2])[item]\n\n"
+                "Inline #(1 + 2) and #link(compute())[bad]\n\n"
+                "$x + #(1 + 2)$ and $y + #(42)$");
+    CHECK(doc.js.js.empty());
+    LowerProgram prog;
+    std::string why;
+    CHECK(readLowerProgram(doc.js.program, prog, why));
+    CHECK(!prog.module && prog.holes == 0);
+    int unsafeCount = 0;
+    for (const Diag& d : doc.diags.items) unsafeCount += std::string_view(d.code) == "unsafe-script";
+    CHECK(unsafeCount >= 6);
+    std::string dump = dumpLowerProgram(doc.js.program);
+    CHECK(dump.find("PCALL mathHole") != std::string::npos);
+    CHECK(dump.find("(42)") != std::string::npos);
+  }
+
+  // 5. render.allowRawHtml default false blocks raw nodes even when trusted; safe overrides allowRawHtml: true
+  {
+    auto makeRawOps = []() {
+      std::string out = "TSOP";
+      out += (char)OPS_MIN_COMPAT;
+      out += (char)1; out += (char)8; out += (char)3;  // 1 str, 8 bytes ("<b>x</b>"), 3 ops
+      out += "<b>x</b>";                               // 8 bytes
+      out += (char)8;                                  // offs[0] = 8
+      out += (char)(u8)Op::MAKE_TEXT;
+      out += (char)0;                                  // str 0 -> opId 0
+      out += (char)(u8)Op::MAKE_NODE;
+      out += (char)(u8)Kind::raw;
+      out += (char)0;                                  // 0 args
+      out += (char)1;                                  // 1 child
+      out += (char)0;                                  // child opId 0 -> opId 1
+      out += (char)(u8)Op::EMIT;
+      out += (char)1;                                  // emit opId 1
+      return out;
+    };
+    const std::string ops = makeRawOps();
+    {
+      Doc d;  // defaults: trust=trusted, allowRawHtml=false
+      CHECK(d.ingest((const u8*)ops.data(), ops.size()));
+      bool sawRawDisabled = false;
+      for (const Diag& dg : d.diags.items) sawRawDisabled |= std::string_view(dg.code) == "raw-disabled";
+      CHECK(sawRawDisabled);
+      CHECK(d.product("html").find("<b>x</b>") == std::string::npos);
+    }
+    {
+      Doc d;
+      d.configure("{\"render\":{\"allowRawHtml\":true}}");
+      CHECK(d.ingest((const u8*)ops.data(), ops.size()));
+      for (const Diag& dg : d.diags.items) CHECK(std::string_view(dg.code) != "raw-disabled");
+    }
+    {
+      Doc d;
+      d.configure("{\"exec\":{\"trust\":\"safe\"},\"render\":{\"allowRawHtml\":true}}");
+      CHECK(d.ingest((const u8*)ops.data(), ops.size()));
+      bool sawRawDisabled = false;
+      for (const Diag& dg : d.diags.items) sawRawDisabled |= std::string_view(dg.code) == "raw-disabled";
+      CHECK(sawRawDisabled);
+    }
+  }
+
+  // 6. urlAllowed hardening: 5 raster MIMEs allowed, SVG/script/control chars/protocol-relative rejected
+  {
+    CHECK(urlAllowed("https://example.com/img.png", UrlUse::Image));
+    CHECK(urlAllowed("data:image/png;base64,AA", UrlUse::Image));
+    CHECK(urlAllowed("data:image/png,AA", UrlUse::Image));
+    CHECK(urlAllowed("data:image/jpeg;base64,AA", UrlUse::Image));
+    CHECK(urlAllowed("data:image/gif;base64,AA", UrlUse::Image));
+    CHECK(urlAllowed("data:image/webp;base64,AA", UrlUse::Image));
+    CHECK(urlAllowed("data:image/avif;base64,AA", UrlUse::Image));
+    CHECK(!urlAllowed("data:image/svg+xml,<svg/>", UrlUse::Image));
+    CHECK(!urlAllowed("data:image/pngx;base64,AA", UrlUse::Image));
+    CHECK(!urlAllowed(" data:image/png;base64,AA", UrlUse::Image));
+    CHECK(!urlAllowed("\x01https://example.com", UrlUse::Link));
+    CHECK(!urlAllowed("//evil.example/x", UrlUse::Link));
+    CHECK(!urlAllowed("/\\evil.example/x", UrlUse::Link));
+    CHECK(!urlAllowed("\\/evil.example/x", UrlUse::Image));
+    CHECK(!urlAllowed("javascript:alert(1)", UrlUse::Link));
+  }
+
+  // 7. LowerProgram v2 reader bounds: cycles, depth, varint overflow, invalid PCALL flags
+  {
+    auto writeBad = [](auto setup) {
+      LowerWriter w;
+      setup(w);
+      LowerProgram p;
+      std::string why;
+      CHECK(!readLowerProgram(w.finish(0, false, 10), p, why));
+      CHECK(!why.empty());
+    };
+    // Cyclic content 0 -> LCONST::Content(0)
+    writeBad([](LowerWriter& w) {
+      w.str("pcall");
+      size_t blkPc = w.body.size();
+      w.op(Lop::CALL); w.body += (char)0; w.u(w.ctor("text")); w.u(1); w.u(w.str("text")); w.constStr("x"); w.u(0);
+      w.blocks.push_back({LBlock::Content, 0, 0, 1, 0, 0, (u32)blkPc});
+      size_t cPc = w.body.size();
+      w.op(Lop::PCALL); w.u(w.str("strong")); w.body += (char)kPcallCall; w.u(0); w.u(1);
+      w.u(1); w.constContent(0); w.u(0);
+      w.contents.push_back({0, 0, 1, 0, (u32)cPc});
+    });
+    // Excess array nesting (> kLowerMaxConstDepth)
+    writeBad([](LowerWriter& w) {
+      size_t at = w.op(Lop::PCALL);
+      w.u(w.str("strong")); w.body += (char)kPcallCall; w.u(0); w.u(1); w.u(1);
+      for (u32 i = 0; i < kLowerMaxConstDepth + 2; i++) w.constArrayHead(1);
+      w.constNull();
+      w.u(0);
+      w.blocks.push_back({LBlock::Content, 0, 0, 1, 0, 0, (u32)at});
+    });
+    // Bad PCALL Named without Call
+    writeBad([](LowerWriter& w) {
+      size_t at = w.op(Lop::PCALL);
+      w.u(w.str("strong")); w.body += (char)kPcallNamed; w.u(0); w.u(1); w.u(0); w.u(0);
+      w.blocks.push_back({LBlock::Content, 0, 0, 1, 0, 0, (u32)at});
+    });
+    // 5-byte varint overflow in raw bytes
+    {
+      std::string bad = "TSLP";
+      bad += (char)LOWER_VERSION;
+      for (int i = 0; i < 4; i++) bad += (char)((PROGRAM_ABI >> (8 * i)) & 0xff);
+      for (int i = 0; i < 8; i++) bad += (char)0;
+      bad += (char)0; bad += (char)10;  // mod=0, docEnd=10
+      bad += "\x80\x80\x80\x80\x10";    // 32-bit overflow varint!
+      LowerProgram lp;
+      std::string why;
+      CHECK(!readLowerProgram(bad, lp, why));
+      CHECK(!why.empty());
+    }
+  }
+
+  // 8. jslex.h edge cases: regex vs division, .class property access, Unicode escape bindings
+  {
+    CHECK(!jsDeclares("obj.class = 1; obj.function();"));
+    CHECK(jsDeclares("const \\u0061 = 1;"));
+    CHECK(jsReservedBinding("obj.__rt = 1", false).empty());
+    CHECK(jsReservedBinding("let a = 1, __rt = 2", false) == "__rt");
+    CHECK(jsReservedBinding("x = 1, \\u005f\\u005fh = 2", true) == "\\u005f\\u005fh");
+    JsScan sc = scanJs("(a / b / c, /re[\\/]/g)", 0, true);
+    CHECK(sc.ok && sc.end == 22);
+    CHECK(scanContentBracket("[*hi* #(1 + 2)]", 0) == 14);
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -3405,6 +3612,7 @@ int main(int argc, char** argv) {
   unitMathSegments();
   unitMathComprehensive();
   unitPhase1AFixes(fs::path(root));
+  unitPhase1B();
   unitGrid();
   unitFragment();
   unitImageSrc();

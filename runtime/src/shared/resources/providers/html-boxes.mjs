@@ -1,31 +1,67 @@
-// The built-in host-box provider (plan P3-28; design T9 M11): a raw box an
-// author asked the host to measure (raw(html, {measure: 'host'})) — an
-// html box, or an svg whose attributes do not size it (the engine answers
-// the others itself) — measured at its width by the main thread's
-// measureHtml capability in the document's own view (`scope`: its doc id),
-// so the page's fonts and CSS apply. Answers are cached in the host's LRU
-// cache by (view, width, markup); a failure only for its failure time to
-// live, and it fails the row: the box keeps its declared size.
+// The built-in host-box provider (plan P3-28; design T9 M11; v2 Phase 1B):
+// batches uncached host-measured raw boxes via `measureHtmlBatch` capability
+// (falling back cleanly to per-item `measureHtml`).
 export function htmlBoxProvider({ timeoutMs = 4000 } = {}) {
+  const norm = (got) => (got && Number.isFinite(got.h) && got.h >= 0
+    ? { h: got.h, baseline: Number.isFinite(got.baseline) ? got.baseline : got.h }
+    : { failed: true });
+
   return {
-    match: (row) => row.kind !== 0,  // BoxKind: 0 image, 1 svg, 2 html
+    match: (row) => row.kind !== 0,
     async resolve(rows, { host, capability, scope }) {
-      return Promise.all(rows.map(async (r) => {
+      const results = new Array(rows.length);
+      const misses = [];
+      const missByKey = new Map();
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
         const key = `html-box\0${scope ?? ''}\0${r.availPx}\0${r.ref}`;
         const hit = host.cache.get(key);
-        let v = hit && host.cache.fresh(hit) ? hit.value : null;
-        if (!v) {
-          const got = capability
-            ? await capability('measureHtml', { html: r.ref, widthPx: r.availPx, scope }, timeoutMs).catch(() => null)
-            : null;
-          const ok = got && Number.isFinite(got.h) && got.h >= 0;
-          v = ok ? { h: got.h, baseline: Number.isFinite(got.baseline) ? got.baseline : got.h } : { failed: true };
-          host.cache.set(key, v, { failed: !ok });
+        if (hit && host.cache.fresh(hit)) {
+          results[i] = hit.value;
+          continue;
         }
-        return v.failed
+        let m = missByKey.get(key);
+        if (!m) {
+          m = { key, r, indices: [] };
+          missByKey.set(key, m);
+          misses.push(m);
+        }
+        m.indices.push(i);
+      }
+
+      if (misses.length) {
+        let batchGot = null;
+        if (capability) {
+          batchGot = await capability(
+            'measureHtmlBatch',
+            { items: misses.map((m) => ({ html: m.r.ref, widthPx: m.r.availPx, scope })), scope },
+            timeoutMs
+          ).catch(() => null);
+        }
+        if (Array.isArray(batchGot) && batchGot.length === misses.length) {
+          misses.forEach((m, k) => {
+            const v = norm(batchGot[k]);
+            host.cache.set(m.key, v, { failed: !!v.failed });
+            for (const idx of m.indices) results[idx] = v;
+          });
+        } else {
+          await Promise.all(misses.map(async (m) => {
+            const got = capability
+              ? await capability('measureHtml', { html: m.r.ref, widthPx: m.r.availPx, scope }, timeoutMs).catch(() => null)
+              : null;
+            const v = norm(got);
+            host.cache.set(m.key, v, { failed: !!v.failed });
+            for (const idx of m.indices) results[idx] = v;
+          }));
+        }
+      }
+
+      return rows.map((r, i) => {
+        const v = results[i];
+        return v?.failed
           ? { resId: r.resId, w: 0, h: 0, baseline: 0, failed: true, msg: 'measureHtml failed' }
           : { resId: r.resId, w: r.availPx, h: v.h, baseline: v.baseline };
-      }));
+      });
     },
   };
 }

@@ -1,6 +1,6 @@
-lower v1 abi 3d3ccfbb docEnd 544 holes 1 module 3f3a5a4b2629e85c
-piece 0 hole 0 js [139,167)
-piece 1 verbatim block 6 js [196,260)
+lower v2 abi c879abf3 docEnd 544 holes 1 module be4db4a550ced260
+piece 0 hole 0 js [86,114)
+piece 1 verbatim block 6 js [143,207)
 block 0 content [0,126)
   CALL para [0,126)
     TEXT "Display lines one after the other are one equations block (plan P3-29, D-S11): their rows align at " [0,98) raw=0:0,99:98

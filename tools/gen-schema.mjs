@@ -220,6 +220,7 @@ cc += `}  // namespace\n\nconst KindInfo kKinds[KIND_COUNT] = {\n    ${kindRows.
 // ---- ops.gen.mjs -----------------------------------------------------------------
 const obj = (pairs) => Object.fromEntries(pairs);
 const emit = (name, o) => `export const ${name} = Object.freeze(${JSON.stringify(o, null, 2)});\n`;
+const emitNullProto = (name, o) => `export const ${name} = Object.freeze(Object.assign(Object.create(null), ${JSON.stringify(o, null, 2)}));\n`;
 const schemaJs = obj(kinds.map(([n, k]) => [n, { id: k.id, level: k.level, body: k.body, inline: k.inline,
   attrs: Object.fromEntries(Object.entries(k.attrs).map(([a, s]) => [a, s.dom])),
   resolved: Object.entries(k.attrs).filter(([, s]) => resolvedAttr(s)).map(([a]) => a) }]));
@@ -237,12 +238,12 @@ const js = `// ${HDR}\n` +
   `export const OPS_MIN_COMPAT = ${S.minCompat};\n` +
   `export const SCHEMA_HASH = '${SCHEMA_HASH}';\n` +
   emit('SINCE', sinceJs) +
-  emit('OP', obj(ops.map(([n, o]) => [n, o.id]))) +
-  emit('KIND', obj(kinds.map(([n, k]) => [n, k.id]))) +
-  emit('ARGK', obj(keys.map(([n, id]) => [n, id]))) +
-  emit('SCHEMA', schemaJs) +
-  emit('DECLS', declsJs) +
-  emit('SLOTS', slotsJs);
+  emitNullProto('OP', obj(ops.map(([n, o]) => [n, o.id]))) +
+  emitNullProto('KIND', obj(kinds.map(([n, k]) => [n, k.id]))) +
+  emitNullProto('ARGK', obj(keys.map(([n, id]) => [n, id]))) +
+  emitNullProto('SCHEMA', schemaJs) +
+  emitNullProto('DECLS', declsJs) +
+  emitNullProto('SLOTS', slotsJs);
 
 // ---- textual value domains (plan P1-02): one regex → C++ DFA + JS RegExp --------
 const domains = Object.entries(S.domains ?? {}).filter(([n]) => n !== '$comment');
@@ -272,12 +273,12 @@ domCc += `struct Dfa {\n  const std::uint8_t* cls;\n  const std::uint8_t* next; 
 // JS: the byte classes \x80-\xff mean any non-ASCII character (u flag)
 // (a `/` outside a class ends a JS regex literal: escaped)
 const jsRe = (re) => re.replace(/\\x80-\\xff/g, '\\u0080-\\u{10ffff}').replace(/(?<!\\)\//g, '\\/');
-const domJs = `export const DOMAINS = Object.freeze({\n${domains.map(([n, d]) =>
-  `  ${n}: Object.freeze({ max: ${d.max | 0}, re: /^(?:${jsRe(d.re)})$/u }),`).join('\n')}\n});\n` +
+const domJs = `export const DOMAINS = Object.freeze(Object.assign(Object.create(null), {\n${domains.map(([n, d]) =>
+  `  ${n}: Object.freeze({ max: ${d.max | 0}, re: /^(?:${jsRe(d.re)})$/u }),`).join('\n')}\n}));\n` +
   `const utf8Length = (s) => { let n = 0; for (const c of s) { const cp = c.codePointAt(0); ` +
   `n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4; } return n; };\n` +
   `// the JS twin of the C++ matchDomain (early diagnostics; the reader decides)\n` +
-  `export function validDomain(name, s) {\n  const d = DOMAINS[name];\n  if (!d || typeof s !== 'string') return false;\n` +
+  `export function validDomain(name, s) {\n  const d = Object.hasOwn(DOMAINS, name) ? DOMAINS[name] : null;\n  if (!d || typeof s !== 'string') return false;\n` +
   `  return (!d.max || utf8Length(s) <= d.max) && d.re.test(s);\n}\n`;
 
 // ---- run properties (plans P1-02, P2-08): Styling, its ops, dumps and CSS -----------
@@ -476,21 +477,50 @@ const urlPolicy = readFileSync(join(root, 'engine/schema/url_policy.def'), 'utf8
   .map(([, name, uses, prefix]) => ({ name, uses: uses.trim().split(/\s+/), prefix }));
 const USES = { image: 1, link: 2, load: 4 };
 const useMask = (r) => r.uses.reduce((m, u) => m | (USES[u] ?? (() => { throw new Error(`url_policy: unknown use ${u}`); })()), 0);
+const urlPolicyByScheme = {};
+for (const r of urlPolicy) (urlPolicyByScheme[r.name] ??= []).push({ uses: r.uses, prefix: r.prefix });
+const prefixCheckC = (prefix) => {
+  if (!prefix) return 'true';
+  return `(rest.size() > ${prefix.length} && (rest[${prefix.length}] == ';' || rest[${prefix.length}] == ',') && asciiLowEq(rest.substr(0, ${prefix.length}), ${JSON.stringify(prefix)}))`;
+};
 const urlH = `// ${HDR}\n// The URL policy (engine/schema/url_policy.def; plan P3-20): which references a\n// document may make, by use. A relative reference is allowed for every use.\n` +
   `#pragma once\n#include <cstdint>\n#include <string>\n#include <string_view>\n\nnamespace tsr {\n\n` +
   `enum class UrlUse : std::uint8_t { Image = 1, Link = 2, Load = 4 };\n\n` +
   `inline bool urlAllowed(std::string_view src, UrlUse use) {\n` +
+  `  if (!src.empty() && (unsigned char)src[0] <= 0x20) return false;\n` +
+  `  for (unsigned char c : src) if (c < 0x20 || c == 0x7f) return false;\n` +
+  `  if (src.size() >= 2 && (src[0] == '/' || src[0] == '\\\\') && (src[1] == '/' || src[1] == '\\\\')) return false;\n` +
+  `  if (!src.empty() && src[0] == '\\\\') return false;\n` +
   `  const size_t colon = src.find(':');\n  if (colon == std::string_view::npos) return true;\n` +
   `  const size_t stop = src.find_first_of("/?#");\n  if (stop != std::string_view::npos && stop < colon) return true;\n` +
+  `  if (colon == 0) return false;\n` +
+  `  auto asciiLowEq = [](std::string_view a, std::string_view b) {\n` +
+  `    if (a.size() != b.size()) return false;\n` +
+  `    for (size_t i = 0; i < a.size(); i++) {\n` +
+  `      char ca = (a[i] >= 'A' && a[i] <= 'Z') ? (char)(a[i] + 32) : a[i];\n` +
+  `      if (ca != b[i]) return false;\n` +
+  `    }\n` +
+  `    return true;\n` +
+  `  };\n` +
   `  std::string low(src.substr(0, colon));\n  for (char& c : low) c = (char)((c >= 'A' && c <= 'Z') ? c + 32 : c);\n` +
   `  const std::string_view rest = src.substr(colon + 1);\n  const std::uint8_t u = (std::uint8_t)use;\n` +
-  urlPolicy.map((r) => `  if (low == "${r.name}") return (u & ${useMask(r)}) && ${r.prefix ? `rest.rfind("${r.prefix}", 0) == 0` : 'true'};\n`).join('') +
-  `  (void)rest;\n  return false;\n}\n\n}  // namespace tsr\n`;
+  urlPolicy.map((r) => `  if (low == "${r.name}" && (u & ${useMask(r)}) && ${prefixCheckC(r.prefix)}) return true;\n`).join('') +
+  `  (void)rest;\n  (void)asciiLowEq;\n  return false;\n}\n\n}  // namespace tsr\n`;
 const urlJs = `// ${HDR}\n// The URL policy (engine/schema/url_policy.def; plan P3-20): the locator's table,\n// the engine's safeImageSrc and safeLinkUrl. use: 'image' | 'link' | 'load'.\n` +
-  `const SCHEMES = ${JSON.stringify(Object.fromEntries(urlPolicy.map((r) => [r.name, { uses: r.uses, prefix: r.prefix }])))};\n` +
-  `export function urlAllowed(src, use) {\n  const s = String(src);\n  const colon = s.indexOf(':');\n  if (colon < 0) return true;\n` +
+  `const SCHEMES = Object.freeze(Object.assign(Object.create(null), ${JSON.stringify(urlPolicyByScheme)}));\n` +
+  `export function urlAllowed(src, use) {\n  const s = String(src);\n` +
+  `  if (s.length > 0 && s.charCodeAt(0) <= 0x20) return false;\n` +
+  `  if (/[\\x00-\\x1f\\x7f]/.test(s)) return false;\n` +
+  `  if (/^(?:[\\/\\\\]{2}|\\\\)/.test(s)) return false;\n` +
+  `  const colon = s.indexOf(':');\n  if (colon < 0) return true;\n` +
   `  const stop = s.search(/[/?#]/);\n  if (stop >= 0 && stop < colon) return true;\n` +
-  `  const r = SCHEMES[s.slice(0, colon).toLowerCase()];\n  return !!r && r.uses.includes(use) && s.slice(colon + 1).startsWith(r.prefix);\n}\n`;
+  `  if (colon === 0) return false;\n` +
+  `  const scheme = s.slice(0, colon).toLowerCase();\n` +
+  `  const rules = Object.hasOwn(SCHEMES, scheme) ? SCHEMES[scheme] : null;\n` +
+  `  if (!rules) return false;\n` +
+  `  const rest = s.slice(colon + 1);\n` +
+  `  const restLow = rest.toLowerCase();\n` +
+  `  return rules.some((r) => r.uses.includes(use) && (!r.prefix || (restLow.startsWith(r.prefix) && (restLow[r.prefix.length] === ';' || restLow[r.prefix.length] === ','))));\n}\n`;
 
 // (plan P3-18) the default theme: runtime/src/main/theme.css as a module
 const themeCss = readFileSync(join(root, 'runtime/src/main/theme.css'), 'utf8');
@@ -508,9 +538,9 @@ for (const [, r] of allProps) {
   if (r.type === 'flags') styleFlags[r.attr] = Object.fromEntries(Object.entries(r.flags).map(([f, b]) => [f.toLowerCase(), 1 << b]));
 }
 const propsJs = `// ${HDR}\n// Run style properties (plans P1-02, P2-08): the $.style.push / #style / style:\n// keys and their value domains.\n` +
-  `export const STYLE_KEYS = Object.freeze(${JSON.stringify(styleKeys)});\n` +
-  `export const STYLE_SUGAR = Object.freeze(${JSON.stringify(sugar)});\n` +
-  `export const STYLE_FLAGS = Object.freeze(${JSON.stringify(styleFlags)});\n` + domJs;
+  `export const STYLE_KEYS = Object.freeze(Object.assign(Object.create(null), ${JSON.stringify(styleKeys)}));\n` +
+  `export const STYLE_SUGAR = Object.freeze(Object.assign(Object.create(null), ${JSON.stringify(sugar)}));\n` +
+  `export const STYLE_FLAGS = Object.freeze(Object.assign(Object.create(null), ${JSON.stringify(styleFlags)}));\n` + domJs;
 
 // ---- host settings (plan P1-03): Config, its JSON codec, JS defaults --------------
 const STAGES = [...readFileSync(join(root, 'engine/src/api/stages.def'), 'utf8')
@@ -709,16 +739,29 @@ const nested = {};
 for (const [n, r] of settings) { const [a, b] = n.split('.'); (nested[a] ??= {})[b] = r.def; }
 const jsRows = Object.fromEntries(settings.map(([n, r]) => [n, { dom: r.dom, def: r.def, prec: r.prec, affects: r.affects }]));
 const legacy = Object.fromEntries(settings.filter(([, r]) => r.legacy).map(([n, r]) => [r.legacy, n]));
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const settingsJs = `// ${HDR}\n// Host settings (schema "settings"; plan P1-03) and host policy.\n` +
-  emit('SETTINGS', jsRows) + emit('SETTINGS_DEFAULTS', nested) + emit('LEGACY_OPTIONS', legacy) +
-  emit('POLICY', Object.fromEntries(policy.map(([n, r]) => [n, r.def]))) +
+  emitNullProto('SETTINGS', jsRows) + emit('SETTINGS_DEFAULTS', nested) + emitNullProto('LEGACY_OPTIONS', legacy) +
+  emitNullProto('POLICY', Object.fromEntries(policy.map(([n, r]) => [n, r.def]))) +
   `export const STAGES = Object.freeze(${JSON.stringify(STAGES)});\n` +
+  `const isSafeKey = (k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype';\n` +
   `// the value of a dotted setting in a (partial) settings document, else its default\n` +
-  `export function settingOf(settings, path) {\n  const [a, b] = path.split('.');\n  const v = settings?.[a]?.[b];\n  return v !== undefined ? v : SETTINGS[path]?.def;\n}\n` +
+  `export function settingOf(settings, path) {\n  const [a, b] = path.split('.');\n` +
+  `  const sec = settings && isSafeKey(a) && Object.hasOwn(settings, a) ? settings[a] : null;\n` +
+  `  const v = sec && isSafeKey(b) && Object.hasOwn(sec, b) ? sec[b] : undefined;\n` +
+  `  return v !== undefined ? v : (Object.hasOwn(SETTINGS, path) ? SETTINGS[path].def : undefined);\n}\n` +
   `// one settings document from createEngine's legacy named options (MD-06) and\n// an explicit \`settings\` object, which wins\n` +
   `export function settingsFromOptions(opts = {}) {\n  const out = {};\n  for (const [opt, path] of Object.entries(LEGACY_OPTIONS)) {\n` +
-  `    if (opts[opt] === undefined || opts[opt] === null) continue;\n    const [a, b] = path.split('.');\n    (out[a] ??= {})[b] = opts[opt];\n  }\n` +
-  `  for (const [a, sec] of Object.entries(opts.settings ?? {})) {\n    if (sec && typeof sec === 'object' && !Array.isArray(sec)) out[a] = { ...(out[a] ?? {}), ...sec };\n    else out[a] = sec;\n  }\n  return out;\n}\n`;
+  `    if (!Object.hasOwn(opts, opt) || opts[opt] === undefined || opts[opt] === null) continue;\n    const [a, b] = path.split('.');\n` +
+  `    if (!isSafeKey(a) || !isSafeKey(b)) continue;\n    if (!Object.hasOwn(out, a)) out[a] = {};\n    out[a][b] = opts[opt];\n  }\n` +
+  `  if (opts.settings && typeof opts.settings === 'object') {\n` +
+  `    for (const [a, sec] of Object.entries(opts.settings)) {\n      if (!isSafeKey(a)) continue;\n` +
+  `      if (sec && typeof sec === 'object' && !Array.isArray(sec)) {\n` +
+  `        const dst = Object.hasOwn(out, a) && out[a] && typeof out[a] === 'object' ? { ...out[a] } : {};\n` +
+  `        for (const [k, v] of Object.entries(sec)) if (isSafeKey(k)) dst[k] = v;\n` +
+  `        out[a] = dst;\n` +
+  `      } else out[a] = sec;\n` +
+  `    }\n  }\n  return out;\n}\n`;
 
 let setMd = `<!-- ${HDR} -->\n# Host settings (generated)\n\nThe settings document of document-model §11 / docs/host-protocol-design.md, generated from ` +
   '`engine/schema/schema.json`. `affects` lists the stages whose products a change invalidates; the first one decides whether a patch applies in place or rebuilds the document.\n\n' +
@@ -762,8 +805,8 @@ if (ctorErrors.length) { for (const e of ctorErrors) console.error('gen-schema: 
 const stdNames = [...Object.keys(ctorSpecs), ...stdFunctions].sort();
 const ctorsJs = `// ${HDR}\n// The constructor specs (plan P2-03; docs/ctor-design.md): kind constructors\n` +
   `// and derived ones, as the binder (runtime/src/shared/stdlib.mjs) reads them.\n` +
-  emit('CTOR_SPECS', ctorSpecs) +
-  emit('STD_ALIASES', aliases) +
+  emitNullProto('CTOR_SPECS', ctorSpecs) +
+  emitNullProto('STD_ALIASES', aliases) +
   emit('STD_FUNCTIONS', stdFunctions) +
   emit('STD_NAMES', stdNames);
 const stdAsync = [...Object.keys(ctorSpecs).filter((n) => ctorSpecs[n].async),

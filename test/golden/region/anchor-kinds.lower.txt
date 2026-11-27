@@ -1,21 +1,18 @@
-lower v1 abi 3d3ccfbb docEnd 259 holes 3 module fbe5ed0533655a23
-piece 0 hole 0 js [103,127)
-piece 1 hole 1 js [129,153)
-piece 2 hole 2 js [155,180)
+lower v2 abi c879abf3 docEnd 259 holes 0 module none
 block 0 content [0,14)
   CALL heading [0,14) level=1 label="top"
     TEXT "Anchor kinds" [2,14)
-block 1 content [22,77) user framed async holes 0..1
-  REGION async "listing" args=hole 0 [22,77)
+block 1 content [22,77) async
+  REGION async "listing" args={"label":"lst-a"} [22,77)
     FENCE async "python" body="x = 1" at=[58,63) lines=null [48,67)
-block 2 content [79,161) user framed async holes 1..2
-  REGION async "aside" args=hole 1 [79,161)
+block 2 content [79,161) async
+  REGION async "aside" args={"label":"box-b"} [79,161)
     CALL heading [103,119) level=2 label="sec-in"
       TEXT "Inner heading" [106,119)
     CALL para [130,153)
       TEXT "Body text of the aside." [130,153)
-block 3 content [163,216) user framed async holes 2..3
-  REGION async "aside" args=hole 2 [163,216)
+block 3 content [163,216) async
+  REGION async "aside" args={"label":"rule-c"} [163,216)
     CALL rule [188,191)
     CALL para [193,208)
       TEXT "After the rule." [193,208)

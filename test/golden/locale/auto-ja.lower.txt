@@ -1,13 +1,12 @@
-lower v1 abi 3d3ccfbb docEnd 323 holes 1 module 05aa6ce740cff1ec
-piece 0 hole 0 js [103,194)
+lower v2 abi c879abf3 docEnd 323 holes 0 module none
 block 0 content [0,17)
   CALL heading [0,17) level=1 label=null
     TEXT "文書の言語" [2,17)
 block 1 content [19,127)
   CALL para [19,127)
     TEXT "この文書は日本語で書かれています。図と式の番号は日本語の語で示されます。" [19,127)
-block 2 content [129,245) user framed async holes 0..1
-  REGION async "figure" args=hole 0 [129,245)
+block 2 content [129,245) async
+  REGION async "figure" args={"src":"photos/tower.jpg","alt":"tower","w":400,"h":300,"scale":0.4,"label":"fig-a"} [129,245)
     CALL para [221,236)
       TEXT "塔の写真。" [221,236)
 block 3 content [247,273)

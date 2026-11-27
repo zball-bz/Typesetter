@@ -1,8 +1,7 @@
-lower v1 abi 3d3ccfbb docEnd 117 holes 1 module 8f7bca886bfb4288
-piece 0 hole 0 js [127,138)
-block 0 content [0,4) user framed holes 0..1
+lower v2 abi c879abf3 docEnd 117 holes 0 module none
+block 0 content [0,4) user framed
   CALL para [0,4)
-    HOLE 0 [0,4)
+    PCALL toc [0,4)
 block 1 content [6,70)
   CALL heading [6,70) level=1 label="sec-a"
     TEXT "Title with " [8,18) raw=0:0,11:10

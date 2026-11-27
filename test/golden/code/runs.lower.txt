@@ -1,23 +1,20 @@
-lower v1 abi 3d3ccfbb docEnd 478 holes 4 module 5b10057d42efb52d
-piece 0 hole 0 js [140,444)
-piece 1 hole 1 js [446,496)
-piece 2 hole 2 js [498,545)
-piece 3 hole 3 js [547,596)
+lower v2 abi c879abf3 docEnd 478 holes 1 module 30a7887002fa31d9
+piece 0 hole 0 js [87,391)
 block 0 content [0,48)
   CALL para [0,48)
     TEXT "结构化代码行、装饰位与网格参数：" [0,48)
 block 1 content [50,347) user framed holes 0..1
   CALL para [50,347)
     HOLE 0 [50,347)
-block 2 content [349,477) user framed holes 1..4
+block 2 content [349,477) user framed
   CALL para [349,477)
     TEXT "行内装饰：" [349,364)
-    HOLE 1 [364,400)
+    PCALL style [364,400)({"underline":true})
       TEXT "下划线" [390,399)
     TEXT "、" [400,403)
-    HOLE 2 [403,436)
+    PCALL style [403,436)({"strike":true})
       TEXT "删除线" [426,435)
     TEXT "、" [436,439)
-    HOLE 3 [439,474)
+    PCALL style [439,474)({"overline":true})
       TEXT "上划线" [464,473)
     TEXT "。" [474,477)

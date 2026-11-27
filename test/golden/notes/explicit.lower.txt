@@ -1,5 +1,4 @@
-lower v1 abi 3d3ccfbb docEnd 228 holes 1 module 8b80a1085b7aa9fd
-piece 0 hole 0 js [129,144)
+lower v2 abi c879abf3 docEnd 228 holes 0 module none
 block 0 content [0,20)
   CALL heading [0,20) level=1 label=null
     TEXT "Explicit placement" [2,20)
@@ -14,9 +13,9 @@ block 1 content [22,119)
       CALL ref [83,87) target="top"
       TEXT "." [87,88)
     TEXT " before the section is placed." [90,119) raw=0:0,1:0
-block 2 content [121,129) user framed holes 0..1
+block 2 content [121,129) user framed
   CALL para [121,129)
-    HOLE 0 [121,129)
+    PCALL notes [121,129)
 block 3 content [131,141)
   CALL heading [131,141) level=1 label="top"
     TEXT "Appendix" [133,141)

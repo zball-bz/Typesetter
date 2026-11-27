@@ -1,6 +1,5 @@
-lower v1 abi 3d3ccfbb docEnd 1310 holes 2 module d6fc1a26428ba0af
-piece 0 hole 0 js [157,1353)
-piece 1 hole 1 js [1355,1414)
+lower v2 abi c879abf3 docEnd 1310 holes 1 module 1d1367791c779cba
+piece 0 hole 0 js [90,1286)
 block 0 stmt [0,1189) user framed holes 0..1
   STMT 0
 block 1 content [1191,1261)
@@ -10,6 +9,6 @@ block 1 content [1191,1261)
     TEXT " and " [1225,1228) raw=0:0,1:0,5:3
     CALL ref [1229,1237) target="liang83"
     TEXT " by the built-in format." [1238,1261) raw=0:0,1:0
-block 2 content [1263,1309) user framed async holes 1..2
+block 2 content [1263,1309) user framed async
   CALL async para [1263,1309)
-    HOLE async 1 [1263,1309)
+    PCALL async bibliography [1263,1309)("/test/fixtures/cite/refs.json")

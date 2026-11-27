@@ -70,6 +70,8 @@ The settings document of document-model §11 / docs/host-protocol-design.md, gen
 | `render.math` | enum:boxes\|source | `"boxes"` | HostDefault | Paint |  |
 | `a11y.mathLabel` | bool | `true` | HostDefault | Paint |  |
 | `a11y.textLayer` | bool | `false` | HostDefault | Paint |  |
+| `exec.trust` | enum:trusted\|safe | `"trusted"` | HostOnly | Compile | `trust` |
+| `render.allowRawHtml` | bool | `false` | HostOnly | Ingest | `allowRawHtml` |
 | `style.rules` | json:array | `[]` | HostDefault | Ingest |  |
 
 ## Host policy

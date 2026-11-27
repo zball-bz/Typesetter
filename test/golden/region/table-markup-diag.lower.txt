@@ -1,7 +1,6 @@
-lower v1 abi 3d3ccfbb docEnd 80 holes 1 module 22bd8f7285f122cb
-piece 0 hole 0 js [103,120)
-block 0 content [0,79) user framed async holes 0..1
-  REGION async "table" args=hole 0 [0,79)
+lower v2 abi c879abf3 docEnd 80 holes 0 module none
+block 0 content [0,79) async
+  REGION async "table" args={"cols":2} [0,79)
     CALL para [17,71)
       CALL strong [17,24)
         TEXT "a | b" [18,23)
