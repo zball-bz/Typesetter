@@ -57,9 +57,10 @@ The settings document of document-model §11 / docs/host-protocol-design.md, gen
 | `page.height` | num:16:100000 | `995` | HostDefault | Paginate |  |
 | `page.width` | num:16:100000 | `666` | HostDefault | Paginate |  |
 | `page.margin` | num:0:10000 | `64` | HostDefault | Paginate |  |
-| `page.size` | str | `"A4"` | HostDefault | Paginate |  |
-| `page.header` | json | `{}` | HostDefault | Paginate |  |
-| `page.footer` | json | `{}` | HostDefault | Paginate |  |
+| `page.margins` | json | `{}` | HostDefault | Paginate |  |
+| `page.size` | str | `""` | HostDefault | Paginate |  |
+| `page.header` | json | `{}` | HostDefault | Measure, Paginate |  |
+| `page.footer` | json | `{}` | HostDefault | Measure, Paginate |  |
 | `semantics.elements` | json | `{}` | HostDefault | Ingest |  |
 | `semantics.counters` | json | `{}` | HostDefault | Ingest |  |
 | `semantics.collectors` | json | `{}` | HostDefault | Ingest |  |

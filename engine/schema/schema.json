@@ -1082,7 +1082,7 @@
       ]
     },
     "page.margin": {
-      "$comment": "The page's margin in px on every side (plan P3-12; design T6 PageSpec).",
+      "$comment": "The page's uniform margin in px on every side (plan P3-12; design T6 PageSpec).",
       "field": "pageMarginPx",
       "dom": "num:0:10000",
       "def": 64,
@@ -1091,33 +1091,45 @@
         "Paginate"
       ]
     },
+    "page.margins": {
+      "$comment": "Optional per-side or mirrored (top/bottom/left/right or inner/outer) page margins in px or CSS lengths (Spec 04 §5.3.1).",
+      "field": "pageMargins",
+      "dom": "json",
+      "def": {},
+      "prec": "HostDefault",
+      "affects": [
+        "Paginate"
+      ]
+    },
     "page.size": {
-      "$comment": "Named paper size preset or custom dimensions (paged media only).",
+      "$comment": "Named paper size preset or custom physical dimensions (paged media only; empty = derive sheet from page.width/height + margins).",
       "field": "pageSize",
       "dom": "str",
-      "def": "A4",
+      "def": "",
       "prec": "HostDefault",
       "affects": [
         "Paginate"
       ]
     },
     "page.header": {
-      "$comment": "Paged running header spec (ignored on screen).",
+      "$comment": "Paged running header spec (ignored on screen; pre-measured during Measure).",
       "field": "pageHeader",
       "dom": "json",
       "def": {},
       "prec": "HostDefault",
       "affects": [
+        "Measure",
         "Paginate"
       ]
     },
     "page.footer": {
-      "$comment": "Paged running footer spec (ignored on screen).",
+      "$comment": "Paged running footer spec (ignored on screen; pre-measured during Measure).",
       "field": "pageFooter",
       "dom": "json",
       "def": {},
       "prec": "HostDefault",
       "affects": [
+        "Measure",
         "Paginate"
       ]
     },

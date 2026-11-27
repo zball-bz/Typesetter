@@ -57,6 +57,8 @@ struct ContentNode {
   // insert of the page its marker (at this source position) stands on;
   // kInsertArea: the rest of the flow's wrap (the inserts' separator)
   u32 insertAt = kNotInsert;
+  u32 insertId = 0;   // deferred flow entry: 1-based Instance id (0: none)
+  u32 insertRef = 0;  // deferred flow marker: 1-based Instance id (0: none)
 };
 
 // Typed attribute accessors (plan P0-06). Values that came through the ops

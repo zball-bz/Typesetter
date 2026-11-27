@@ -80,23 +80,30 @@ static u32 copyGroupHash(std::string_view s) {
   return 0x80000000u | (h ? h : 1u);
 }
 
-static void formulaAttrs(Tag& t, std::string_view srcAsWritten, const MathSpanOpts& o) {
-  t.attrSafe("data-syn", "math");
-  std::string src = o.display ? "$ " : "$";
-  src += srcAsWritten;
-  src += o.display ? " $" : "$";
-  t.attr("data-copy", src);
-  u32 group = 0;
-  if (!o.span.empty()) {
-    const u32 rel = o.span.start >= o.srcBase ? o.span.start - o.srcBase : 0;
-    group = 0x80000000u | rel;
-  } else if (o.hasGroup || o.group) {
-    const u32 rel = o.group >= o.srcBase ? o.group - o.srcBase : 0;
-    group = 0x80000000u | rel;
-  } else {
-    group = copyGroupHash(srcAsWritten);
+static void formulaAttrs(Tag& t, std::string_view srcAsWritten, const Interner& strs, const MathSpanOpts& o) {
+  const std::string_view syn = o.synName ? strs.get(o.synName) : std::string_view("math");
+  t.attr("data-syn", syn);
+  if (o.copy == CopyMode::Replace) {
+    t.attr("data-copy", strs.get(o.copyText));
+    if (o.copyGroup) t.num("data-copy-group", o.copyGroup);
+  } else if (o.copy == CopyMode::Text) {
+    std::string src = o.display ? "$ " : "$";
+    src += srcAsWritten;
+    src += o.display ? " $" : "$";
+    t.attr("data-copy", src);
+    u32 group = 0;
+    if (!o.span.empty()) {
+      const u32 rel = o.span.start >= o.srcBase ? o.span.start - o.srcBase : 0;
+      group = 0x80000000u | rel;
+    } else if (o.hasGroup || o.group) {
+      const u32 rel = o.group >= o.srcBase ? o.group - o.srcBase : 0;
+      group = 0x80000000u | rel;
+    } else {
+      group = copyGroupHash(srcAsWritten);
+    }
+    t.num("data-copy-group", group);
   }
-  t.num("data-copy-group", group);
+  if (o.id) t.id(strs.get(o.id));
   if (o.label) {
     t.attrSafe("role", "math");
     t.attr("aria-label", srcAsWritten);
@@ -114,7 +121,7 @@ void writeMathRows(std::string& out, const std::vector<const MathBox*>& rows, st
                    const Interner& strs, const MathSpanOpts& o) {
   Tag t(out, "span");
   t.attrSafe("class", "tsr-math tsr-mathrows");
-  formulaAttrs(t, srcAsWritten, o);
+  formulaAttrs(t, srcAsWritten, strs, o);
   t.open();
   MathSpanOpts row = o;
   row.bare = true;
@@ -131,13 +138,15 @@ void writeMathSpan(std::string& out, const MathBox* mb, std::string_view srcAsWr
   if (o.color && o.css) o.css->internColor(strs.get(o.color), cls);
   Tag t(out, "span");
   t.attrSafe("class", cls);
-  if (!o.bare) formulaAttrs(t, srcAsWritten, o);
-  t.px("width", suToPx(mb->w)).px("height", suToPx(mb->asc + mb->desc));
+  if (!o.bare) formulaAttrs(t, srcAsWritten, strs, o);
+  const Su mw = mb ? mb->w : 0;
+  const Su mh = mb ? mb->asc + mb->desc : 0;
+  t.px("width", suToPx(mw)).px("height", suToPx(mh));
   if (o.placed) t.decl("position", "absolute").decl("left", "0").px("top", o.displayTop);
-  else t.px("vertical-align", -suToPx(mb->desc));
+  else t.px("vertical-align", -suToPx(mb ? mb->desc : 0));
   if (o.color && !o.css) t.declEsc("color", strs.get(o.color));  // the formula's paint style (plan P1-25)
   t.open();
-  mathLeaves(out, mb, strs, 0, mb->asc, o.css);
+  if (mb) mathLeaves(out, mb, strs, 0, mb->asc, o.css);
   out += "</span>";
 }
 

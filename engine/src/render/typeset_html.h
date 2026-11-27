@@ -28,6 +28,7 @@ void writeBlockNodes(std::string& out, const DLBlock& b, const StyleTable& style
                      PaintStyleSheet* css = nullptr);
 // nodes [lo, hi) of a block rebased by yShift (a paged band), sources absolute
 void writeNodes(std::string& out, const DLBlock& b, u32 lo, u32 hi, Su yShift, const StyleTable& styles,
-                const Interner& strs, double basePx, PaintStyleSheet* css = nullptr);
+                const Interner& strs, double basePx, PaintStyleSheet* css = nullptr,
+                double overrideFrameHeightPx = -1.0);
 
 }  // namespace tsr

@@ -28,6 +28,7 @@ using i64 = int64_t;
 
 // --- su: 1/64 CSS px fixed point (document-model §6.1) ---
 using Su = i32;
+inline Su clampSu(i64 v) { return (Su)std::clamp<i64>(v, (i64)INT32_MIN / 2, (i64)INT32_MAX / 2); }
 inline Su suCeilPx(double px) { return (Su)std::ceil(px * 64.0 - 1e-9); }
 inline Su suFloorPx(double px) { return (Su)std::floor(px * 64.0 + 1e-9); }
 inline Su suRoundPx(double px) { return (Su)std::llround(px * 64.0); }

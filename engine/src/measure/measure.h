@@ -40,6 +40,15 @@ class MetricStore {
   FaceId faceOf(StyleId st) const { return faces_->faceOf(st); }
   bool hasFaceWord(StrRef s, FaceId f) const { return find(s, f) != nullptr; }
   bool hasWord(StrRef s, StyleId st) const { return hasFaceWord(s, faceOf(st)); }
+  // Pure read-only lookup for reentrant Paginate running headers (never calls backing).
+  bool peekWordPx(StrRef s, StyleId st, double& pxOut) const {
+    if (!faces_ || !s) return false;
+    if (const double* px = findLocal(s, faceOf(st))) {
+      pxOut = *px;
+      return true;
+    }
+    return false;
+  }
   // the store keeps raw px (plan P1-19: answers are the host's, quantization
   // is Measure's): ceil to su + the per-word ε of the Measure stage
   WordMet word(StrRef s, StyleId st) const {

@@ -185,6 +185,9 @@ struct LayoutBlock {
   // (plan P3-13) a deferred flow's entry: its marker's source position (its
   // fragments are the paged sheets' inserts); kInsertArea: their separator
   u32 insertAt = kNotInsert;
+  u32 insertId = 0;  // 1-based Instance id for stable footnote pagination binding
+  StrRef sectionTitle = 0;  // heading plain text for {section} running headers
+  bool chapterStart = false;  // heading level 1 or breakBefore: "page"
   // (plan P3-14) its end edge's inset (the right paddings and borders of its
   // ancestors, as x is the start's) and its own box
   Su xr = 0;

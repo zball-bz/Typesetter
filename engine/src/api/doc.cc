@@ -75,6 +75,7 @@ void Doc::clearMeasureState() {
   metrics.invalidate();
   mathCache.clear();
   pendingMeasureValid_ = false;
+  runningStyle_ = ~0u;
   tops.clear();
   emitted.clear();
   mathArena.reset();
@@ -84,6 +85,7 @@ void Doc::clearMeasureState() {
 void Doc::dropThroughEmit() {
   if (validThrough >= (int)Stage::Emit) validThrough = (int)Stage::BoxTree;
   pendingMeasureValid_ = false;
+  runningStyle_ = ~0u;
   clearBranchCaches(true, true);
 }
 
@@ -97,6 +99,7 @@ void Doc::invalidateFrom(Stage s) {
   if (s <= Stage::Layout) layoutAsks = 0;  // a new layout: its own rounds
   if (s <= Stage::Measure) clearMeasureState();
   if (s <= Stage::Emit) {
+    runningStyle_ = ~0u;
     tops.clear();
     emitted.clear();
     mathCache.clear();
@@ -1045,6 +1048,7 @@ Doc::Status Doc::typeset() {
     ObjectEnv oe{arena, strs, styles, cfg.baseSizePx, &diags, &mathEnv, &images, &mathArena, &mctx};
     diags.origin = DiagOrigin::Emit;
     MeasureRequest missing = resolveWidths(tops, metrics, styles, cfg, &oe);
+    collectRunningMeasureNeeds(missing);
     diags.pid = ~0u;
     pendingMeasure_ = missing;
     pendingMeasureGen_ = metrics.metricGen();
@@ -1054,7 +1058,7 @@ Doc::Status Doc::typeset() {
   }
   diags.begin(DiagOrigin::Layout);
   BoxPull boxes(*this, layoutAsks < kLayoutAsks ? BoxPull::Mode::Ask : BoxPull::Mode::Settle, false);
-  layout = layoutDoc(tops, metrics, strs, cfg, diags, &session().breakMemo, false, &boxes);
+  layout = layoutDoc(tops, metrics, strs, cfg, diags, &session().breakMemo, pagedLayout_, &boxes);
   if (!boxes.filed.empty()) {
     layoutAsks++;
     return Status::NeedMeasure;
@@ -1081,6 +1085,7 @@ MeasureRequest Doc::pendingRequests() {
   ObjectEnv oe{arena, strs, styles, cfg.baseSizePx, &diags, &mathEnv, nullptr, &mathArena, &mctx};
   diags.origin = DiagOrigin::Emit;
   MeasureRequest r = resolveWidths(tops, metrics, styles, cfg, &oe);
+  collectRunningMeasureNeeds(r);
   diags.pid = ~0u;
   pendingMeasure_ = r;
   pendingMeasureGen_ = metrics.metricGen();
@@ -1121,7 +1126,7 @@ bool Doc::productStage(std::string_view name, Stage& st) {
 bool Doc::productReady(std::string_view name) const {
   Stage st;
   if (!productStage(name, st)) return false;
-  if (name == "diags" || name == "diagnostics" || name == "settings") return true;
+  if (name == "diags" || name == "diagnostics" || name == "settings" || name == "pagegeom") return true;
   if (st == Stage::Paginate || st == Stage::Paint) return done(Stage::Layout);
   return done(st);
 }
@@ -1155,12 +1160,25 @@ Key128 Doc::paintBranchKey() const {
 
 Key128 Doc::pageBranchKey(double pageHeightPx) const {
   Hasher h;
+  auto str = [&](std::string_view v) {
+    const u32 n = (u32)v.size();
+    h.bytes(&n, 4);
+    h.bytes(v.data(), v.size());
+  };
   const Key128 pk = paintBranchKey();
   h.word(pk.lo);
   h.word(pk.hi);
   h.dbl(cfg.pageWidthPx);
+  h.dbl(cfg.pageHeightPx);
   h.dbl(cfg.pageMarginPx);
+  str(cfg.pageSize);
+  str(cfg.pageMargins);
+  str(cfg.pageHeader);
+  str(cfg.pageFooter);
   h.dbl(pageHeightPx);
+  h.word(pagedLayout_ ? 1u : 0u);
+  h.word((u64)runningStyle_);
+  h.word(metrics.metricGen());
   return h.done();
 }
 
@@ -1206,7 +1224,8 @@ std::string Doc::product(std::string_view name) {
     paintDlValid_ = true;
     return paintDlCache_;
   }
-  if (name == "paged") return renderPaged(cfg.pageHeightPx);
+  if (name == "paged") return renderPaged(0.0);
+  if (name == "pagegeom") return pageGeomJson(0.0) + "\n";
   if (name == "html") return render();
   if (name == "diags") return dumpDiags();
   if (name == "diagnostics") return diagnosticsJson() + "\n";
@@ -1370,7 +1389,7 @@ void Doc::renderResultInto(std::string& out, const Key128* held, size_t nHeld, s
     const ParaFrame& fr = layout.paras[p];
     const TopBlock& tb = tops[p];
     const double hPx = suToPx(fr.h);
-    const double gapAfterPx = p + 1 < layout.paras.size() ? suToPx((Su)((i64)layout.paras[p + 1].y - ((i64)fr.y + fr.h))) : -1.0;
+    const double gapAfterPx = p + 1 < layout.paras.size() ? (double)((i64)layout.paras[p + 1].y - ((i64)fr.y + fr.h)) / 64.0 : -1.0;
     const bool scrollX = fr.overflowR > fr.w;
     const std::string_view role = tb.tree && tb.tree->role ? strs.get(tb.tree->role) : std::string_view{};
     u32 srcBase = 0xFFFFFFFFu;
@@ -1545,9 +1564,160 @@ std::string Doc::containerJson() const {
   return out;
 }
 
+void Doc::setPaged(bool paged) {
+  if (pagedLayout_ == paged) return;
+  pagedLayout_ = paged;
+  if (done(Stage::Layout)) invalidateFrom(Stage::Layout);
+  else clearBranchCaches(false, true);
+}
+
+bool Doc::hasRunningHeaders() const {
+  return parseRunningSpec(cfg.pageHeader).active() || parseRunningSpec(cfg.pageFooter).active();
+}
+
+StyleId Doc::ensureRunningStyle() {
+  if (runningStyle_ != ~0u && runningStyle_ < (StyleId)styles.count()) return runningStyle_;
+  Styling rs = styles.get(0);
+  rs.sizeMul = 0.85f;
+  runningStyle_ = styles.idOf(rs);
+  return runningStyle_;
+}
+
+void Doc::collectRunningMeasureNeeds(MeasureRequest& mr) {
+  if (!hasRunningHeaders()) return;
+  const StyleId st = ensureRunningStyle();
+  const FaceId rf = metrics.faceOf(st);
+  if (!metrics.hasFaceVmet(rf) &&
+      std::find(mr.vmetFaces.begin(), mr.vmetFaces.end(), rf) == mr.vmetFaces.end()) {
+    mr.vmetFaces.push_back(rf);
+  }
+  std::unordered_set<u64> seen;
+  seen.reserve(mr.words.size() + 32);
+  for (const MeasureItem& w : mr.words) seen.insert(MetricStore::key(w.str, w.face));
+  auto askStr = [&](std::string_view sv) {
+    if (sv.empty()) return;
+    const StrRef r = strs.intern(sv);
+    if (metrics.hasFaceWord(r, rf)) return;
+    const u64 k = MetricStore::key(r, rf);
+    if (seen.insert(k).second) mr.words.push_back({r, rf});
+  };
+  auto askCps = [&](std::string_view sv) {
+    size_t asked = 0;
+    for (u32 i = 0; i < (u32)sv.size() && asked < 512;) {
+      const u32 lo = i;
+      (void)utf8Next(sv, i);
+      askStr(sv.substr(lo, i - lo));
+      asked++;
+    }
+  };
+  for (char d = '0'; d <= '9'; d++) askStr(std::string_view(&d, 1));
+  static constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
+  askStr(kEllipsis);
+  for (std::string_view sep : {" ", "/", "-", "|", "\xC2\xB7", "\xE2\x80\x94"}) askStr(sep);
+
+  auto scanSlot = [&](std::string_view tpl) {
+    if (tpl.empty()) return;
+    bool hasPlaceholder = false;
+    std::string literal;
+    auto flushLit = [&] {
+      if (!literal.empty()) {
+        askStr(literal);
+        askCps(literal);
+        literal.clear();
+      }
+    };
+    for (size_t i = 0; i < tpl.size();) {
+      if (tpl.substr(i, 6) == "{page}") {
+        hasPlaceholder = true;
+        flushLit();
+        i += 6;
+      } else if (tpl.substr(i, 7) == "{pages}") {
+        hasPlaceholder = true;
+        flushLit();
+        i += 7;
+      } else if (tpl.substr(i, 9) == "{section}") {
+        hasPlaceholder = true;
+        flushLit();
+        i += 9;
+      } else {
+        literal += tpl[i++];
+      }
+    }
+    flushLit();
+    if (!hasPlaceholder) askStr(tpl);
+  };
+  const RunningSlotSpec hs = parseRunningSpec(cfg.pageHeader);
+  const RunningSlotSpec fs = parseRunningSpec(cfg.pageFooter);
+  for (const RunningSlotSpec* rs : {&hs, &fs}) {
+    if (!rs->active()) continue;
+    scanSlot(rs->left);
+    scanSlot(rs->center);
+    scanSlot(rs->right);
+  }
+  for (const TopTree& t : boxtree.tops) {
+    for (const LayoutBlock& b : t.blocks) {
+      if (b.sectionTitle) {
+        const std::string_view sv = strs.get(b.sectionTitle);
+        askStr(sv);
+        askCps(sv);
+      }
+    }
+  }
+}
+
+PageBoxGeom Doc::pageGeom(double overrideHeightPx) const {
+  double headerLinePx = 0.0, footerLinePx = 0.0;
+  if (runningStyle_ != ~0u && runningStyle_ < (StyleId)styles.count() && done(Stage::Measure) &&
+      metrics.hasVmet(runningStyle_)) {
+    const VMet& vm = metrics.vmet(runningStyle_);
+    const double linePx = suToPx(vm.ascent + vm.descent);
+    if (linePx > 0.0) {
+      headerLinePx = linePx;
+      footerLinePx = linePx;
+    }
+  }
+  return resolvePageBox(cfg, cfg.baseSizePx, overrideHeightPx, headerLinePx, footerLinePx);
+}
+
+std::string Doc::pageGeomJson(double overrideHeightPx) const {
+  const PageBoxGeom g = pageGeom(overrideHeightPx);
+  std::string out;
+  out.reserve(256);
+  auto num = [&](std::string_view k, double v, bool first = false) {
+    if (!first) out += ',';
+    out += '"';
+    out += k;
+    out += "\":";
+    char buf[48];
+    const size_t n = fmtPxBuf(buf, v == 0.0 ? 0.0 : v);
+    out.append(buf, n >= 2 ? n - 2 : n);
+  };
+  out += '{';
+  num("sheetW", g.sheetW, true);
+  num("sheetH", g.sheetH);
+  num("marginTop", g.marginTop);
+  num("marginBottom", g.marginBottom);
+  num("marginLeft", g.marginLeft);
+  num("marginRight", g.marginRight);
+  num("marginInner", g.marginInner);
+  num("marginOuter", g.marginOuter);
+  out += ",\"mirrored\":";
+  out += g.mirrored ? "true" : "false";
+  num("printableW", g.printableW);
+  num("printableH", g.printableH);
+  num("headerH", g.headerH);
+  num("headerGap", g.headerGap);
+  num("footerH", g.footerH);
+  num("footerGap", g.footerGap);
+  num("bodyAvailH", g.bodyAvailH);
+  out += '}';
+  return out;
+}
+
 std::string Doc::renderPaged(double pageHeightPx) {
   if (!renderReady()) return {};
-  if (!std::isfinite(pageHeightPx) || pageHeightPx < 16.0 || pageHeightPx > 100000.0) return {};
+  if (pageHeightPx != 0.0 && (!std::isfinite(pageHeightPx) || pageHeightPx < 16.0 || pageHeightPx > 100000.0))
+    return {};
   const Key128 key = pageBranchKey(pageHeightPx);
   if (pagedHtmlValid_ && pageCacheKey_ == key && pageCacheHeight_ == pageHeightPx) {
     diags.begin(DiagOrigin::Render);
@@ -1557,19 +1727,31 @@ std::string Doc::renderPaged(double pageHeightPx) {
   diags.begin(DiagOrigin::Render);
   writerDefects() = {};
   AnchorScope ids(cfg.idPrefix, false, &projectUrls());
+  const PageBoxGeom geom = pageGeom(pageHeightPx);
   PageSpec spec;
-  spec.h = suRoundPx(pageHeightPx);
+  spec.h = suRoundPx(geom.bodyAvailH);
   spec.footnoteSkip = suRoundPx(cfg.baseSizePx);
+  spec.headerH = suRoundPx(geom.headerH);
+  spec.headerGap = suRoundPx(geom.headerGap);
+  spec.footerH = suRoundPx(geom.footerH);
+  spec.footerGap = suRoundPx(geom.footerGap);
+  spec.printableW = suRoundPx(geom.printableW);
+  spec.printableH = suRoundPx(geom.printableH);
+  spec.header = parseRunningSpec(cfg.pageHeader);
+  spec.footer = parseRunningSpec(cfg.pageFooter);
+  spec.runningStyle = (runningStyle_ != ~0u && runningStyle_ < (StyleId)styles.count()) ? runningStyle_ : 0;
+  spec.baseSizePx = cfg.baseSizePx;
+  spec.metrics = &metrics;
+  spec.strs = &strs;
   bool media = false;
   for (const TopBlock& t : tops)
     for (const LayoutBlock& b : t.tree->blocks) media = media || b.tr.media;
   LayoutResult own;
-  if (media) {
-    DiagSink scratch;
+  if (media && !pagedLayout_) {
     BoxPull boxes(*this, BoxPull::Mode::Lookup, false);
-    own = layoutDoc(tops, metrics, strs, cfg, scratch, &session().breakMemo, /*paged=*/true, &boxes);
+    own = layoutDoc(tops, metrics, strs, cfg, diags, &session().breakMemo, /*paged=*/true, &boxes);
   }
-  const LayoutResult& lay = media ? own : layout;
+  const LayoutResult& lay = (media && !pagedLayout_) ? own : layout;
   const PageResult pr = paginate(lay, spec, &diags);
   std::vector<DLBlock> dl(lay.paras.size());
   for (size_t p = 0; p < lay.paras.size(); p++) paintBlock(lay, p, tops, strs, cfg, dl[p], &styles, &metrics);
@@ -1577,6 +1759,37 @@ std::string Doc::renderPaged(double pageHeightPx) {
   if (css) css->clear();
   std::string html;
   writeRoot(html, "tsr-doc tsr-paged", paintRoot(cfg, nullptr, &tokens_, docDir));
+  const Su bodyTopSu = spec.headerH + spec.headerGap;
+  auto emitRunningBand = [&](const char* cls, const char* syn, double topPx, double heightPx,
+                             std::string_view leftTxt, std::string_view centerTxt, std::string_view rightTxt) {
+    const double fontPx = (cfg.baseSizePx > 0.0 ? cfg.baseSizePx : 16.0) * 0.85;
+    Tag b(html, "div");
+    b.attrSafe("class", cls)
+        .attrSafe("data-syn", syn)
+        .decl("position", "absolute")
+        .px("top", topPx)
+        .decl("left", "0px")
+        .decl("width", "100%")
+        .px("height", heightPx)
+        .decl("display", "grid")
+        .decl("grid-template-columns", "1fr auto 1fr")
+        .decl("align-items", "center")
+        .px("font-size", fontPx)
+        .px("line-height", heightPx)
+        .decl("white-space", "nowrap")
+        .decl("overflow", "hidden")
+        .open();
+    auto slotSpan = [&](const char* justify, std::string_view txt) {
+      Tag sp(html, "span");
+      sp.decl("justify-self", justify).decl("overflow", "hidden").decl("text-overflow", "ellipsis").open();
+      escapeHtml(html, txt);
+      html += "</span>";
+    };
+    slotSpan("start", leftTxt);
+    slotSpan("center", centerTxt);
+    slotSpan("end", rightTxt);
+    html += "</div>\n";
+  };
   for (const Page& pg : pr.pages) {
     {
       Tag t(html, "div");
@@ -1596,6 +1809,9 @@ std::string Doc::renderPaged(double pageHeightPx) {
       t.open();
       html += "\n";
     }
+    if (pg.showHeader)
+      emitRunningBand("tsr-page-header", "page-header", 0.0, geom.headerH, pg.headerLeft, pg.headerCenter,
+                      pg.headerRight);
     for (size_t k = 0; k < pg.bands.size(); k++) {
       const PageBand& band = pg.bands[k];
       if (k == 0 || pg.bands[k - 1].para != band.para) {
@@ -1606,15 +1822,19 @@ std::string Doc::renderPaged(double pageHeightPx) {
         t.open();
         html += "\n";
       }
-      const Su at = (Su)((i64)lay.paras[band.para].y - pg.top + band.yShift);
+      const Su at = clampSu((i64)lay.paras[band.para].y - pg.top + band.yShift + bodyTopSu);
+      const double frameH = band.clipped ? suToPx(band.clipHeight) : -1.0;
       if (band.repeat) {
         AnchorScope none(cfg.idPrefix, /*suppress=*/true);
-        writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx, css);
+        writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx, css, frameH);
       } else {
-        writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx, css);
+        writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx, css, frameH);
       }
       if (k + 1 == pg.bands.size() || pg.bands[k + 1].para != band.para) html += "</div>\n";
     }
+    if (pg.showFooter)
+      emitRunningBand("tsr-page-footer", "page-footer", std::max(0.0, suToPx(pr.height) - geom.footerH),
+                      geom.footerH, pg.footerLeft, pg.footerCenter, pg.footerRight);
     html += "</div>\n";
   }
   html += "</div>\n";
@@ -1680,7 +1900,8 @@ std::string Doc::renderSemanticCss() {
 
 std::string Doc::renderPagedCss(double pageHeightPx) {
   if (!renderReady()) return {};
-  if (!std::isfinite(pageHeightPx) || pageHeightPx < 16.0 || pageHeightPx > 100000.0) return {};
+  if (pageHeightPx != 0.0 && (!std::isfinite(pageHeightPx) || pageHeightPx < 16.0 || pageHeightPx > 100000.0))
+    return {};
   (void)renderPaged(pageHeightPx);
   return pagedCssCache_;
 }

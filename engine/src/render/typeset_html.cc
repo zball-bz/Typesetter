@@ -68,7 +68,9 @@ static void spanAttrs(Tag& t, Span sp, u32 base) {
 // One formula as an inline box (render/math_html.h)
 static void mathSpan(std::string& out, const MathBox* mb, StrRef srcRef, bool display, const Interner& strs,
                      Span span, double displayTop, u32 srcBase, bool label, StrRef color, u32 group = 0,
-                     bool hasGroup = false, bool hidden = false, PaintStyleSheet* css = nullptr) {
+                     bool hasGroup = false, bool hidden = false, PaintStyleSheet* css = nullptr,
+                     StrRef id = 0, CopyMode copy = CopyMode::Text, StrRef synName = 0, StrRef copyText = 0,
+                     u32 copyGroup = 0) {
   MathSpanOpts o;
   o.group = group;
   o.hasGroup = hasGroup;
@@ -80,6 +82,11 @@ static void mathSpan(std::string& out, const MathBox* mb, StrRef srcRef, bool di
   o.srcBase = srcBase;
   o.color = color;
   o.label = label;
+  o.id = id;
+  o.copy = copy;
+  o.synName = synName;
+  o.copyText = copyText;
+  o.copyGroup = copyGroup;
   o.css = css;
   writeMathSpan(out, mb, strs.get(srcRef), strs, o);
 }
@@ -89,7 +96,8 @@ static void mathSpan(std::string& out, const MathBox* mb, StrRef srcRef, bool di
 // to the block) and the paged writer (yShift rebases into the sheet,
 // sources absolute). Stateless: every attribute is the node's.
 static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su yShift, u32 srcBase,
-                      const StyleTable& styles, const Interner& strs, double basePx, PaintStyleSheet* css) {
+                      const StyleTable& styles, const Interner& strs, double basePx, PaintStyleSheet* css,
+                      double overrideFrameHeightPx = -1.0) {
   const Su ly = (Su)(n.y + yShift);
   auto pos3 = [&](Tag& t) -> Tag& {
     return t.px("top", suToPx(ly)).px("left", suToPx(n.left)).px("width", suToPx(n.width));
@@ -138,7 +146,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       if (css && n.box) css->internFrame(*n.box, strs, cls);
       Tag t(out, "div");
       t.attrSafe("class", cls);
-      pos3(t).px("height", n.heightPx);
+      pos3(t).px("height", overrideFrameHeightPx >= 0.0 ? overrideFrameHeightPx : n.heightPx);
       if (n.box) {
         const BoxModel& b = *n.box;
         if (!css) {
@@ -272,14 +280,26 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
           t.open();
         }
         mathSpan(out, d.math, d.src, /*display=*/false, strs, d.span, 0, srcBase, d.mathLabel,
-                 styles.get(d.face).color, 0, false, false, css);
+                 styles.get(d.face).color, 0, false, false, css, d.id, d.copy, d.synName, d.copyText, d.copyGroup);
         if (d.link) out += "</a>";
         continue;
       }
       case DLRun::K::Image: {  // on the baseline; a dashed placeholder when unsized
+        if (d.link) {
+          Tag lt(out, "a");
+          lt.attrSafe("class", "tsr-r");
+          lt.attr("href", hrefOf(d.link, strs));
+          lt.open();
+        }
         Tag t(out, d.src ? "img" : "span");
         t.attrSafe("class", d.src ? "tsr-iimg" : "tsr-iimg tsr-iimgph");
-        t.attrSafe("data-syn", "image");
+        if (d.id) t.id(strs.get(d.id));
+        const std::string_view syn = d.synName ? strs.get(d.synName) : std::string_view("image");
+        t.attr("data-syn", syn);
+        if (d.copy == CopyMode::Replace) {
+          t.attr("data-copy", strs.get(d.copyText));
+          t.num("data-copy-group", d.copyGroup);
+        }
         if (!d.span.empty()) t.num("data-s", d.span.start >= srcBase ? d.span.start - srcBase : 0u);
         if (d.src) {
           t.attrSafe("draggable", "false");
@@ -289,18 +309,32 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
         t.px("width", suToPx(d.w)).px("height", suToPx(d.h));
         t.open();
         if (!d.src) out += "</span>";
+        if (d.link) out += "</a>";
         continue;
       }
       case DLRun::K::Raw: {  // handler-declared markup in a box of its size
+        if (d.link) {
+          Tag lt(out, "a");
+          lt.attrSafe("class", "tsr-r");
+          lt.attr("href", hrefOf(d.link, strs));
+          lt.open();
+        }
         Tag t(out, "span");
         t.attrSafe("class", "tsr-iraw");
-        t.attrSafe("data-syn", "raw");
+        if (d.id) t.id(strs.get(d.id));
+        const std::string_view syn = d.synName ? strs.get(d.synName) : std::string_view("raw");
+        t.attr("data-syn", syn);
+        if (d.copy == CopyMode::Replace) {
+          t.attr("data-copy", strs.get(d.copyText));
+          t.num("data-copy-group", d.copyGroup);
+        }
         if (!d.span.empty()) t.num("data-s", d.span.start >= srcBase ? d.span.start - srcBase : 0u);
         t.px("width", suToPx(d.w)).px("height", suToPx(d.h));
         if (d.desc) t.px("vertical-align", -suToPx(d.desc));  // (plan P3-28) on its measured baseline
         t.open();
         out += strs.get(d.src);  // trusted passthrough, as the block form (§9)
         out += "</span>";
+        if (d.link) out += "</a>";
         continue;
       }
       case DLRun::K::Spacer: {
@@ -473,8 +507,9 @@ void writeBlockBody(std::string& out, const DLBlock& b, const StyleTable& styles
 }
 
 void writeNodes(std::string& out, const DLBlock& b, u32 lo, u32 hi, Su yShift, const StyleTable& styles,
-                const Interner& strs, double basePx, PaintStyleSheet* css) {
-  for (u32 i = lo; i < hi; i++) writeNode(out, b, b.nodes[i], yShift, 0, styles, strs, basePx, css);
+                const Interner& strs, double basePx, PaintStyleSheet* css, double overrideFrameHeightPx) {
+  for (u32 i = lo; i < hi; i++)
+    writeNode(out, b, b.nodes[i], yShift, 0, styles, strs, basePx, css, overrideFrameHeightPx);
 }
 
 }  // namespace tsr

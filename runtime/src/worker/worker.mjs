@@ -662,22 +662,46 @@ function forkDoc(M, doc, patch) {
 }
 
 async function runPaginate(s, { ids, msg }) {
-  const { pageWidthPx, pageHeightPx, baseUrl, idPrefix } = msg;
+  const { pageWidthPx, pageHeightPx, marginPx, baseUrl, idPrefix } = msg;
   const M = await getMod();
   if (s.doc === undefined) return postError(ids, 'paginate: doc disposed');
-  const doc = forkDoc(M, s.doc, { host: { width: pageWidthPx }, page: { height: pageHeightPx },
-                                  ...(idPrefix ? { render: { idPrefix } } : {}) });
+  const hasW = Number.isFinite(pageWidthPx) && pageWidthPx > 0;
+  const hasH = Number.isFinite(pageHeightPx) && pageHeightPx > 0;
+  const hasM = Number.isFinite(marginPx) && marginPx >= 0;
+  const pagePatch = {};
+  if (hasW) {
+    pagePatch.width = pageWidthPx;
+    pagePatch.size = '';
+  }
+  if (hasH) pagePatch.height = pageHeightPx;
+  if (hasM) {
+    pagePatch.margin = marginPx;
+    pagePatch.margins = '';
+  }
+  const patch = {
+    ...(Object.keys(pagePatch).length ? { page: pagePatch } : {}),
+    ...(idPrefix ? { render: { idPrefix } } : {}),
+  };
+  const doc = forkDoc(M, s.doc, patch);
   if (doc === undefined) return postError(ids, 'paginate: cannot fork the document');
   try {
+    const forkGeom = JSON.parse(productOf(M, doc, 'pagegeom', hasH ? { pageHeightPx } : undefined) || 'null');
+    const measureW = hasW ? pageWidthPx : (forkGeom?.printableW > 0 ? forkGeom.printableW : 666);
+    M._tsr_set_width(doc, measureW);
+    M._tsr2_set_paged(doc, 1);
     const bu = baseUrl ?? s.baseUrl;
     await measureLoop(M, doc, { baseUrl: bu, job: jobOf(bu, s.trust ?? 'trusted'), scope: s.key });
-    const html = M.UTF8ToString(M._tsr_render_pages(doc, pageHeightPx));
-    const paintCss = productOf(M, doc, 'paintcss', { pageHeightPx });
+    const opts = hasH ? { pageHeightPx } : undefined;
+    const html = productOf(M, doc, 'paged', opts);
+    const paintCss = productOf(M, doc, 'paintcss', { view: 'paged', ...(hasH ? { pageHeightPx } : {}) });
+    const pageGeom = JSON.parse(productOf(M, doc, 'pagegeom', opts) || 'null');
     let container = null;
     try { container = JSON.parse(productOf(M, doc, 'container') || 'null'); } catch {}
     const diags = M.UTF8ToString(M._tsr_diags(doc));
     const diagnostics = diagnosticsOf(M, doc);
-    for (const id of ids) postMessage({ type: 'result', id, html, paintCss, container, diags, diagnostics, heightPx: 0 });
+    for (const id of ids) {
+      postMessage({ type: 'result', id, html, paintCss, pageGeom, container, diags, diagnostics, heightPx: 0 });
+    }
   } finally {
     tryFreeDoc(M, doc);
   }

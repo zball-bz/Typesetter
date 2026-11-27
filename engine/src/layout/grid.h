@@ -37,4 +37,7 @@ struct GridRow {
 std::vector<GridRow> wrapGridLine(std::string_view text, const std::vector<std::pair<u32, u32>>& hang, i32 cols,
                                   i32 latinAtoms, i32 cjkCols, const GridParams& gp);
 
+// Total column count of a logical code line using the same cluster width rules as wrapGridLine.
+i32 gridLineCols(std::string_view text, i32 cjkCols);
+
 }  // namespace tsr

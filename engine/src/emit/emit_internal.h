@@ -53,6 +53,7 @@ struct ICtx {
   StrRef copyText = 0;
   u32 copyGroup = 0;
   StrRef error = 0;  // (plan P3-16) inside an error node: its message
+  u32 insertRef = 0;  // deferred flow marker id propagated onto RunRec
 };
 
 struct InlineSink {

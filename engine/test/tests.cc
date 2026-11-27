@@ -2400,35 +2400,41 @@ static void unitPaginate() {
     return out;
   };
   using V = std::vector<std::vector<u32>>;
+  auto mkSpec = [](Su h, Su skip = 0) {
+    PageSpec s;
+    s.h = h;
+    s.footnoteSkip = skip;
+    return s;
+  };
   {  // widows and orphans relax before keep-with-next (D-Y04)
     DiagSink d;
     const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 100, PenTier::KeepWithNext),
                                              frag(200, 100, PenTier::WidowOrphan), frag(300, 100)}),
-                                   PageSpec{250, 0}, &d);
+                                   mkSpec(250, 0), &d);
     CHECK(pagesOf(pr) == (V{{0, 1}, {2, 3}}));
     CHECK(d.items.size() == 1 && std::string_view(d.items[0].code) == "keep-violated");
   }
   {  // a relaxed cut must keep something together on the next sheet
     const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 100, PenTier::WidowOrphan),
                                              frag(200, 200, PenTier::KeepWithNext)}),
-                                   PageSpec{250, 0});
+                                   mkSpec(250, 0));
     CHECK(pagesOf(pr) == (V{{0, 1}, {2}}));
   }
   {  // an atom taller than a sheet is set alone and overflows it, visibly
     DiagSink d;
-    const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 400), frag(500, 100)}), PageSpec{250, 0}, &d);
+    const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 400), frag(500, 100)}), mkSpec(250, 0), &d);
     CHECK(pagesOf(pr) == (V{{0}, {1}, {2}}) && pr.pages[1].overflow == 150 && pr.pages[0].overflow == 0);
     CHECK(d.items.size() == 1 && std::string_view(d.items[0].code) == "page-overflow");
   }
   {  // a forced break ends the sheet
     const PageResult pr = paginate(layoutOf({frag(0, 50), frag(50, 50, PenTier::Forced), frag(100, 50)}),
-                                   PageSpec{250, 0});
+                                   mkSpec(250, 0));
     CHECK(pagesOf(pr) == (V{{0}, {1, 2}}));
   }
   {  // a page float lifts to the top of its sheet; the flow moves below it
     const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 100, PenTier::Normal, kPagedMovable),
                                              frag(200, 100)}),
-                                   PageSpec{250, 0});
+                                   mkSpec(250, 0));
     CHECK(pagesOf(pr) == (V{{1, 0}, {2}}));
     CHECK(pr.pages[0].bands[0].yShift == -100 && pr.pages[0].bands[1].yShift == 100);
   }
@@ -2436,7 +2442,7 @@ static void unitPaginate() {
      // flow closes over the room it left (plan P3-15)
     const PageResult pr = paginate(layoutOf({frag(0, 200), frag(200, 100, PenTier::Normal, kPagedMovable),
                                              frag(300, 20)}),
-                                   PageSpec{250, 0});
+                                   mkSpec(250, 0));
     CHECK(pagesOf(pr) == (V{{0, 2}, {1}}));  // carried to the top of sheet 2
     CHECK(pr.pages[0].bands[1].yShift == -100 && pr.pages[1].bands[0].lo == 1 && pr.pages[1].bands[0].yShift == 0);
   }
@@ -2445,7 +2451,7 @@ static void unitPaginate() {
     const PageResult pr =
         paginate(layoutOf({frag(0, 50), frag(50, 40, PenTier::Normal, kPagedMovable | kPagedBottom), frag(90, 50),
                            frag(140, 60, PenTier::Normal, kPagedMovable | kPagedPage), frag(200, 50)}),
-                 PageSpec{300, 0});
+                 mkSpec(300, 0));
     CHECK(pagesOf(pr) == (V{{0, 2, 4, 1}, {3}}));
     CHECK(pr.pages[0].bands[3].yShift == 260 - 50 && pr.pages[0].bands[1].yShift == -40 &&
           pr.pages[0].bands[2].yShift == -100 && pr.pages[1].bands[0].yShift == 0);
@@ -2453,7 +2459,7 @@ static void unitPaginate() {
   {  // a footnote insert goes to the bottom of its reference's sheet
     Fragment ins = frag(1000, 50, PenTier::Normal, kPagedInsert);
     ins.insertAt = 100;
-    const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 100), ins}), PageSpec{300, 10});
+    const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 100), ins}), mkSpec(300, 10));
     CHECK(pagesOf(pr) == (V{{0, 1, 2}}));
     CHECK(pr.pages[0].bands[2].yShift == 250 - 1000);  // at 300 - 60 + 10
   }
@@ -2464,7 +2470,7 @@ static void unitPaginate() {
     a.insertAt = 0;
     b.insertAt = 300;
     const PageResult pr = paginate(layoutOf({frag(0, 100), frag(100, 100), frag(200, 100), frag(300, 100), sep, a, b}),
-                                   PageSpec{300, 10});
+                                   mkSpec(300, 10));
     CHECK(pagesOf(pr) == (V{{0, 1, 4, 5}, {2, 3, 4, 6}}));
     CHECK(pr.pages[0].bands[2].repeat && pr.pages[0].bands[2].yShift == 230 - 900 &&
           pr.pages[0].bands[3].yShift == 250 - 1000);  // the rule at 300 - 70, the insert below it
@@ -2473,7 +2479,7 @@ static void unitPaginate() {
   {  // a table's header rows repeat atop its continuation sheet
     std::vector<Fragment> t = {frag(0, 50, PenTier::Normal, kPagedHeader), frag(50, 100), frag(150, 100)};
     for (Fragment& f : t) f.table = 5;
-    const PageResult pr = paginate(layoutOf(t), PageSpec{160, 0});
+    const PageResult pr = paginate(layoutOf(t), mkSpec(160, 0));
     CHECK(pagesOf(pr) == (V{{0, 1}, {0, 2}}));
     CHECK(pr.pages[1].bands[0].repeat && pr.pages[1].bands[0].yShift == 150 && pr.pages[1].bands[1].yShift == 50);
   }
@@ -6304,6 +6310,497 @@ static void unitPhase3AMath(const fs::path& root) {
   }
 }
 
+static void unitPhase3B(const fs::path& root) {
+  using Arg = OpBuilder2A::Arg;
+  auto hasDiagCode = [](const DiagSink& ds, std::string_view code) {
+    for (const Diag& d : ds.items)
+      if (std::string_view(d.code) == code) return true;
+    return false;
+  };
+  auto frag = [](i64 y, Su h, PenTier t = PenTier::Normal, u8 paged = 0) {
+    Fragment f;
+    f.y = (Su)y;
+    f.height = h;
+    f.brk = t;
+    f.paged = paged;
+    f.srcSpan = Span{(u32)y, (u32)(y + 1)};
+    return f;
+  };
+  auto layoutOf = [](std::vector<Fragment> lines, std::vector<u32> insertRefs = {}) {
+    LayoutResult lr;
+    ParaFrame fr;
+    fr.lines = std::move(lines);
+    fr.insertRefs = std::move(insertRefs);
+    lr.paras.push_back(std::move(fr));
+    return lr;
+  };
+
+  // 1. Table safety (>128 col clamp) and boxOf whitespace skipping
+  {
+    OpBuilder2A B;
+    std::vector<u64> cells;
+    for (int c = 0; c < 140; c++) cells.push_back(B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text("x")})}));
+    u64 row = B.node(Kind::trow, {}, cells);
+    u64 tbl = B.node(Kind::table, {Arg::N(ArgK::cols, 140.0)}, {row});
+    B.emit(tbl);
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":600}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+    CHECK(typesetWithMock(doc) && !doc.render().empty());
+    CHECK(doc.boxtree.tops.size() == 1 && doc.boxtree.tops[0].tables.size() == 1);
+    CHECK(doc.boxtree.tops[0].tables[0].cols.size() <= 128);
+    for (const CellPlace& cp : doc.boxtree.tops[0].tables[0].place) CHECK(cp.col + cp.colspan <= 128);
+
+    // Leading whitespace before nested block inside box container is skipped without phantom blank para
+    OpBuilder2A BW;
+    u64 boxChild = BW.node(Kind::para, {}, {BW.text("InnerBlock")});
+    u64 q = BW.node(Kind::quote, {}, {BW.text("   \t  "), boxChild});
+    BW.emit(q);
+    std::string wops = BW.finish();
+    Doc wdoc;
+    CHECK(wdoc.configure(R"({"host":{"width":400}})") == 0);
+    CHECK(wdoc.ingest((const u8*)wops.data(), wops.size()) && typesetWithMock(wdoc));
+    const std::string html = wdoc.product("html");
+    CHECK(html.find("InnerBlock") != std::string::npos);
+    CHECK(wdoc.layout.paras.size() == 1);
+  }
+
+  // 2. intrinsic() Image (no 1e6 blowup) and Grid (gridLineCols real width)
+  {
+    CHECK(gridLineCols("abcdef", 2) == 6);
+    CHECK(gridLineCols("\xE6\x88\x91" "a", 2) == 3);  // "我a" = 2 + 1 cols
+    OpBuilder2A B;
+    u64 imgCell = B.node(Kind::tcell, {}, {B.node(Kind::image, {Arg::S(ArgK::src, "x.png"), Arg::N(ArgK::w, 60.0), Arg::N(ArgK::h, 40.0)}, {})});
+    u64 codeCell = B.node(Kind::tcell, {}, {B.node(Kind::codeblock, {}, {B.text("WideAutoCodeCell12345")})});
+    u64 row = B.node(Kind::trow, {}, {imgCell, codeCell});
+    u64 tbl = B.node(Kind::table, {Arg::S(ArgK::tracks, "auto,1fr")}, {row});
+    B.emit(tbl);
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":500}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    CHECK(doc.layout.paras.size() == 1);
+    const ParaFrame& pf = doc.layout.paras[0];
+    bool foundImg = false, foundCode = false;
+    for (const Fragment& f : pf.lines) {
+      if (f.kind == FragKind::Image) {
+        foundImg = true;
+        CHECK(f.width > 0 && f.width < suRoundPx(1000.0));
+      }
+      if (f.kind == FragKind::CodeRow) {
+        foundCode = true;
+        CHECK(f.width > suRoundPx(40.0));
+      }
+    }
+    CHECK(foundImg && foundCode);
+
+    // Reverse track order: auto CodeRow column gets real measured width (> 40px), not 1px
+    OpBuilder2A B2;
+    u64 cAuto = B2.node(Kind::tcell, {}, {B2.node(Kind::codeblock, {}, {B2.text("WideAutoCodeCell12345")})});
+    u64 cFill = B2.node(Kind::tcell, {}, {B2.node(Kind::para, {}, {B2.text("fill")})});
+    B2.emit(B2.node(Kind::table, {Arg::S(ArgK::tracks, "auto,1fr")}, {B2.node(Kind::trow, {}, {cAuto, cFill})}));
+    std::string ops2 = B2.finish();
+    Doc doc2;
+    CHECK(doc2.configure(R"({"host":{"width":500}})") == 0);
+    CHECK(doc2.ingest((const u8*)ops2.data(), ops2.size()) && typesetWithMock(doc2));
+    bool foundAutoCode = false;
+    for (const Fragment& f : doc2.layout.paras[0].lines) {
+      if (f.kind == FragKind::CodeRow) {
+        foundAutoCode = true;
+        CHECK(f.width > suRoundPx(40.0));
+      }
+    }
+    CHECK(foundAutoCode);
+  }
+
+  // 3. tracks() over-100% percentage columns and frs == 0 (no NaN / negative / div-by-zero)
+  {
+    for (const char* tr : {"80%,80%,1fr", "0fr,0fr"}) {
+      OpBuilder2A B;
+      u64 c0 = B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text("Alpha")})});
+      u64 c1 = B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text("Beta")})});
+      std::vector<u64> rowCells = {c0, c1};
+      if (std::string_view(tr).find("1fr") != std::string_view::npos)
+        rowCells.push_back(B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text("Gamma")})}));
+      B.emit(B.node(Kind::table, {Arg::S(ArgK::tracks, tr)}, {B.node(Kind::trow, {}, rowCells)}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.configure(R"({"host":{"width":360}})") == 0);
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(doc.layout.docHeightSu > 0 && !doc.layout.paras.empty());
+      for (const Fragment& f : doc.layout.paras[0].lines) {
+        CHECK(f.width >= 0 && f.height >= 0 && f.left >= 0);
+      }
+      CHECK(!doc.render().empty());
+    }
+  }
+
+  // 4. Two-pass valign (bottom/middle) with rowspan > 1 completing on row 1
+  {
+    OpBuilder2A B;
+    u64 pTall = B.node(Kind::para, {}, {B.text("Tall line one. Tall line two. Tall line three. Tall line four. Tall line five. Tall line six.")});
+    u64 r0c0 = B.node(Kind::tcell, {Arg::N(ArgK::rowspan, 2.0)}, {pTall});
+    u64 r0c1 = B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text("r0c1")})});
+    u64 r1c1 = B.node(Kind::tcell, {Arg::S(ArgK::valign, "bottom")}, {B.node(Kind::para, {}, {B.text("r1bottom")})});
+    u64 r1c1Top = B.node(Kind::tcell, {Arg::S(ArgK::valign, "top")}, {B.node(Kind::para, {}, {B.text("r1top")})});
+    u64 tbl = B.node(Kind::table, {Arg::S(ArgK::tracks, "80px,120px,120px")},
+                     {B.node(Kind::trow, {}, {r0c0, r0c1, B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text("r0c2")})})}),
+                      B.node(Kind::trow, {}, {r1c1, r1c1Top})});
+    B.emit(tbl);
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":400}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const std::string dl = doc.product("html");
+    CHECK(dl.find("r1bottom") != std::string::npos);
+    Su yBot = 0, yTop = 0;
+    for (const Fragment& f : doc.layout.paras[0].lines) {
+      if (f.gridCell == 3) yBot = f.y;
+      if (f.gridCell == 4) yTop = f.y;
+    }
+    CHECK(yBot > yTop);
+  }
+
+  // 5. Atomic multi-row table header (header: 2) repeats on continuation sheet without duplicate header row
+  {
+    OpBuilder2A B;
+    auto mkRow = [&](std::string_view a, std::string_view b) {
+      return B.node(Kind::trow, {},
+                    {B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text(a)})}),
+                     B.node(Kind::tcell, {}, {B.node(Kind::para, {}, {B.text(b)})})});
+    };
+    std::vector<u64> rows;
+    rows.push_back(mkRow("H1A", "H1B"));
+    rows.push_back(mkRow("H2A", "H2B"));
+    for (int r = 0; r < 10; r++) rows.push_back(mkRow("BodyRow", std::to_string(r)));
+    B.emit(B.node(Kind::table, {Arg::N(ArgK::cols, 2.0), Arg::N(ArgK::header, 2.0)}, rows));
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":360}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const PageResult pr = paginate(doc.layout, [&] {
+      PageSpec s;
+      s.h = suRoundPx(140.0);
+      return s;
+    }());
+    CHECK(pr.pages.size() >= 2);
+    CHECK(!pr.pages[0].bands.empty() && !pr.pages[0].bands[0].repeat);
+    // Count repeated header fragments on sheet 2: both H1 and H2 rows repeat atomically in 1 header band
+    u32 repFrags = 0;
+    for (const PageBand& bd : pr.pages[1].bands)
+      if (bd.repeat) repFrags += (bd.hi - bd.lo);
+    CHECK(repFrags >= 2);
+  }
+
+  // 6. ExclusionMap clearY/place with indented para beside side float & RAII keep/shrink guards
+  {
+    OpBuilder2A B;
+    u64 fl = B.node(Kind::styled, {Arg::S(ArgK::placeFloat, "left")},
+                    {B.node(Kind::para, {}, {B.text("SideFloatBoxText")})});
+    u64 h = B.node(Kind::heading, {Arg::N(ArgK::level, 2.0), Arg::B(ArgK::keepWithNext, true)},
+                   {B.text("HeadingAfterFloat")});
+    u64 p = B.node(Kind::para, {Arg::S(ArgK::blockIndent, "32px")},
+                   {B.text("Indented paragraph text beside the left float should still have positive measure and wrap cleanly.")});
+    B.emit(fl);
+    B.emit(h);
+    B.emit(p);
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":320}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    for (const ParaFrame& pf : doc.layout.paras)
+      for (const Fragment& f : pf.lines) CHECK(f.width >= 0);
+    // RAII guard test on synthetic paginate: heading (Normal before it, KeepWithNext after it)
+    // followed by a side float stays tied to the flow line after the float onto sheet 2.
+    std::vector<Fragment> fs = {
+        frag(0, 120),
+        frag(120, 60, PenTier::Normal),
+        frag(180, 70, PenTier::Normal, kPagedMovable | kPagedSideFloat),
+        frag(180, 60, PenTier::KeepWithNext),
+    };
+    const PageResult pr = paginate(layoutOf(fs), [&] {
+      PageSpec s;
+      s.h = 200;
+      return s;
+    }());
+    CHECK(pr.pages.size() >= 2);
+    // Heading (index 1) must move onto sheet 2 with line 3 rather than standing orphaned on sheet 1
+    bool hOn1 = false, hOn2 = false;
+    for (const PageBand& bd : pr.pages[0].bands)
+      if (bd.lo <= 1 && 1 < bd.hi) hOn1 = true;
+    for (const PageBand& bd : pr.pages[1].bands)
+      if (bd.lo <= 1 && 1 < bd.hi) hOn2 = true;
+    CHECK(!hOn1 && hOn2);
+  }
+
+  // 7. Inline link wrapping image/math/raw + id/syn/copy preservation + clampSu + kFragKindCount
+  {
+    static_assert(kFragKindCount == 7);
+    CHECK(clampSu((i64)1 << 50) == (Su)(INT32_MAX / 2));
+    CHECK(clampSu(-((i64)1 << 50)) == (Su)(INT32_MIN / 2));
+
+    OpBuilder2A B;
+    u64 img = B.node(Kind::image,
+                     {Arg::S(ArgK::src, "w.png"), Arg::N(ArgK::w, 30.0), Arg::N(ArgK::h, 20.0),
+                      Arg::S(ArgK::label, "img-id"), Arg::S(ArgK::syn, "badge"),
+                      Arg::S(ArgK::copy, "replace:altcopy")},
+                     {});
+    u64 lnkImg = B.node(Kind::link, {Arg::S(ArgK::url, "https://example.com/img")}, {img});
+    u64 mth = B.node(Kind::mathinline,
+                     {Arg::S(ArgK::src, "x^2"), Arg::S(ArgK::label, "m-id"), Arg::S(ArgK::syn, "msyn"),
+                      Arg::S(ArgK::copy, "replace:x2")},
+                     {});
+    u64 lnkMth = B.node(Kind::link, {Arg::S(ArgK::url, "https://example.com/math")}, {mth});
+    u64 rawInl = B.node(Kind::raw,
+                        {Arg::S(ArgK::html, "<b>R</b>"), Arg::N(ArgK::w, 16.0), Arg::N(ArgK::h, 14.0),
+                         Arg::S(ArgK::label, "r-id"), Arg::S(ArgK::syn, "rsyn"),
+                         Arg::S(ArgK::copy, "replace:rawtxt")},
+                        {});
+    B.emit(B.node(Kind::para, {}, {B.text("See "), lnkImg, B.text(" and "), lnkMth, B.text(" and "), rawInl}));
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":420},"render":{"allowRawHtml":true}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const std::string html = doc.product("html");
+    CHECK(html.find("href=\"https://example.com/img\"") != std::string::npos);
+    CHECK(html.find("href=\"https://example.com/math\"") != std::string::npos);
+    CHECK(html.find("data-syn=\"badge\"") != std::string::npos);
+    CHECK(html.find("data-copy=\"altcopy\"") != std::string::npos);
+    CHECK(html.find("id=\"img-id\"") != std::string::npos || html.find("img-id") != std::string::npos);
+    CHECK(html.find("id=\"m-id\"") != std::string::npos || html.find("m-id") != std::string::npos);
+    CHECK(html.find("id=\"r-id\"") != std::string::npos || html.find("r-id") != std::string::npos);
+    CHECK(!hasDiagCode(doc.diags, "render-attr"));
+  }
+
+  // 8. resolvePageBox & Doc::pageGeomJson (presets, legacy empty page.size, mirrored inner/outer, running subtractions)
+  {
+    Doc legacy;
+    CHECK(legacy.configure(R"({"page":{"width":500,"height":700,"margin":40}})") == 0);
+    const PageBoxGeom lg = legacy.pageGeom();
+    CHECK(lg.printableW == 500.0 && lg.printableH == 700.0 && lg.sheetW == 580.0 && lg.sheetH == 780.0);
+    CHECK(!lg.mirrored && lg.bodyAvailH == 700.0);
+
+    Doc book;
+    CHECK(book.configure(R"({"page":{"size":"A4","margins":{"top":"20px","bottom":"30px","inner":"50px","outer":"25px"},"header":{"left":"{section}"},"footer":{"center":"{page}"}}})") == 0);
+    const PageBoxGeom bg = book.pageGeom();
+    CHECK(bg.mirrored && std::abs(bg.sheetW - 793.7) < 0.01 && std::abs(bg.sheetH - 1122.52) < 0.01);
+    CHECK(std::abs(bg.printableW - (793.7 - 75.0)) < 0.01 && std::abs(bg.printableH - (1122.52 - 50.0)) < 0.01);
+    CHECK(bg.headerH > 0.0 && bg.footerH > 0.0);
+    CHECK(std::abs(bg.bodyAvailH - (bg.printableH - bg.headerH - bg.headerGap - bg.footerH - bg.footerGap)) < 0.01);
+    CHECK(book.product("pagegeom").find("\"mirrored\":true") != std::string::npos);
+
+    Doc land;
+    CHECK(land.configure(R"({"page":{"size":"Letter landscape"}})") == 0);
+    const PageBoxGeom lng = land.pageGeom();
+    CHECK(std::abs(lng.sheetW - 1056.0) < 0.01 && std::abs(lng.sheetH - 816.0) < 0.01);
+  }
+
+  // 9. media: paged host-measured box converges via setPaged(true) + host boxes provider
+  {
+    OpBuilder2A B;
+    B.emit(B.node(Kind::para, {}, {B.text("Always visible flow.")}));
+    u64 pagedDelta = B.node(Kind::styled, {Arg::S(ArgK::media, "paged")}, {});
+    B.emit(B.node(Kind::group, {Arg::S(ArgK::role, "note"), Arg::NodeRef(ArgK::style, pagedDelta)},
+                  {B.node(Kind::raw,
+                          {Arg::S(ArgK::html, "<div id='ph'>PagedRaw</div>"), Arg::N(ArgK::h, 20.0),
+                           Arg::S(ArgK::measure, "host")},
+                          {})}));
+    B.emit(B.node(Kind::para, {}, {B.text("Trailing flow.")}));
+    std::string ops = B.finish();
+    ProviderSet prov = mockProviders();
+    prov.boxes = [](BoxKind kind, std::string_view ref, double availPx, double& w, double& h, double& baseline) {
+      if (kind == BoxKind::Html && ref.find("PagedRaw") != std::string_view::npos) {
+        w = availPx;
+        h = baseline = 120.0;
+        return true;
+      }
+      w = availPx;
+      h = baseline = 24.0;
+      return true;
+    };
+
+    Doc web;
+    CHECK(web.configure(R"({"host":{"width":400},"render":{"allowRawHtml":true}})") == 0);
+    CHECK(web.ingest((const u8*)ops.data(), ops.size()) && driveToCompletion(web, prov));
+    CHECK(web.product("html").find("PagedRaw") == std::string::npos);
+
+    Doc pagedDoc;
+    CHECK(pagedDoc.configure(R"({"host":{"width":400},"render":{"allowRawHtml":true}})") == 0);
+    CHECK(pagedDoc.ingest((const u8*)ops.data(), ops.size()));
+    pagedDoc.setPaged(true);
+    CHECK(driveToCompletion(pagedDoc, prov));
+    const std::string pg = pagedDoc.renderPaged(400.0);
+    CHECK(pg.find("PagedRaw") != std::string::npos && pg.find("height:120px") != std::string::npos);
+  }
+
+  // 10. Running headers & footers: {section}/{page}/{pages}, skipFirst, skipChapterStart, truncation, Web omission & Reentrant
+  if (!root.empty()) {
+    OpBuilder2A B;
+    B.emit(B.node(Kind::heading, {Arg::N(ArgK::level, 1.0)}, {B.text("Chapter Alpha")}));
+    for (int k = 0; k < 5; k++)
+      B.emit(B.node(Kind::para, {}, {B.text("Paragraph text filling sheet one to force multiple sheets for headers.")}));
+    B.emit(B.node(Kind::heading, {Arg::N(ArgK::level, 2.0)},
+                  {B.text("AnExtraordinarilyLongSectionHeadingTitleDesignedToOverflowTheRunningHeaderSlot")}));
+    for (int k = 0; k < 5; k++)
+      B.emit(B.node(Kind::para, {}, {B.text("Paragraph text under subsection so continuation sheet carries truncated section header.")}));
+    std::string ops = B.finish();
+
+    Doc doc;
+    CHECK(doc.configure(R"({"host":{"width":220},"page":{"width":220,"height":170,"header":{"left":"{section}","right":"{page}/{pages}","skipFirst":true,"skipChapterStart":true},"footer":{"center":"Pg {page}"}}})") == 0);
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    // Reentrant invariant: Stage::Measure already satisfied all running needs
+    CHECK(doc.pendingRequests().empty());
+    const std::string webHtml = doc.product("html");
+    CHECK(webHtml.find("tsr-page-header") == std::string::npos);
+    CHECK(webHtml.find("tsr-page-footer") == std::string::npos);
+
+    const std::string pagedHtml = doc.renderPaged(0.0);
+    CHECK(doc.pendingRequests().empty());
+    CHECK(pagedHtml.find("tsr-page-header") != std::string::npos);
+    CHECK(pagedHtml.find("tsr-page-footer") != std::string::npos);
+    CHECK(pagedHtml.find("Pg 1") != std::string::npos);
+    // Page 0 has Chapter Alpha heading -> header omitted (skipFirst + skipChapterStart); later sheet carries header with ellipsis
+    CHECK(pagedHtml.find("\xE2\x80\xA6") != std::string::npos);
+    CHECK(!hasDiagCode(doc.diags, "render-attr"));
+  }
+
+  // 11. Footnotes (stable insertId, float-pinned, multi-page split reading order, indivisible footnote-overflow)
+  {
+    auto mkIns = [&](i64 y, Su h, u32 id, u32 at = 99999) {
+      Fragment f = frag(y, h, PenTier::Normal, kPagedInsert);
+      f.insertId = id;
+      f.insertAt = at;
+      return f;
+    };
+    auto mkRefLine = [&](i64 y, Su h, std::vector<u32> refs, PenTier t = PenTier::Normal, u8 paged = 0) {
+      Fragment f = frag(y, h, t, paged);
+      f.insertRef0 = 0;
+      f.insertRefN = (u32)refs.size();
+      return f;
+    };
+
+    // (a) Stable insertId ignores stale span insertAt, and float-pinned footnote follows lifted float to sheet 2
+    {
+      LayoutResult lr;
+      ParaFrame pf;
+      Fragment f0 = frag(0, 120);
+      Fragment f1 = frag(120, 100, PenTier::Normal, kPagedMovable);
+      f1.insertRef0 = 0;
+      f1.insertRefN = 1;  // float owns insertId 42
+      Fragment f2 = frag(220, 40);
+      Fragment ins = mkIns(500, 30, 42, 0 /* bogus span=0! */);
+      pf.insertRefs = {42};
+      pf.lines = {f0, f1, f2, ins};
+      lr.paras.push_back(std::move(pf));
+      PageSpec s;
+      s.h = 180;
+      s.footnoteSkip = 10;
+      const PageResult pr = paginate(lr, s);
+      CHECK(pr.pages.size() == 2);
+      // f1 (movable, h=100) cannot fit on sheet 1 (120+100 > 180); f2 (h=40) fills hole -> float & its insert land on sheet 2
+      bool insOnSheet1 = false, f1OnSheet2 = false, insOnSheet2 = false;
+      for (const PageBand& bd : pr.pages[0].bands)
+        if (bd.lo == 3) insOnSheet1 = true;
+      for (const PageBand& bd : pr.pages[1].bands) {
+        if (bd.lo == 1) f1OnSheet2 = true;
+        if (bd.lo == 3) insOnSheet2 = true;
+      }
+      CHECK(!insOnSheet1 && f1OnSheet2 && insOnSheet2);
+    }
+
+    // (b) Multi-page split footnote + carriedInserts reading order (older leftover before newly split group)
+    {
+      LayoutResult lr;
+      ParaFrame pf;
+      pf.insertRefs = {1, 2, 3};
+      Fragment l0 = frag(0, 100);
+      l0.insertRef0 = 0;
+      l0.insertRefN = 2;  // refs {1, 2} on sheet 1
+      Fragment l1 = frag(100, 100);
+      l1.insertRef0 = 2;
+      l1.insertRefN = 3;  // ref {3} on sheet 2
+      Fragment g1a = mkIns(1000, 60, 1);
+      Fragment g1b = mkIns(1060, 60, 1);
+      Fragment g1c = mkIns(1120, 60, 1);
+      Fragment g1d = mkIns(1180, 60, 1);
+      Fragment g2a = mkIns(1240, 60, 2);
+      Fragment g3a = mkIns(1300, 60, 3);
+      pf.lines = {l0, l1, g1a, g1b, g1c, g1d, g2a, g3a};
+      lr.paras.push_back(std::move(pf));
+      PageSpec s;
+      s.h = 260;
+      s.footnoteSkip = 10;
+      const PageResult pr = paginate(lr, s);
+      // Collect insert box indices in order of appearance across sheets
+      std::vector<u32> seenIns;
+      for (const Page& pg : pr.pages)
+        for (const PageBand& bd : pg.bands)
+          if (bd.lo >= 2) seenIns.push_back(bd.lo);
+      CHECK((seenIns == std::vector<u32>{2, 3, 4, 5, 6, 7}));
+    }
+
+    // (c) Indivisible oversized footnote pushes off non-empty sheet or emits footnote-overflow without deadlocking
+    {
+      LayoutResult lr;
+      ParaFrame pf;
+      pf.insertRefs = {7};
+      Fragment l0 = frag(0, 60);
+      l0.insertRef0 = 0;
+      l0.insertRefN = 1;
+      Fragment hugeIns = mkIns(500, 250, 7);
+      pf.lines = {l0, hugeIns};
+      lr.paras.push_back(std::move(pf));
+      DiagSink ds;
+      PageSpec s;
+      s.h = 200;
+      s.footnoteSkip = 10;
+      const PageResult pr = paginate(lr, s, &ds);
+      CHECK(!pr.pages.empty() && pr.pages[0].overflow > 0);
+      CHECK(hasDiagCode(ds, "footnote-overflow"));
+    }
+    (void)mkRefLine;
+  }
+
+  // 12. Cross-page controls: carriedH > H floats draining over multiple sheets & kPagedFrame - rem clipping
+  {
+    // Multi-sheet carried floats draining across 2+ sheets without squeezing onto one sheet
+    {
+      std::vector<Fragment> fs = {
+          frag(0, 150),
+          frag(150, 200, PenTier::Normal, kPagedMovable),
+          frag(350, 200, PenTier::Normal, kPagedMovable),
+          frag(550, 40),
+      };
+      PageSpec s;
+      s.h = 240;
+      const PageResult pr = paginate(layoutOf(fs), s);
+      CHECK(pr.pages.size() == 3);
+      for (const Page& pg : pr.pages) CHECK(pg.overflow == 0);
+    }
+
+    // Cross-page kPagedFrame over a lifted float (rem > 0) clips cleanly inside sheet and shifts by -rem
+    {
+      Fragment frame = frag(0, 220, PenTier::Normal, kPagedFrame);
+      Fragment f0 = frag(0, 80);
+      Fragment lifted = frag(80, 70, PenTier::Normal, kPagedMovable);
+      Fragment f1 = frag(150, 70);
+      PageSpec s;
+      s.h = 160;
+      const PageResult pr = paginate(layoutOf({frame, f0, lifted, f1}), s);
+      CHECK(pr.pages.size() >= 1);
+      bool sawClippedFrame = false;
+      for (const PageBand& bd : pr.pages[0].bands) {
+        if (bd.lo == 0 && bd.clipped) {
+          sawClippedFrame = true;
+          CHECK(bd.clipHeight <= s.h);
+        }
+      }
+      CHECK(sawClippedFrame);
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -6346,6 +6843,7 @@ int main(int argc, char** argv) {
   unitBreakSemantics();
   unitPhase3AContent(fs::path(root));
   unitPhase3AMath(fs::path(root));
+  unitPhase3B(fs::path(root));
 
   if (root.empty()) {
     printf("%s\n", failures ? "UNIT FAILURES" : "unit ok (no fixture root given)");

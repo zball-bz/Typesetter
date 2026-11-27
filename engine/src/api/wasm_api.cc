@@ -426,9 +426,8 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
       if (!d->doc.done(Stage::SoftBreak)) return kEmptyBin;
       d->productOut += d->doc.renderSemanticCss();
     } else if (view == "paged" || pageHeightPx > 0) {
-      const double ph = pageHeightPx > 0 ? pageHeightPx : d->doc.cfg.pageHeightPx;
-      if (!d->doc.done(Stage::Layout) || ph <= 0) return kEmptyBin;
-      d->productOut += d->doc.renderPagedCss(ph);
+      if (!d->doc.done(Stage::Layout)) return kEmptyBin;
+      d->productOut += d->doc.renderPagedCss(pageHeightPx);
     } else if (view == "screen") {
       if (!d->doc.done(Stage::Layout)) return kEmptyBin;
       d->productOut += d->doc.renderPaintCss();
@@ -436,7 +435,8 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
       d->productOut += d->doc.product(name);
     }
   } else if (d->doc.productReady(name)) {
-    if (name == "paged" && pageHeightPx > 0) d->productOut += d->doc.renderPaged(pageHeightPx);
+    if (name == "paged") d->productOut += d->doc.renderPaged(pageHeightPx);
+    else if (name == "pagegeom") d->productOut += d->doc.pageGeomJson(pageHeightPx);
     else d->productOut += d->doc.product(name);
   }
   const u32 n = (u32)d->productOut.size() - 4;
@@ -480,6 +480,28 @@ TSR_EXPORT const char* tsr2_render_fragment(WasmDoc* d, const char* label) {
 TSR_EXPORT void tsr_set_width(WasmDoc* d, double widthPx) {
   if (!d || !std::isfinite(widthPx) || widthPx <= 0) return;
   configure1(d, "host", "width", jnum(widthPx));
+}
+
+TSR_EXPORT void tsr2_set_paged(WasmDoc* d, int paged) {
+  if (d) d->doc.setPaged(paged != 0);
+}
+
+TSR_EXPORT const char* tsr2_render_paged(WasmDoc* d, const char* optsJson) {
+  if (!d) return "";
+  double pageHeightPx = 0.0;
+  if (optsJson && *optsJson) {
+    JsonValue ov;
+    JsonReader rd;
+    if (!rd.parse(optsJson, ov) || ov.t != JsonValue::T::Obj) return "";
+    if (const JsonValue* h = ov.get("pageHeightPx")) {
+      if (h->t != JsonValue::T::Num || !std::isfinite(h->num) || h->num < kMinPageHeightPx ||
+          h->num > kMaxPageHeightPx)
+        return "";
+      pageHeightPx = h->num;
+    }
+  }
+  d->htmlOut = d->doc.renderPaged(pageHeightPx);
+  return d->htmlOut.c_str();
 }
 
 // Paged print rendering (pages-design.md §2): requires a converged typeset

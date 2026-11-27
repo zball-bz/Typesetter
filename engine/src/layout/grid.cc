@@ -120,4 +120,14 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
   return rows;
 }
 
+i32 gridLineCols(std::string_view text, i32 cjkCols) {
+  i32 cols = 0;
+  for (u32 p = 0; p < (u32)text.size();) {
+    const u32 q = gridClusterEnd(text, p);
+    cols += isClusterGridWide(text.substr(p, q - p)) ? cjkCols : 1;
+    p = q;
+  }
+  return cols;
+}
+
 }  // namespace tsr

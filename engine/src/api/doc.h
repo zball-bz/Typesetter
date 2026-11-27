@@ -97,6 +97,8 @@ struct Doc {
   // ---- stage model (plan P1-03; stages.def) --------------------------------
   int validThrough = -1;
   u64 layoutEpoch_ = 0;
+  bool pagedLayout_ = false;
+  StyleId runningStyle_ = ~0u;
   Key128 paintCacheKey_{}, paintDlKey_{}, pageCacheKey_{};
   bool paintHtmlValid_ = false, paintDlValid_ = false, pagedHtmlValid_ = false, semCssValid_ = false;
   double pageCacheHeight_ = 0;
@@ -214,13 +216,19 @@ struct Doc {
   std::string referencesJson() const;
   std::string docinfoJson() const;
   std::string containerJson() const;
-  std::string renderPaged(double pageHeightPx);
+  void setPaged(bool paged);
+  bool hasRunningHeaders() const;
+  StyleId ensureRunningStyle();
+  void collectRunningMeasureNeeds(MeasureRequest& mr);
+  PageBoxGeom pageGeom(double overrideHeightPx = 0.0) const;
+  std::string pageGeomJson(double overrideHeightPx = 0.0) const;
+  std::string renderPaged(double pageHeightPx = 0.0);
 
   SemanticMath semanticMath();
   std::string renderFallback();
   std::string renderPaintCss();
   std::string renderSemanticCss();
-  std::string renderPagedCss(double pageHeightPx);
+  std::string renderPagedCss(double pageHeightPx = 0.0);
   std::string renderFragment(std::string_view label);
   std::string renderCss();
   void reportWriterDefects();

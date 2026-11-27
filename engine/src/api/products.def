@@ -37,6 +37,7 @@ PRODUCT(container, Layout)
 PRODUCT(diags, Compile)
 PRODUCT(diagnostics, Compile)  // (plan P3-37) the diagnostics as JSON, for hosts
 PRODUCT(settings, Compile)
+PRODUCT(pagegeom, Compile)     // Spec 04 §5.3.1: resolved sheet, margins, printable box & running bands
 PRODUCT(references, SoftBreak)
 PRODUCT(docinfo, SoftBreak)
 PRODUCT(labels, SoftBreak)  // (plan P3-31) its labels for the other documents of its project

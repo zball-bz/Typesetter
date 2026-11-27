@@ -44,8 +44,11 @@ export function auditTypeset(root) {
       if (getComputedStyle(el).position === 'absolute') continue;
       // one engine-defined fragment: a formula, an inline raw box (its own
       // lines are its content's, plan P3-28)
-      if (el.dataset.syn === 'math' || el.dataset.syn === 'raw') {
-        const r = el.getBoundingClientRect();
+      const obj = el.tagName === 'A' ? el.querySelector('.tsr-math, .tsr-iraw, .tsr-iimg') : null;
+      if (el.dataset.syn === 'math' || el.dataset.syn === 'raw' ||
+          el.classList.contains('tsr-math') || el.classList.contains('tsr-iraw') || el.classList.contains('tsr-iimg') ||
+          obj) {
+        const r = (obj ?? el).getBoundingClientRect();
         if (r.width > 0 && r.height > 0) rects.push(r);
         continue;
       }
@@ -165,7 +168,8 @@ export function auditTypeset(root) {
   };
   for (const line of root.querySelectorAll('.tsr-line')) {
     const kids = [...line.children].filter((e) => !e.classList.contains('tsr-marker') && e.dataset.syn !== 'anchor');
-    if (!kids.length || !kids.every((e) => e.classList.contains('tsr-r') && !e.classList.contains('tsr-sp'))) continue;
+    if (!kids.length || line.querySelector('.tsr-iimg, .tsr-math, .tsr-iraw') ||
+        !kids.every((e) => e.classList.contains('tsr-r') && !e.classList.contains('tsr-sp'))) continue;
     const probe = document.createElement('span');
     probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
     line.insertBefore(probe, line.firstChild);

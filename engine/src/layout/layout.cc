@@ -142,7 +142,7 @@ struct LineStream {
 // end or a forced break is a real boundary); Overfull lines set at the
 // shrink limit. Returns the cursor after the last line.
 i64 materializeLines(const LineStream& s, const LinePolicy& pol, const MetricStore& metrics, const LayoutSettings& cfg,
-                     Su baseLeading, i64 y, std::vector<Fragment>& out) {
+                     Su baseLeading, i64 y, std::vector<Fragment>& out, std::vector<u32>* outInsertRefs = nullptr) {
   u32 prev = 0;
   bool first = true;
   const BreakResult& br = s.br;
@@ -161,6 +161,18 @@ i64 materializeLines(const LineStream& s, const LinePolicy& pol, const MetricSto
     line.cellIdx = s.cellIdx;
     line.itemBegin = r.ilo;
     line.itemEnd = r.ihi;
+    if (outInsertRefs) {
+      line.insertRef0 = (u32)outInsertRefs->size();
+      for (u32 k = r.ilo; k < r.ihi; k++) {
+        const HItem& it = s.h.items[k];
+        if (it.k == IK::Penalty) continue;
+        const u32 iref = s.h.runs[it.run].insertRef;
+        if (iref && std::find(outInsertRefs->begin() + line.insertRef0, outInsertRefs->end(), iref) ==
+                        outInsertRefs->end())
+          outInsertRefs->push_back(iref);
+      }
+      line.insertRefN = (u32)outInsertRefs->size();
+    }
     // its slot (plan P3-08: the paragraph's shape)
     const LineSlot& slot = s.shape.at((u32)li);
     line.left = s.left + slot.left;
@@ -253,7 +265,7 @@ i64 materializeLines(const LineStream& s, const LinePolicy& pol, const MetricSto
     // line box is its content area (its face's content-height line-height),
     // so the line's baseline is its top plus its tallest ascent
     line.baseline = f.maxAsc;
-    line.y = (Su)y;
+    line.y = clampSu(y);
     y += advance;
     out.push_back(line);
   }
@@ -291,11 +303,15 @@ class ExclusionMap {
     }
   }
   // the first y at or below `y` clear of the floats that meet [x0, x1)
-  // horizontally (the whole box, D-Y02)
-  i64 clearY(i64 y, Su x0, Su x1) const {
+  // horizontally (the whole box, D-Y02), matching available()'s gap, push & xr
+  i64 clearY(i64 y, Su x0, Su x1, Su push = 0) const {
     i64 c = y;
-    for (const Box& f : v_)
-      if (f.y1 > y && f.x1 > x0 && f.x0 < x1) c = std::max(c, f.y1);
+    for (const Box& f : v_) {
+      if (f.y1 <= y) continue;
+      const Su g = f.gap >= 0 ? f.gap : gap_;
+      const bool hits = f.start ? (f.x1 + g + push > x0 && f.x0 < x1) : (f.x0 - g < x1 && f.x1 > x0);
+      if (hits) c = std::max(c, f.y1);
+    }
     return c;
   }
   // the lowest float bottom below y (y: none)
@@ -320,13 +336,15 @@ class ExclusionMap {
   // where a float box of height h, spanning [x0, x1), may stand from y: below
   // a float of its side it would overlap (a stack) and below one of the
   // other side when the column left between them is narrower than minWrap
-  i64 place(i64 y, i64 h, bool start, Su x0, Su x1, Su minWrap, Su vgap) const {
+  i64 place(i64 y, i64 h, bool start, Su x0, Su x1, Su minWrap, Su vgap, Su selfGap = -1) const {
+    const Su sg = selfGap >= 0 ? selfGap : gap_;
     for (bool moved = true; moved;) {
       moved = false;
       for (const Box& f : v_) {
         if (f.y1 <= y || f.y0 >= y + h) continue;
+        const Su fg = f.gap >= 0 ? f.gap : gap_;
         const bool blocks = f.start == start ? (f.x1 > x0 && f.x0 < x1)
-                                             : (start ? f.x0 - gap_ - (x1 + gap_) : x0 - gap_ - (f.x1 + gap_)) < minWrap;
+                                             : (start ? f.x0 - fg - (x1 + sg) : x0 - sg - (f.x1 + fg)) < minWrap;
         if (blocks) {
           y = f.y1 + vgap;
           moved = true;
@@ -400,11 +418,11 @@ class DocLayout {
       if (!shows(tree->blocks[0]) || (tree->blocks.size() > 1 && !shows(tree->blocks[1]))) topGap = 0;
       gapBefore = topGap;
       y += topGap;
-      frame.y = (Su)y;
+      frame.y = clampSu(y);
       fr = &frame;
       py = 0;
       block(0);
-      frame.h = (Su)py;
+      frame.h = clampSu(py);
       y += py;
       bool outOnly = !frame.vlist.empty() || frame.lines.empty();
       for (const VEntry& e : frame.vlist) outOnly = outOnly && e.out;
@@ -486,6 +504,17 @@ class DocLayout {
   Su gapBefore = 0;                     // the gap before the next leaf (vlist)
   std::vector<BreakResult> cellBreaks;  // the current leaf's other tracks
 
+  template <class T>
+  struct ScopedVal {
+    T& slot;
+    T prev;
+    explicit ScopedVal(T& s) : slot(s), prev(s) {}
+    ScopedVal(T& s, T next) : slot(s), prev(std::exchange(s, std::move(next))) {}
+    ~ScopedVal() { slot = std::move(prev); }
+    ScopedVal(const ScopedVal&) = delete;
+    ScopedVal& operator=(const ScopedVal&) = delete;
+  };
+
   using Fn = void (DocLayout::*)(const LayoutBlock&);
   static const Fn kLayouters[];  // the registry: one per LayouterId
   // a block by its layouter, with the trait group around it (plan P3-14):
@@ -521,7 +550,7 @@ class DocLayout {
     size_t frameAt = ~size_t(0);
     i64 frameTop = 0;
     if (b.box.framed()) {
-      if (!ctx.excl->empty() && !ctx.cell) {
+      if (!ctx.excl->empty() && !ctx.cell && !shrinking) {
         const i64 at = (i64)fr->y + py;
         const i64 c = ctx.excl->clearY(at, ctx.x0 + b.x, ctx.x0 + ctx.width - b.xr);
         if (c > at) py += c - at + gapBefore;
@@ -531,7 +560,7 @@ class DocLayout {
       f.kind = FragKind::Frame;
       f.unitIdx = firstUnit(i);
       f.boxBlock = i;
-      f.y = (Su)py;
+      f.y = clampSu(py);
       f.left = ctx.x0 + b.x;
       f.width = ctx.width - b.x - b.xr;
       f.paged = kPagedFrame;
@@ -540,26 +569,27 @@ class DocLayout {
       fr->lines.push_back(f);
       py += b.box.inset(0);
     }
-    // beside a float, narrowed to the room its top line leaves (D-Y02:
-    // only when it says so; a paragraph narrows anyway)
-    const Ctx saved = ctx;
-    if (b.tr.shrink && !ctx.excl->empty() && b.layouter != LayouterId::Paragraph) {
-      Su a = ctx.x0 + b.x, c = ctx.x0 + ctx.width - b.xr;
-      const i64 at = (i64)fr->y + py;
-      ctx.excl->available(at, at + baseLeading, a, c);
-      if (c - a >= std::min(minWrap, ctx.width)) {
-        ctx.width -= (a - (ctx.x0 + b.x)) + ((ctx.x0 + ctx.width - b.xr) - c);
-        ctx.x0 = a - b.x;
-        ctx.widthPx = suToPx(ctx.width);
-        shrinking = true;
+    {
+      // beside a float, narrowed to the room its top line leaves (D-Y02:
+      // only when it says so; a paragraph narrows anyway)
+      ScopedVal<Ctx> guardCtx(ctx);
+      ScopedVal<bool> guardShrink(shrinking);
+      if (b.tr.shrink && !ctx.excl->empty() && b.layouter != LayouterId::Paragraph) {
+        Su a = ctx.x0 + b.x, c = ctx.x0 + ctx.width - b.xr;
+        const i64 at = (i64)fr->y + py;
+        ctx.excl->available(at, at + baseLeading, a, c);
+        if (c - a >= std::min(minWrap, ctx.width)) {
+          ctx.width -= (a - (ctx.x0 + b.x)) + ((ctx.x0 + ctx.width - b.xr) - c);
+          ctx.x0 = a - b.x;
+          ctx.widthPx = suToPx(ctx.width);
+          shrinking = true;
+        }
       }
+      (this->*kLayouters[(size_t)b.layouter])(b);
     }
-    (this->*kLayouters[(size_t)b.layouter])(b);
-    shrinking = false;
-    ctx = saved;
     if (frameAt != ~size_t(0)) {
       py += b.box.inset(2);
-      fr->lines[frameAt].height = (Su)(py - frameTop);
+      fr->lines[frameAt].height = clampSu(py - frameTop);
     }
     // its first fragment of content (not its frame)
     size_t first = from;
@@ -568,6 +598,9 @@ class DocLayout {
       if (first < fr->lines.size()) fr->lines[first].brk = PenTier::Forced;
       else forceNext = true;  // nothing laid out: the break waits for what follows
     }
+    if ((force || b.chapterStart) && first < fr->lines.size()) fr->lines[first].paged |= kPagedChapterStart;
+    if (b.sectionTitle && first < fr->lines.size() && !fr->lines[first].sectionTitle)
+      fr->lines[first].sectionTitle = b.sectionTitle;
     if (b.tr.keepTogether)
       for (size_t q = first + 1; q < fr->lines.size(); q++)
         if (fr->lines[q].brk < PenTier::KeepTogether) fr->lines[q].brk = PenTier::KeepTogether;
@@ -590,26 +623,17 @@ class DocLayout {
     d.w = w;
     const size_t from = fr->lines.size();
     ExclusionMap own(em);
-    const Ctx saved = ctx;
-    const i64 savedPy = py;
-    const Su savedGap = gapBefore;
-    const bool savedKeep = keepNext, savedForce = forceNext;
-    const u32 savedDetaching = detaching_;
-    // its box at x 0: its own indent (b.x, b.xr) cancelled
-    ctx = Ctx{-b.x, w + b.x + b.xr, suToPx(w + b.x + b.xr), &own, nullptr, true};
-    py = 0;
-    gapBefore = 0;
-    keepNext = false;
-    forceNext = false;
-    detaching_ = i;
-    block(i);
-    d.h = py;
-    detaching_ = savedDetaching;
-    ctx = saved;
-    py = savedPy;
-    gapBefore = savedGap;
-    keepNext = savedKeep;
-    forceNext = savedForce;
+    {
+      ScopedVal<Ctx> guardCtx(ctx, Ctx{-b.x, w + b.x + b.xr, suToPx(w + b.x + b.xr), &own, nullptr, true});
+      ScopedVal<i64> guardPy(py, 0);
+      ScopedVal<Su> guardGap(gapBefore, 0);
+      ScopedVal<bool> guardKeep(keepNext, false);
+      ScopedVal<bool> guardForce(forceNext, false);
+      ScopedVal<bool> guardShrink(shrinking, false);
+      ScopedVal<u32> guardDetach(detaching_, i);
+      block(i);
+      d.h = py;
+    }
     d.frags.assign(fr->lines.begin() + (long)from, fr->lines.end());
     fr->lines.resize(from);
     return d;
@@ -619,7 +643,7 @@ class DocLayout {
     for (size_t q = 0; q < d.frags.size(); q++) {
       Fragment f = d.frags[q];
       f.left += x;
-      f.y += (Su)y;
+      f.y = clampSu((i64)f.y + y);
       if (q > 0) f.brk = PenTier::Structural;
       f.paged &= (u8)~kPagedFrame;  // (an atom: its frames go with it)
       fr->lines.push_back(f);
@@ -645,6 +669,7 @@ class DocLayout {
   // image float), the text beside it narrowed by its exclusion
   void sideFloat(u32 i) {
     const LayoutBlock& b = tree->blocks[i];
+    const size_t from = fr->lines.size();
     Leaf l = enter(false, b);
     const Su room = ctx.width - b.x - b.xr;
     const Su w = placedWidth(i, room);
@@ -652,12 +677,13 @@ class DocLayout {
     const bool start = b.tr.place == BlockTraits::Place::Start;
     const Su boxLeft = start ? ctx.x0 + b.x : ctx.x0 + ctx.width - b.xr - w;
     const Su gap = b.tr.placeGap >= 0 ? b.tr.placeGap : em;
-    const i64 top = ctx.excl->place((i64)fr->y + py, d.h, start, boxLeft, boxLeft + w, minWrap, paraGap);
+    const i64 top = ctx.excl->place((i64)fr->y + py, d.h, start, boxLeft, boxLeft + w, minWrap, paraGap, gap);
     place(d, boxLeft, top - fr->y);
+    for (size_t q = from; q < fr->lines.size(); q++) fr->lines[q].paged |= kPagedSideFloat;
     ctx.excl->add({top, top + d.h, boxLeft, boxLeft + w, start, gap});
     if (top + d.h > floatBottomAbs) floatBottomAbs = top + d.h;
     // its box in the vertical list, out of flow
-    if (!ctx.cell) fr->vlist.push_back({b.leaf() ? b.unit : firstUnit(i), gapBefore, l.clear, (Su)(top - fr->y), (Su)d.h, true});
+    if (!ctx.cell) fr->vlist.push_back({b.leaf() ? b.unit : firstUnit(i), gapBefore, l.clear, clampSu(top - fr->y), clampSu(d.h), true});
     gapBefore = 0;
     if (l.from < fr->lines.size()) fr->lines[l.from].brk = PenTier::Normal;
   }
@@ -666,10 +692,13 @@ class DocLayout {
   void pageFloat(u32 i) {
     const LayoutBlock& b = tree->blocks[i];
     const size_t from = fr->lines.size();
-    const u32 saved = detaching_;
-    detaching_ = i;
-    block(i);
-    detaching_ = saved;
+    {
+      ScopedVal<bool> guardKeep(keepNext, false);
+      ScopedVal<bool> guardForce(forceNext, false);
+      ScopedVal<bool> guardShrink(shrinking, false);
+      ScopedVal<u32> guardDetach(detaching_, i);
+      block(i);
+    }
     const u8 role = kPagedMovable | (b.tr.place == BlockTraits::Place::Bottom ? kPagedBottom
                                      : b.tr.place == BlockTraits::Place::Page ? kPagedPage
                                                                                : 0);
@@ -721,7 +750,7 @@ class DocLayout {
         h = std::max(h, boxes[q].h);
       }
       for (size_t q = lineFrom + 1; q < fr->lines.size(); q++) fr->lines[q].brk = PenTier::Structural;  // a line: one atom
-      if (!ctx.cell) fr->vlist.push_back({firstUnit(run[a]), gapBefore, 0, (Su)py, (Su)h, false, self});
+      if (!ctx.cell) fr->vlist.push_back({firstUnit(run[a]), gapBefore, 0, clampSu(py), clampSu(h), false, self});
       gapBefore = 0;
       py += h;
       a = z;
@@ -780,10 +809,10 @@ class DocLayout {
   }
   // how far down a block at the cursor moves to clear the floats its box
   // meets: to their bottom, plus the gap it stands below what precedes it
-  Su clearance(const LayoutBlock& b) const {
+  Su clearance(const LayoutBlock& b, Su push = 0) const {
     const i64 at = (i64)fr->y + py;
-    const i64 c = ctx.excl->clearY(at, left(b), ctx.x0 + ctx.width);
-    return c > at ? (Su)(c + gapBefore - at) : 0;
+    const i64 c = ctx.excl->clearY(at, left(b), ctx.x0 + ctx.width - b.xr, push);
+    return c > at ? clampSu(c + gapBefore - at) : 0;
   }
   // a leaf ends: its anchor on its first fragment (a table's on its first
   // cell line, not its rule), and its box in the vertical list
@@ -798,22 +827,36 @@ class DocLayout {
       fr->lines[at].anchor = b.carry;  // (a paragraph's first line has it already)
       fr->lines[at].anchor2 = b.carry2;
     }
-    if (!ctx.cell) fr->vlist.push_back({b.unit, gapBefore, l.clear, (Su)l.top, (Su)(py - l.top), out});
+    if (!ctx.cell) fr->vlist.push_back({b.unit, gapBefore, l.clear, clampSu(l.top), clampSu(py - l.top), out});
     gapBefore = 0;
     boundary(l.from, b.tr.keepWithNext, out);
     insertRole(b, l.from);
+    if (b.chapterStart || b.sectionTitle) {
+      for (size_t k = l.from; k < fr->lines.size(); k++) {
+        if (fr->lines[k].kind == FragKind::Frame) continue;
+        if (b.chapterStart) fr->lines[k].paged |= kPagedChapterStart;
+        if (b.sectionTitle && !fr->lines[k].sectionTitle) fr->lines[k].sectionTitle = b.sectionTitle;
+        break;
+      }
+    }
   }
   // (plan P3-13) a deferred flow's entry (its nearest block that says so):
   // its fragments are inserts of its marker's sheet; the rest of the flow's
   // wrap (a rule) the separator above a sheet's inserts
   void insertRole(const LayoutBlock& b, size_t from) {
     u32 at = kNotInsert;
-    for (u32 k = (u32)(&b - tree->blocks.data()); k != ~0u && at == kNotInsert; k = tree->blocks[k].parent)
+    u32 iid = 0;
+    for (u32 k = (u32)(&b - tree->blocks.data()); k != ~0u && at == kNotInsert; k = tree->blocks[k].parent) {
       at = tree->blocks[k].insertAt;
+      iid = tree->blocks[k].insertId;
+    }
     if (at == kNotInsert) return;
     for (size_t q = from; q < fr->lines.size(); q++) {
       fr->lines[q].paged |= at == kInsertArea ? kPagedInsert | kPagedHeader : kPagedInsert;
-      if (at != kInsertArea) fr->lines[q].insertAt = at;
+      if (at != kInsertArea) {
+        fr->lines[q].insertAt = at;
+        fr->lines[q].insertId = iid;
+      }
     }
   }
   // (plan P3-12) a block's fragments [from, end) in the vertical list: a
@@ -903,7 +946,7 @@ class DocLayout {
         bool narrow = false;
         for (const LineSlot& s : shape.lines) narrow = narrow || s.width < std::min(minWrap, lineWidth);
         if (!narrow) break;
-        const Su c = clearance(b);
+        const Su c = clearance(b, push);
         if (c <= 0) break;
         py += c;
         l.clear += c;
@@ -936,7 +979,7 @@ class DocLayout {
     pol.markerStyle = b.markerStyle;
     pol.anchor = b.carry ? b.carry : u.anchor;  // a block's label, else an inline one
     py = materializeLines({u.hl, lr.breaks.back().r, shape, left(b), b.unit, -1},
-                          pol, metrics, cfg, baseLeading, py, fr->lines);
+                          pol, metrics, cfg, baseLeading, py, fr->lines, &fr->insertRefs);
     leave(b, l);
   }
 
@@ -963,7 +1006,7 @@ class DocLayout {
     const Su lineWidth = width(b);
     Fragment f;
     f.unitIdx = b.unit;
-    f.y = (Su)py;
+    f.y = clampSu(py);
     f.left = left(b);
     f.width = lineWidth;
     switch (b.painter) {
@@ -1030,7 +1073,7 @@ class DocLayout {
           py += rf.height + suRoundPx(0.3 * md.sizePx);
         }
         if (!md.rows.empty()) {
-          f.y = (Su)py;
+          f.y = clampSu(py);
           f.mathRow = (u16)(md.rows.size() - 1);
           mb = md.rows.back();
         }
@@ -1055,7 +1098,7 @@ class DocLayout {
           std::vector<Fragment> tag;
           const i64 tagH = materializeLines({cell.hl, cellBreaks.back(), shape,
                                              left(b), b.unit, 0},
-                                            pol, metrics, cfg, baseLeading, 0, tag);
+                                            pol, metrics, cfg, baseLeading, 0, tag, &fr->insertRefs);
           fr->lines.push_back(f);
           if (tag.empty()) {
             py += f.height;
@@ -1065,7 +1108,7 @@ class DocLayout {
           const bool beside = (i64)f.left + f.width + em <= (i64)tag[0].left;
           const i64 top = beside ? (i64)f.y + f.baseline - tag[0].baseline : (i64)f.y + f.height;
           for (Fragment& t : tag) {
-            t.y = (Su)(top + t.y);
+            t.y = clampSu(top + t.y);
             t.brk = PenTier::Structural;
             fr->lines.push_back(t);
           }
@@ -1121,7 +1164,8 @@ class DocLayout {
     f.height = imgH;
     f.baseline = imgH;
     f.srcSpan = b.span;
-    f.y = (Su)(top - fr->y);
+    f.paged = kPagedSideFloat;
+    f.y = clampSu(top - fr->y);
     fr->lines.push_back(f);
     i64 cy = top - fr->y + imgH;
     for (u32 ci = 0; ci < (u32)u.cells.size(); ci++) {
@@ -1134,9 +1178,11 @@ class DocLayout {
       pol.endSep = ci + 1 < (u32)u.cells.size() ? Sep::Newline : b.sepAfter;
       pol.anchor = cell.anchor;
       const ParShape shape(imgW);
+      const size_t cFrom = fr->lines.size();
       cy = materializeLines({cell.hl, cellBreaks[ci], shape, boxLeft,
                              b.unit, (i32)ci},
-                            pol, metrics, cfg, baseLeading, cy, fr->lines);
+                            pol, metrics, cfg, baseLeading, cy, fr->lines, &fr->insertRefs);
+      for (size_t q = cFrom; q < fr->lines.size(); q++) fr->lines[q].paged |= kPagedSideFloat;
     }
     ctx.excl->add({top, (i64)fr->y + cy, boxLeft, boxLeft + imgW, start});
     if ((i64)fr->y + cy > floatBottomAbs) floatBottomAbs = (i64)fr->y + cy;
@@ -1250,7 +1296,7 @@ class DocLayout {
         line.baseline = rowBase;
         line.left = left(b);
         line.width = lineWidthCode;
-        line.y = (Su)py;
+        line.y = clampSu(py);
         if (ri == 0 && g.lineNo > 0) {
           const std::string num = std::to_string(g.lineNo + (i32)at);
           line.marker = strs.intern(num);
@@ -1331,9 +1377,14 @@ class DocLayout {
         }
         case LayouterId::Replaced:
           if (b.painter == Painter::Image) {
-            Su w = 0, h = 0;
-            resolveImageSize(imageSize(std::get<ImageData>(u.data), b.span), 1e6, w, h);
-            lmn = lmx = w;
+            const IntrinsicSize sz = imageSize(std::get<ImageData>(u.data), b.span);
+            if (!sz.placeholder() && sz.w > 0) {
+              lmx = suRoundPx(sz.w);
+              lmn = suRoundPx(sz.minW > 0 ? std::min(sz.minW, sz.w) : sz.w);
+            } else {
+              const Su phW = std::max<Su>(kRailMinLineSu, suRoundPx(sz.minW > 0 ? sz.minW : 4.0 * cfg.baseSizePx));
+              lmn = lmx = phW;
+            }
           } else if (b.painter == Painter::Raw) {
             const RawData& r = std::get<RawData>(u.data);
             lmx = suRoundPx(std::max(r.size.w, r.size.minW));
@@ -1342,7 +1393,29 @@ class DocLayout {
             if (const MathBox* mb = std::get<MathData>(u.data).box) lmn = lmx = mb->w;
           }
           break;
-        case LayouterId::Stack: case LayouterId::Grid: case LayouterId::Table: // a code block: as wide as the room (it wraps)
+        case LayouterId::Grid: {
+          const GridData& g = std::get<GridData>(u.data);
+          double chPx = g.codeEmPx > 0 ? g.codeEmPx * 0.6 : cfg.baseSizePx * cfg.codeScale * 0.6;
+          Su chSu = suRoundPx(chPx);
+          if (g.chRef && metrics.hasWord(g.chRef, g.codeStyle)) chSu = metrics.word(g.chRef, g.codeStyle).su;
+          if (chSu < kRailMinLineSu) chSu = kRailMinLineSu;
+          i32 cjkCols = 2;
+          if (g.cjkChRef && metrics.hasWord(g.cjkChRef, g.codeStyle)) {
+            const Su c = metrics.word(g.cjkChRef, g.codeStyle).su;
+            cjkCols = std::max<i32>(1, (i32)((c + chSu - 1) / chSu));
+          }
+          i32 maxCols = 0;
+          std::string joined;
+          for (const auto& line : g.lines) {
+            joined.clear();
+            for (const CodeRun& r : line) joined.append(strs.get(r.text));
+            maxCols = std::max(maxCols, gridLineCols(joined, cjkCols));
+          }
+          lmn = kRailMinLineSu;
+          lmx = std::max<Su>(kRailMinLineSu, clampSu((i64)std::min<i64>(maxCols, 100000) * chSu));
+          break;
+        }
+        case LayouterId::Stack: case LayouterId::Table:
           lmn = kRailMinLineSu;
           break;
       }
@@ -1394,6 +1467,7 @@ class DocLayout {
     using W = ColSpec::W;
     const u32 ncols = (u32)spec.cols.size();
     std::vector<Su> colW(ncols, 0);
+    if (ncols == 0) return colW;
     bool content = false;
     for (const ColSpec& c : spec.cols) content = content || (c.w != W::Fr && c.percent <= 0);
     if (!content) {  // fr and percent only: the v1 arithmetic
@@ -1406,12 +1480,13 @@ class DocLayout {
       const u32 nFr = (u32)std::count_if(spec.cols.begin(), spec.cols.end(), [](const ColSpec& c) { return c.percent <= 0; });
       bool equal = true;
       for (const ColSpec& c : spec.cols) equal = equal && (c.percent > 0 || c.fr == 1);
+      const Su avail = std::max<Su>(0, lineWidth - fixed);
       for (u32 c = 0; c < ncols; c++) {
         if (spec.cols[c].percent > 0) continue;
-        const Su frW = !nFr ? 0
-                       : equal ? (lineWidth - fixed) / (Su)nFr
-                               : (Su)((double)(lineWidth - fixed) * spec.cols[c].fr / frs);
-        colW[c] = spec.framed ? frW : std::max(frW, kRailMinLineSu);
+        const Su frW = (!nFr || frs <= 0.0f) ? 0
+                       : equal               ? avail / (Su)nFr
+                                             : (Su)((double)avail * spec.cols[c].fr / frs);
+        colW[c] = std::max<Su>(0, spec.framed ? frW : std::max(frW, kRailMinLineSu));
       }
       return colW;
     }
@@ -1535,7 +1610,7 @@ class DocLayout {
         rl.kind = FragKind::Rule;
         rl.left = left(b);
         rl.width = ruleW;
-        rl.y = (Su)yy;
+        rl.y = clampSu(yy);
         fr->lines.push_back(rl);
       };
       using R = TableSpec::Rules;
@@ -1576,26 +1651,26 @@ class DocLayout {
                                                     : endSep;
           const Su cellX = (Su)(left(b) + colX[p.col] + padX);
           const size_t before = fr->lines.size();
-          // the cell: a flow root at its content box
-          ExclusionMap cellFloats(em);
-          const Ctx saved = ctx;
-          const i64 savedPy = py;
-          const Su savedGap = gapBefore;
-          ctx = Ctx{cellX, cellW, suToPx(cellW), &cellFloats, &halign, true};
-          py = top;
-          gapBefore = 0;
-          block(cells[k]);
-          const i64 cy = py;
-          ctx = saved;
-          py = savedPy;
-          gapBefore = savedGap;
+          i64 cy = top;
+          {
+            // the cell: a flow root at its content box (RAII preserves parent state across cells)
+            ExclusionMap cellFloats(em);
+            ScopedVal<Ctx> guardCtx(ctx, Ctx{cellX, cellW, suToPx(cellW), &cellFloats, &halign, true});
+            ScopedVal<i64> guardPy(py, top);
+            ScopedVal<Su> guardGap(gapBefore, 0);
+            ScopedVal<bool> guardKeep(keepNext, false);
+            ScopedVal<bool> guardForce(forceNext, false);
+            ScopedVal<bool> guardShrink(shrinking, false);
+            block(cells[k]);
+            cy = py;
+          }
           if (fr->lines.size() == before && !spec.lines) {
             // an empty cell still holds its place in content text: an empty
             // line carrying its separator (no items, no height of its own);
             // a code line without a note has none (its notes copy alone)
             Fragment e;
             e.unitIdx = unit0;
-            e.y = (Su)top;
+            e.y = clampSu(top);
             e.left = cellX;
             e.width = cellW;
             e.height = baseLeading;
@@ -1618,17 +1693,20 @@ class DocLayout {
           laid[k] = {before, fr->lines.size(), cy - top};
           if (p.rowspan == 1 && cy > rowBottom) rowBottom = cy;
         }
-        // the cells that end in this row: the rows they span hold them, and
-        // each stands where its valign says
+        // the cells that end in this row: Pass 1 settles final rowBottom across
+        // all spanned cells ending here; Pass 2 applies valign shifts uniformly
         for (size_t i = 0; i < k; i++) {
           const CellPlace& p = spec.place[i];
-          if (p.row + p.rowspan - 1 != r) continue;
-          if (p.rowspan > 1) rowBottom = std::max(rowBottom, rowTop[p.row] + laid[i].h);
-          if (p.valign == CellPlace::V::Top) continue;
+          if (p.row + p.rowspan - 1 == r && p.rowspan > 1)
+            rowBottom = std::max(rowBottom, rowTop[p.row] + laid[i].h);
+        }
+        for (size_t i = 0; i < k; i++) {
+          const CellPlace& p = spec.place[i];
+          if (p.row + p.rowspan - 1 != r || p.valign == CellPlace::V::Top) continue;
           const i64 room = rowBottom - rowTop[p.row] - laid[i].h;
           const i64 off = p.valign == CellPlace::V::Middle ? room / 2 : room;
           if (off > 0)
-            for (size_t q = laid[i].lo; q < laid[i].hi; q++) fr->lines[q].y += (Su)off;
+            for (size_t q = laid[i].lo; q < laid[i].hi; q++) fr->lines[q].y = clampSu((i64)fr->lines[q].y + off);
         }
         py = rowBottom + padY;
         const bool lastHeader = spec.header > 0 && r + 1 == spec.header;
@@ -1645,6 +1723,7 @@ class DocLayout {
     for (size_t q = first; q < fr->lines.size(); q++) fr->lines[q].brk = PenTier::Structural;
     for (size_t r = 1; r < rowStarts.size(); r++) {
       if (rowStarts[r] >= fr->lines.size() || (r < joined.size() && joined[r])) continue;
+      if (spec.header >= 2 && r < spec.header) continue;  // multi-row header stays atomic (Structural)
       const bool wo = spec.lines && (r < kOrphans || rowStarts.size() - r < kWidows);
       fr->lines[rowStarts[r]].brk = wo                  ? PenTier::WidowOrphan
                                     : r == spec.header ? PenTier::KeepWithNext
@@ -1652,7 +1731,7 @@ class DocLayout {
     }
     for (size_t q = first; q < headerEnd; q++) fr->lines[q].paged |= kPagedHeader;
     if (first < fr->lines.size()) fr->lines[first].brk = PenTier::Normal;
-    if (!ctx.cell) fr->vlist.push_back({unit0, gapBefore, l.clear, (Su)l.top, (Su)(py - l.top), false, self});
+    if (!ctx.cell) fr->vlist.push_back({unit0, gapBefore, l.clear, clampSu(l.top), clampSu(py - l.top), false, self});
     gapBefore = 0;
     boundary(first, b.tr.keepWithNext, false);
   }

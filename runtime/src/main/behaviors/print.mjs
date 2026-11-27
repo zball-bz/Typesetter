@@ -27,31 +27,58 @@ export function print(defaults = {}) {
       let ownActive = null;
       let disposed = false;
       ctx.expose('print', async (opts = {}) => {
-        if (disposed) return { html: '' };
+        if (disposed) return { html: '', pageGeom: null };
         const o = { ...defaults, ...opts };
-        const pageWidthPx = o.pageWidthPx ?? ctx.setting('page.width');
-        const pageHeightPx = o.pageHeightPx ?? ctx.setting('page.height');
-        const marginPx = o.marginPx ?? ctx.setting('page.margin');
-        // the sheet: the content plus its margins on every side
-        const sheetW = pageWidthPx + 2 * marginPx, sheetH = pageHeightPx + 2 * marginPx;
-        const { html, paintCss = '', container = null } = await ctx.ops.paginate({
-          pageWidthPx, pageHeightPx, idPrefix: derivedPrefix(ctx.setting('render.idPrefix')),
+        const hasExplicitW = Number.isFinite(o.pageWidthPx) && o.pageWidthPx > 0;
+        const hasExplicitH = Number.isFinite(o.pageHeightPx) && o.pageHeightPx > 0;
+        const hasExplicitM = Number.isFinite(o.marginPx) && o.marginPx >= 0;
+        const { html, paintCss = '', pageGeom = null, container = null } = await ctx.ops.paginate({
+          ...(hasExplicitW ? { pageWidthPx: o.pageWidthPx } : {}),
+          ...(hasExplicitH ? { pageHeightPx: o.pageHeightPx } : {}),
+          ...(hasExplicitM ? { marginPx: o.marginPx } : {}),
+          idPrefix: derivedPrefix(ctx.setting('render.idPrefix')),
         });
-        if (disposed) return { html };
+        if (disposed) return { html, pageGeom };
         activePrints.get(document)?.finish();
         ownActive?.finish();
         const printId = String(++printSeq);
         const style = document.createElement('style');
         style.dataset.tsrPrint = 'style';
-        // Clamp margins so content box clears sheets with >=3px slack on both
-        // axes (Gecko fragments with zero overflow tolerance), and wrap print
-        // rules cleanly with Layer 1/2 paintCss from ops.paginate.
-        const mx = Math.max(0, Math.min(marginPx, Math.floor((sheetW - pageWidthPx - 3) / 2)));
-        const my = Math.max(0, Math.min(marginPx, Math.floor((sheetH - pageHeightPx - 3) / 2)));
+        const fallbackW = hasExplicitW ? o.pageWidthPx : ctx.setting('page.width');
+        const fallbackH = hasExplicitH ? o.pageHeightPx : ctx.setting('page.height');
+        const fallbackM = hasExplicitM ? o.marginPx : ctx.setting('page.margin');
+        const printableW = pageGeom?.printableW > 0 ? pageGeom.printableW : fallbackW;
+        const printableH = pageGeom?.printableH > 0 ? pageGeom.printableH : fallbackH;
+        const rawSheetW = pageGeom?.sheetW > 0 ? pageGeom.sheetW : (printableW + 2 * fallbackM);
+        const rawSheetH = pageGeom?.sheetH > 0 ? pageGeom.sheetH : (printableH + 2 * fallbackM);
+        const mt = Math.max(0, pageGeom ? pageGeom.marginTop : fallbackM);
+        const mb = Math.max(0, pageGeom ? pageGeom.marginBottom : fallbackM);
+        const ml = Math.max(0, pageGeom ? pageGeom.marginLeft : fallbackM);
+        const mr = Math.max(0, pageGeom ? pageGeom.marginRight : fallbackM);
+        const mi = Math.max(0, pageGeom ? pageGeom.marginInner : ml);
+        const mo = Math.max(0, pageGeom ? pageGeom.marginOuter : mr);
+        // Enforce >=3px slack on both axes so Gecko never splits sheets over subpixel rounding.
+        const maxHoriz = Math.max(0, Math.floor(rawSheetW - printableW - 3));
+        const maxVert = Math.max(0, Math.floor(rawSheetH - printableH - 3));
+        const clampPair = (a, b, cap) => {
+          if (a + b <= cap) return [a, b];
+          const s = cap / (a + b || 1);
+          return [Math.floor(a * s), Math.floor(b * s)];
+        };
+        const [cssML, cssMR] = clampPair(ml, mr, maxHoriz);
+        const [cssMT, cssMB] = clampPair(mt, mb, maxVert);
+        const [cssInner, cssOuter] = clampPair(mi, mo, maxHoriz);
+        const cssSheetW = Math.max(rawSheetW, printableW + cssML + cssMR + 3);
+        const cssSheetH = Math.max(rawSheetH, printableH + cssMT + cssMB + 3);
+        const mirroredCss = pageGeom?.mirrored === true
+          ? ` @page :right { margin: ${cssMT}px ${cssOuter}px ${cssMB}px ${cssInner}px; }` +
+            ` @page :left { margin: ${cssMT}px ${cssInner}px ${cssMB}px ${cssOuter}px; }`
+          : '';
         style.textContent =
           LAYER_ORDER +
           (paintCss ? `${paintCss}\n` : '') +
-          `@page { size: ${sheetW}px ${sheetH}px; margin: ${my}px ${mx}px }` +
+          `@page { size: ${cssSheetW}px ${cssSheetH}px; margin: ${cssMT}px ${cssMR}px ${cssMB}px ${cssML}px; }` +
+          mirroredCss +
           `[data-tsr-print] { display: none; }` +
           `@media print {` +
           ` body { margin: 0 !important; }` +
@@ -94,7 +121,7 @@ export function print(defaults = {}) {
         try { await document.fonts.ready; } catch { /* print what settled */ }
         if (disposed || activePrints.get(document) !== entry) {
           finish();
-          return { html };
+          return { html, pageGeom };
         }
         await new Promise((resolve) => {
           finishWait = resolve;
@@ -104,7 +131,7 @@ export function print(defaults = {}) {
           window.print();
         });
         finish();
-        return { html };
+        return { html, pageGeom };
       });
       return () => {
         disposed = true;

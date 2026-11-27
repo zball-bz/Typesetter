@@ -467,12 +467,19 @@ export function createEngine(opts = {}) {
     }
   };
   // paginate: sheets at a page measure from a fork (the live document stays
-  // as it is); idPrefix: the sheets' own
-  const paginateOf = async (s, { pageWidthPx = settingOf(s.settings, 'page.width'),
-                                 pageHeightPx = settingOf(s.settings, 'page.height'), idPrefix } = {}) => {
+  // as it is); idPrefix: the sheets' own. Omit pageWidthPx / pageHeightPx to
+  // resolve the unified Page Box Geometry (page.size / page.margins) engine-side.
+  const paginateOf = async (s, { pageWidthPx, pageHeightPx, marginPx, idPrefix } = {}) => {
     const r = await request({ type: 'paginate', id: nextId++, docId: s.docId, pageWidthPx, pageHeightPx,
-                              idPrefix, baseUrl: s.baseUrl });
-    return { html: r.html, paintCss: r.paintCss ?? '', container: r.container ?? null, diags: r.diags };
+                              marginPx, idPrefix, baseUrl: s.baseUrl });
+    return {
+      html: r.html,
+      paintCss: r.paintCss ?? '',
+      pageGeom: r.pageGeom ?? null,
+      container: r.container ?? null,
+      diags: r.diags,
+      diagnostics: r.diagnostics ?? [],
+    };
   };
 
   // a session's overlay: inside the container, outside the commit root (a

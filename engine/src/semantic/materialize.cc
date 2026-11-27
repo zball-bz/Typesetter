@@ -775,7 +775,11 @@ struct Mat {
           s.put("marker-alias", in.occurrences[oc->second.second - 2]);
           const size_t before = out.size();
           inst(C.flow->marker, siteAt(k), s, nullptr, out);
-          for (size_t j = before; j < out.size(); j++) out[j]->synthetic = true;
+          const u32 iref = C.flow->placement == FlowDef::Placement::Deferred ? oc->second.first + 1 : 0;
+          for (size_t j = before; j < out.size(); j++) {
+            out[j]->synthetic = true;
+            if (iref) out[j]->insertRef = iref;
+          }
         }
         return;
       }
@@ -845,7 +849,13 @@ struct Mat {
         instanceSlots(*in, s);
         const size_t before = out.size();
         inst(C.flow->marker, siteAt(k), s, nullptr, out);
-        for (size_t j = before; j < out.size(); j++) out[j]->synthetic = true;
+        const u32 iref = C.flow->placement == FlowDef::Placement::Deferred
+                             ? (u32)(in - e.ix.instances.data()) + 1
+                             : 0;
+        for (size_t j = before; j < out.size(); j++) {
+          out[j]->synthetic = true;
+          if (iref) out[j]->insertRef = iref;
+        }
         return;
       }
     }
@@ -1375,7 +1385,10 @@ struct Mat {
         const size_t at = o.size();
         inst(C.entry, siteAt(in.node), s, container, o);
         if (e.reg.cls(in.cls).flow->placement == FlowDef::Placement::Deferred)
-          for (size_t x = at; x < o.size(); x++) o[x]->insertAt = in.node->span.start;
+          for (size_t x = at; x < o.size(); x++) {
+            o[x]->insertAt = in.node->span.start;
+            o[x]->insertId = id + 1;
+          }
       }
     };
     const size_t at = out.size();

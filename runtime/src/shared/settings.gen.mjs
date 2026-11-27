@@ -440,9 +440,17 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
       "Paginate"
     ]
   },
+  "page.margins": {
+    "dom": "json",
+    "def": {},
+    "prec": "HostDefault",
+    "affects": [
+      "Paginate"
+    ]
+  },
   "page.size": {
     "dom": "str",
-    "def": "A4",
+    "def": "",
     "prec": "HostDefault",
     "affects": [
       "Paginate"
@@ -453,6 +461,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
     "def": {},
     "prec": "HostDefault",
     "affects": [
+      "Measure",
       "Paginate"
     ]
   },
@@ -461,6 +470,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
     "def": {},
     "prec": "HostDefault",
     "affects": [
+      "Measure",
       "Paginate"
     ]
   },
@@ -696,7 +706,8 @@ export const SETTINGS_DEFAULTS = Object.freeze({
     "height": 995,
     "width": 666,
     "margin": 64,
-    "size": "A4",
+    "margins": {},
+    "size": "",
     "header": {},
     "footer": {}
   },

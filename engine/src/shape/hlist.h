@@ -130,6 +130,7 @@ struct RunRec {
   RealizeClass rc = RealizeClass::Plain;
   StrRef anchor = 0;    // the anchor of the run's first item
   StrRef error = 0;     // (plan P3-16, document-model §9.1) an error's text: its message (tsr-err, title)
+  u32 insertRef = 0;    // deferred flow marker: 1-based Instance id (Spec 04 §5.3.3)
 };
 
 // Inline objects (plan P1-13; shape/objects.h is the registry): every atomic

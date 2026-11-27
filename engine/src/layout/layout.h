@@ -26,6 +26,7 @@ enum class FragKind : u8 {
   Image,    // an image (or its placeholder)
   Frame,    // (plan P3-14) a framed block's padding, border and background, under its content
 };
+inline constexpr size_t kFragKindCount = (size_t)FragKind::Frame + 1;
 // (plan P3-12; design T6 VList penalties, D-Y04) the tier of a page break
 // just before a fragment — the layouters declare it, pagination relaxes it in
 // this order when a page cannot be filled otherwise: KeepTogether, then
@@ -40,7 +41,9 @@ constexpr u8 kPagedInsert = 2;   // a footnote insert: to the bottom of its refe
 constexpr u8 kPagedHeader = 4;   // a table header row: repeated atop a continuation page
 constexpr u8 kPagedFrame = 8;    // (plan P3-14) a frame: drawn, clipped, on every sheet its block meets
 constexpr u8 kPagedBottom = 16;  // (plan P3-15) a movable box: to the bottom of its page, not the top
-constexpr u8 kPagedPage = 32;    // (plan P3-15) a movable box: to a sheet of floats after its page
+constexpr u8 kPagedPage = 32;          // (plan P3-15) a movable box: to a sheet of floats after its page
+constexpr u8 kPagedChapterStart = 64;  // heading level 1 or breakBefore: "page" (skipChapterStart headers)
+constexpr u8 kPagedSideFloat = 128;    // side float (excluded from KeepWithNext adjacency interleaving)
 // widows and orphans: lines a paragraph keeps together at a page cut
 constexpr u32 kOrphans = 2, kWidows = 2;
 
@@ -67,6 +70,9 @@ struct Fragment {
   PenTier brk = PenTier::Normal;     // a page break just before it (plan P3-12)
   u8 paged = 0;                      // its paged role (kPaged*)
   u32 insertAt = ~0u;                // an insert: the source position of its reference
+  u32 insertId = 0;                  // an insert: 1-based Instance id (0 = legacy span fallback)
+  u32 insertRef0 = 0, insertRefN = 0;  // indices [insertRef0, insertRefN) into ParaFrame::insertRefs
+  StrRef sectionTitle = 0;           // heading text carried onto first fragment for running headers
   u32 boxBlock = ~0u;                // (plan P3-14) a frame: its block (the top's blocks)
   bool spanned = false;              // srcSpan holds even when empty (a blank code row)
   bool endsWithHyphen = false;
@@ -116,6 +122,7 @@ struct ParaFrame {
   Su overflowR = 0;  // (plan P3-14) > w: content past the measure (a table wider than it, D-Y09)
   std::vector<Fragment> lines;
   std::vector<VEntry> vlist;
+  std::vector<u32> insertRefs;  // 1-based deferred flow Instance ids referenced by fragments in this frame
 };
 
 // the breaks layout made for a stream (tsrc --stage=breaks)

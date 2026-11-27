@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../math/math.h"
+#include "../shape/hlist.h"
 
 namespace tsr {
 
@@ -24,6 +25,10 @@ struct MathSpanOpts {
   bool hasGroup = false;   // true when group is a valid byte offset (even at srcBase, where rel == 0)
   bool hidden = false;     // (plan P3-29) a formula's later row: aria-hidden (its first row carries the name)
   bool bare = false;       // (plan P3-29) a row inside its formula's span: its box only
+  StrRef id = 0;           // inline anchor id on the math span
+  CopyMode copy = CopyMode::Text;
+  StrRef synName = 0, copyText = 0;
+  u32 copyGroup = 0;
   PaintStyleSheet* css = nullptr;  // page profile stylesheet (Layer 1/2); nullptr keeps inline styles
 };
 

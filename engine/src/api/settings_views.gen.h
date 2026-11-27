@@ -125,6 +125,8 @@ struct MeasureSettings {
   const std::string& cjkFont;  // fonts.cjk
   const std::string& monoFont;  // fonts.mono
   const std::string& monoCjkFont;  // fonts.monoCjk
+  const std::string& pageHeader;  // page.header
+  const std::string& pageFooter;  // page.footer
   MeasureSettings(const Config& c);  // NOLINT: a Config is its view
 };
 struct LayoutSettings {
@@ -148,6 +150,7 @@ struct PaginateSettings {
   const double& pageHeightPx;  // page.height
   const double& pageWidthPx;  // page.width
   const double& pageMarginPx;  // page.margin
+  const std::string& pageMargins;  // page.margins
   const std::string& pageSize;  // page.size
   const std::string& pageHeader;  // page.header
   const std::string& pageFooter;  // page.footer

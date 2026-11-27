@@ -318,19 +318,9 @@ export function normalizeTemplateSettings(raw) {
         if (k === 'size') {
           if (typeof v === 'string') {
             const preset = PAPER_PX[v.trim().toLowerCase()];
-            if (preset) {
-              p.size = preset.label;
-              if (val.width === undefined) p.width = preset.width;
-              if (val.height === undefined) p.height = preset.height;
-            } else {
-              p.size = v;
-            }
+            p.size = preset ? preset.label : v.trim();
           } else if (isPlainObject(v)) {
-            const w = cssLengthToPx(v.width);
-            const h = cssLengthToPx(v.height);
             p.size = `${v.width ?? ''}x${v.height ?? ''}`;
-            if (w !== null && val.width === undefined) p.width = Math.round(w);
-            if (h !== null && val.height === undefined) p.height = Math.round(h);
           }
         } else if (k === 'margin') {
           if (typeof v === 'number') {
@@ -339,9 +329,17 @@ export function normalizeTemplateSettings(raw) {
             const px = cssLengthToPx(v);
             if (px !== null) p.margin = Math.round(px);
           } else if (isPlainObject(v)) {
-            const pick = v.left ?? v.outer ?? v.inner ?? v.right ?? v.top ?? v.bottom;
-            const px = cssLengthToPx(pick);
-            if (px !== null) p.margin = Math.round(px);
+            const m = Object.create(null);
+            let count = 0;
+            for (const side of ['top', 'bottom', 'left', 'right', 'inner', 'outer']) {
+              if (!Object.hasOwn(v, side) || v[side] === undefined) continue;
+              const px = cssLengthToPx(v[side]);
+              if (px !== null && px >= 0) {
+                m[side] = Math.round(px * 100) / 100;
+                count++;
+              }
+            }
+            if (count > 0) p.margins = m;
           }
         } else if (k === 'width' || k === 'height') {
           const px = cssLengthToPx(v);

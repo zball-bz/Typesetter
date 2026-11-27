@@ -61,7 +61,8 @@ struct Config {
   double pageHeightPx = 995;  // page.height
   double pageWidthPx = 666;  // page.width
   double pageMarginPx = 64;  // page.margin
-  std::string pageSize = "A4";  // page.size
+  std::string pageMargins = "";  // page.margins
+  std::string pageSize = "";  // page.size
   std::string pageHeader = "";  // page.header
   std::string pageFooter = "";  // page.footer
   std::string semElements = "";  // semantics.elements

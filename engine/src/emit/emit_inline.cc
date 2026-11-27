@@ -136,6 +136,7 @@ class HlInline final : public InlineSink {
     r.copyGroup = ctx.copyGroup;
     r.rc = rc;
     r.error = ctx.error;
+    r.insertRef = ctx.insertRef;
     return r;
   }
 
@@ -221,7 +222,8 @@ class HlInline final : public InlineSink {
 
   static bool sameRunKey(const RunRec& a, const RunRec& b) {
     return a.face == b.face && a.link == b.link && a.syn == b.syn && a.copy == b.copy && a.synName == b.synName &&
-           a.copyText == b.copyText && a.copyGroup == b.copyGroup && a.rc == b.rc && a.error == b.error;
+           a.copyText == b.copyText && a.copyGroup == b.copyGroup && a.rc == b.rc && a.error == b.error &&
+           a.insertRef == b.insertRef;
   }
 
   const RunRec& runOf(size_t i) const { return B_.list.runs[B_.list.items[i].run]; }
@@ -372,6 +374,7 @@ class HlInline final : public InlineSink {
   }
 
   void doWalk(const ContentNode* n, Flow& u, ICtx ctx) {
+    if (n->insertRef) ctx.insertRef = n->insertRef;
     copyPolicy(n, u, ctx);
     const ArgVal* at = attr(n, ArgK::attach);
     if (!at || at->tag != ArgTag::Str) return shape(n, u, ctx);
@@ -593,9 +596,20 @@ class HlInline final : public InlineSink {
 
   void object(const ContentNode* n, Flow& u, ICtx ctx, ObjKind k) {
     const float pen = fl_.breakAfterObject(k, fl_.contextOf(n));
+    const StrRef outerAnchor = B_.anchorNext;
+    StrRef setLabel = 0;
+    if (k != ObjKind::Error && !outerAnchor)
+      if (const StrRef label = attrStr(n, ArgK::label)) {
+        B_.anchorNext = label;
+        setLabel = label;
+      }
+    auto restore = [&] {
+      if (setLabel && B_.anchorNext == setLabel) B_.anchorNext = 0;
+    };
     switch (k) {
       case ObjKind::Math:
         math(n, u, ctx, pen);
+        restore();
         return;
       case ObjKind::Image: {
         const StyleId st = E.compose(n->style, ctx.add, ctx.mul);
@@ -618,12 +632,14 @@ class HlInline final : public InlineSink {
           B_.list.objs[obj].deferred = true;
           B_.list.hasDeferred = true;
           objectBox(u, obj, pt, st, ctx, n->span, 0, false, pen);
+          restore();
           return;
         }
         const double em = E.fontPx(st);
         pt.w = suRoundPx(safe ? iw : em);
         pt.asc = suRoundPx(safe ? ih : em);
         objectBox(u, obj, pt, st, ctx, n->span, 0, true, pen);
+        restore();
         return;
       }
       case ObjKind::Raw: {
@@ -653,6 +669,7 @@ class HlInline final : public InlineSink {
             pt.desc = suRoundPx(a.h) - pt.asc;
           }
         objectBox(u, obj, pt, st, ctx, n->span, 0, true, pen);
+        restore();
         return;
       }
       case ObjKind::Error: {

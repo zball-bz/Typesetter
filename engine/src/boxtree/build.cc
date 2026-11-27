@@ -139,6 +139,15 @@ class Builder {
   }
   static StrRef labelOf(const ContentNode* n) { return attrStr(n, ArgK::label); }
 
+  static void headingTextOf(const ContentNode* n, const Interner& strs, std::string& out) {
+    if (!n || n->synthetic) return;
+    if (n->kind == Kind::text && n->str) {
+      out += strs.get(n->str);
+      return;
+    }
+    for (const ContentNode* k : n->kids) headingTextOf(k, strs, out);
+  }
+
   u32 open(LayouterId l, Painter p, TraitsId tr, const ContentNode* n, u32 parent, Su x) {
     LayoutBlock b;
     b.layouter = l;
@@ -149,6 +158,7 @@ class Builder {
     if (n) {
       b.span = n->span;
       b.insertAt = n->insertAt;
+      b.insertId = n->insertId;
       // a label is universal (plan P2-05): any block a node opens carries it
       // — not the top-level wrapper, which only borrows its child's span
       if (tr != TraitsId::Root) b.anchor = labelOf(n);
@@ -167,6 +177,7 @@ class Builder {
       b.tr.breakBefore = true;
       pendingBreak = false;
     }
+    if (b.tr.breakBefore) b.chapterStart = true;
     t->blocks.push_back(b);
     return (u32)t->blocks.size() - 1;
   }
@@ -238,7 +249,9 @@ class Builder {
       Su l[4];
       int k = 0;
       const std::string_view sv = strs.get(v);
-      for (size_t at = 0; at < sv.size() && k < 4;) {
+      for (size_t at = 0; k < 4;) {
+        while (at < sv.size() && sv[at] == ' ') at++;
+        if (at >= sv.size()) break;
         size_t sp = sv.find(' ', at);
         if (sp == std::string_view::npos) sp = sv.size();
         l[k++] = lenSu(parseLen(sv.substr(at, sp - at)), n);
@@ -404,6 +417,11 @@ class Builder {
         LayoutBlock& b = leaf(LayouterId::Paragraph, Painter::None, TraitsId::Heading, n, parent, x, std::move(s));
         b.marker = marker;
         b.markerStyle = n->style;
+        std::string title;
+        headingTextOf(n, strs, title);
+        while (!title.empty() && (title.back() == ' ' || title.back() == '\t' || title.back() == '\n')) title.pop_back();
+        if (!title.empty()) b.sectionTitle = strs.intern(title);
+        if (attrInt(n, ArgK::level, 1) == 1) b.chapterStart = true;
         return;
       }
       case Kind::list: {
@@ -529,17 +547,20 @@ class Builder {
         // position, its content laid out by the ordinary layouters at the
         // column's width (inline content is one paragraph; block content its
         // blocks) — no longer flattened into one inline stream
+        static constexpr u32 kMaxCellColspan = 64;
+        static constexpr u32 kMaxTableCols = 128;
         const u32 tb = open(LayouterId::Table, Painter::None, TraitsId::Table, n, parent, x);
         TableSpec spec;
         // its columns (plan P3-14): the tracks attribute, else v1's `cols`
         // equal ones aligned by the `align` letters
         if (StrRef tr = attrStr(n, ArgK::tracks)) {
           tracksOf(strs.get(tr), n, spec.cols);
+          if (spec.cols.size() > kMaxTableCols) spec.cols.resize(kMaxTableCols);
         } else {
-          const int cols = attrInt(n, ArgK::cols, 1);
+          const int cols = std::clamp(attrInt(n, ArgK::cols, 1), 1, (int)kMaxTableCols);
           const StrRef al = attrStr(n, ArgK::align);
           const std::string_view a = al ? strs.get(al) : std::string_view{};
-          for (u32 c = 0; c < (u32)(cols < 1 ? 1 : cols); c++)
+          for (u32 c = 0; c < (u32)cols; c++)
             spec.cols.push_back(ColSpec{0, c < a.size() ? (u8)a[c] : (u8)'l', false});
         }
         const int rules = attrEnum(n, ArgK::rules, strs);  // grid | booktabs | none
@@ -570,10 +591,17 @@ class Builder {
           for (const ContentNode* cell : row->kids) {
             if (cell->kind != Kind::tcell) continue;
             CellPlace p;
-            p.colspan = (u32)std::clamp(attrInt(cell, ArgK::colspan, 1), 1, 64);
+            p.colspan = (u32)std::clamp(attrInt(cell, ArgK::colspan, 1), 1, (int)kMaxCellColspan);
             const u32 maxRows = std::min<u32>(1000u, totalRows > r ? totalRows - r : 1u);
             p.rowspan = (u32)std::clamp(attrInt(cell, ArgK::rowspan, 1), 1, (int)maxRows);
-            while (rangeBusy(r, c, p.colspan)) c++;
+            while (c + p.colspan <= kMaxTableCols && rangeBusy(r, c, p.colspan)) c++;
+            if (c + p.colspan > kMaxTableCols) {
+              while (c < kMaxTableCols && rangeBusy(r, c, 1)) c++;
+              if (c >= kMaxTableCols) continue;
+              p.colspan = std::min(p.colspan, kMaxTableCols - c);
+              while (p.colspan > 1 && rangeBusy(r, c, p.colspan)) p.colspan--;
+              if (rangeBusy(r, c, p.colspan)) continue;
+            }
             p.row = r;
             p.col = c;
             const std::string_view al = strs.get(attrStr(cell, ArgK::align));
@@ -597,6 +625,7 @@ class Builder {
           a.p.rowspan = std::min(a.p.rowspan, nrows - a.p.row);
           ncols = std::max(ncols, a.p.col + a.p.colspan);
         }
+        ncols = std::min<u32>(ncols, kMaxTableCols);
         while (spec.cols.size() < ncols) spec.cols.push_back(ColSpec{0, 'l', false});
         // a position no cell covers holds an empty one
         for (u32 rr = 0; rr < nrows; rr++)

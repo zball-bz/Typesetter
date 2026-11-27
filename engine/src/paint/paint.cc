@@ -122,32 +122,33 @@ void lineRuns(const Fragment& l, const HList& h, const Interner& strs, std::vect
       const ObjPart& pt = h.parts[sp.obj];
       const InlineObject& ob = h.objs[pt.obj];
       const ColdRec& c = h.cold[it.cold];
-      DLRun d;
+      DLRun::K dk = DLRun::K::Glyph;
+      switch (ob.kind) {
+        case ObjKind::Math: dk = DLRun::K::Math; break;
+        case ObjKind::Image: dk = DLRun::K::Image; break;
+        case ObjKind::Raw: dk = DLRun::K::Raw; break;
+        case ObjKind::Error: dk = DLRun::K::Glyph; break;
+      }
+      DLRun d = run(it, dk, l.itemEnd);
       d.span = Span{c.srcStart, c.srcEnd};
       switch (ob.kind) {
         case ObjKind::Math:  // one box, baseline via vertical-align
-          d.k = DLRun::K::Math;
           d.math = pt.math;
           d.src = ob.src;  // (plan P3-26) every part: its formula's source, copied once per group
-          d.face = h.runs[it.run].face;  // its paint style: colour, link (plan P1-25)
-          d.link = h.runs[it.run].link;
           break;
         case ObjKind::Image:  // on the baseline; a dashed placeholder when unsized
-          d.k = DLRun::K::Image;
           d.src = ob.src;
           d.alt = ob.alt;
           d.w = pt.w;
           d.h = pt.asc;
           break;
         case ObjKind::Raw:  // handler-declared markup in a box of its size
-          d.k = DLRun::K::Raw;
           d.src = ob.src;
           d.w = pt.w;
           d.h = pt.asc + pt.desc;
           d.desc = pt.desc;  // (plan P3-28) a host box's measured baseline
           break;
         case ObjKind::Error:  // its text, in its run's style
-          d = run(it, DLRun::K::Glyph);
           d.text = sp.str;
           break;
       }
@@ -384,7 +385,7 @@ DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr,
   // float): its min-height
   if (lr && !lr->paras.empty()) {
     const ParaFrame& last = lr->paras.back();
-    if (lr->docHeightSu > (i64)last.y + last.h) r.minHeightPx = suToPx((Su)lr->docHeightSu);
+    if (lr->docHeightSu > (i64)last.y + last.h) r.minHeightPx = (double)lr->docHeightSu / 64.0;
   }
   r.lang = cfg.lang;
   r.dir = docDir;
@@ -416,7 +417,7 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
   out.h = fr.h;
   // (plan P3-16; D-Y08) the gap to the next block: layout's, in su — the one
   // vertical authority (a float's block takes none)
-  out.gapAfterPx = p + 1 < lr.paras.size() ? suToPx((Su)((i64)lr.paras[p + 1].y - ((i64)fr.y + fr.h))) : -1;
+  out.gapAfterPx = p + 1 < lr.paras.size() ? (double)((i64)lr.paras[p + 1].y - ((i64)fr.y + fr.h)) / 64.0 : -1;
   out.nodes.clear();
   out.runs.clear();
   // Source anchors are PARA-RELATIVE (base in data-s0 on the container): an
@@ -468,7 +469,7 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
         n.mathSrc = m.src;
         n.markerStyle = m.style;  // its paint style (colour)
         n.heightPx = suToPx(l.height);
-        n.mathTopPx = suToPx(l.baseline - n.math->asc);
+        n.mathTopPx = n.math ? suToPx(l.baseline - n.math->asc) : 0.0;
         // (plan P3-27, D-R04) role=math, aria-label — on its first row; its
         // later rows (plan P3-29) hidden, so it is read once
         n.mathLabel = cfg.a11yMathLabel && l.mathRow == 0;
@@ -719,7 +720,7 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
         u32Val((u32)l.sep);
         u32Val(trackCodeOf(l, tree, b));
         h.dbl(suToPx(l.height));
-        h.dbl(suToPx(l.baseline - mb->asc));
+        h.dbl(mb ? suToPx(l.baseline - mb->asc) : 0.0);
         ref(m.src);
         ref(m.style ? styles.get(m.style).color : 0);
         u32Val(cfg.a11yMathLabel && l.mathRow == 0 ? 1u : 0u);
@@ -919,7 +920,7 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
 std::string dumpDisplayList(const LayoutResult& lr, const std::vector<TopBlock>& tops, const StyleTable& styles,
                             const Interner& strs, const PaintSettings& cfg) {
   static const char* const kKind[] = {"line", "rule", "code", "raw", "math", "image", "frame"};
-  static_assert(std::size(kKind) == (size_t)FragKind::Frame + 1);
+  static_assert(std::size(kKind) == kFragKindCount, "kKind must match FragKind");
   static const char* const kRun[] = {"words", "chars", "glyph", "hyphen", "spacer",
                                      "math",  "image", "raw",   "code",   "cont"};
   (void)styles;
