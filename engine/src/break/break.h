@@ -117,6 +117,7 @@ class BreakMemo {
   };
   static size_t cost(const Entry& e);
   void erase(std::unordered_map<Key128, Entry, Key128Hash>::iterator it);
+  void trimToBudget();
   std::unordered_map<Key128, Entry, Key128Hash> map_;
   std::list<Key128> lru_;
   std::vector<BItem> scratchItems_;

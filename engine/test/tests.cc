@@ -6259,6 +6259,47 @@ static void unitPhase3AMath(const fs::path& root) {
         CHECK(sp.configure(R"({"budgetBytes":2})"));
         CHECK(sp.breakMemo.bytes() + sp.mathFonts.bytes() + sp.mathCache.bytes() <= 2);
       }
+
+      // claimCp symbol passed to big(...) preserves its declared class; BreakMemo reclaims oversized scratch
+      {
+        Decl clm;
+        clm.type = declId("math.symbol");
+        clm.name = strs.intern("eqdefSym");
+        clm.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("\xE2\x89\x9D"), strs.intern("char")});
+        clm.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("rel"), strs.intern("class")});
+        clm.args.push_back({ArgK::ext, ArgTag::Bool, 1.0, 0, strs.intern("claim-cp")});
+        clm.flowIndex = 1;
+        MathEnv clmEnv;
+        DiagSink clmDiags;
+        clmEnv.build({clm}, strs, clmDiags);
+        const MathScope clmScope{&clmEnv, 1, 0};
+        MathIR clmIr = parseMath("big(\xE2\x89\x9D)", a, &clmScope);
+        CHECK(dumpMathIR(clmIr, "big(\xE2\x89\x9D)").find("rel") != std::string::npos);
+
+        BreakMemo bm;
+        bm.setBudget(4096);
+        HList smallH, bigH;
+        RunRec rk;
+        rk.face = 1;
+        rk.rc = RealizeClass::Plain;
+        smallH.runs.push_back(rk);
+        smallH.cold.push_back({0, 1, 0, 0.0f});
+        smallH.specs.push_back(AdvanceSpec{});
+        HItem bx;
+        bx.k = IK::Box;
+        bx.w = 640;
+        smallH.items.push_back(bx);
+        ParShape sh;
+        sh.rest.width = 6400;
+        BreakParams bp;
+        (void)breakLinesCached(smallH, sh, bp, &bm);
+        bigH.runs.push_back(rk);
+        bigH.cold.push_back({0, 1, 0, 0.0f});
+        bigH.specs.push_back(AdvanceSpec{});
+        for (int i = 0; i < 600; i++) bigH.items.push_back(bx);
+        (void)breakLinesCached(bigH, sh, bp, &bm);
+        CHECK(bm.bytes() <= 4096);
+      }
     }
   }
 }

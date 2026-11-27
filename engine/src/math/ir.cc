@@ -901,7 +901,11 @@ struct Parser {
       if (tok.k == Tok::Open || tok.k == Tok::Close || tok.k == Tok::Chr) {
         if (tok.cp != 0) {
           const SymbolInfo* e = MathDict::byCp(tok.cp);
-          const u8 cls = e ? e->cls : (tok.k == Tok::Open ? kOpen : tok.k == Tok::Close ? kClose : kOrd);
+          const u8 cls = (tok.k == Tok::Chr && tok.cls) ? tok.cls
+                         : e                             ? e->cls
+                         : tok.k == Tok::Open            ? kOpen
+                         : tok.k == Tok::Close           ? kClose
+                                                         : kOrd;
           n = atom(tok.cp, cls, e ? e->flags : 0, lo, hi);
         }
       } else if (tok.k == Tok::Op) {
@@ -1190,7 +1194,7 @@ struct Parser {
     }
   }
   MNode* bind(MNode* n, int d = 0) {
-    if (!n || d > kMaxMathDepth || budgetExceeded()) return n;
+    if (!n || n == limitErr || d > kMaxMathDepth || budgetExceeded()) return n;
     for (MNode** k : {&n->a, &n->b, &n->sub, &n->sup, &n->tl, &n->bl}) *k = bind(*k, d + 1);
     for (MNode*& k : n->kids) k = bind(k, d + 1);
     if (n->k != MNode::Call) return n;

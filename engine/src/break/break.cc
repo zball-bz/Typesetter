@@ -330,11 +330,15 @@ Key128 breakKeyAndSig(const std::vector<BItem>& items, u32 nItems, const ParShap
 
 }  // namespace
 
-void BreakMemo::setBudget(size_t limit) {
-  budget_ = limit;
+void BreakMemo::trimToBudget() {
+  if (bytes() > budget_ && !scratchItems_.empty()) std::vector<BItem>().swap(scratchItems_);
+  if (bytes() > budget_ && scratchItems_.capacity() > 0) std::vector<BItem>().swap(scratchItems_);
   while (bytes() > budget_ && !lru_.empty()) erase(map_.find(lru_.back()));
   if (lru_.empty() && bytes() > budget_) decltype(map_)().swap(map_);
-  if (lru_.empty() && bytes() > budget_) std::vector<BItem>().swap(scratchItems_);
+}
+void BreakMemo::setBudget(size_t limit) {
+  budget_ = limit;
+  trimToBudget();
 }
 const BreakResult* BreakMemo::find(const Key128& hash, const BreakSig& sig) {
   auto it = map_.find(hash);
@@ -347,8 +351,7 @@ void BreakMemo::put(const Key128& hash, const BreakSig& sig, const BreakResult& 
   if (it != map_.end()) erase(it);
   const size_t est = sizeof(Entry) + 48 + sizeof(u32) * (r.breakpoints.capacity() + r.overfullLines.capacity());
   if (budget_ == 0 || est > budget_) {
-    if (lru_.empty() && bytes() > budget_) decltype(map_)().swap(map_);
-    if (lru_.empty() && bytes() > budget_) std::vector<BItem>().swap(scratchItems_);
+    trimToBudget();
     return;
   }
   lru_.push_front(hash);
@@ -357,9 +360,7 @@ void BreakMemo::put(const Key128& hash, const BreakSig& sig, const BreakResult& 
   e.result = r;
   e.lru = lru_.begin();
   bytes_ += cost(e);
-  while (bytes() > budget_ && !lru_.empty()) erase(map_.find(lru_.back()));
-  if (lru_.empty() && bytes() > budget_) decltype(map_)().swap(map_);
-  if (lru_.empty() && bytes() > budget_) std::vector<BItem>().swap(scratchItems_);
+  trimToBudget();
 }
 size_t BreakMemo::cost(const Entry& e) {
   return sizeof(Entry) + 48 + sizeof(u32) * (e.result.breakpoints.capacity() + e.result.overfullLines.capacity());
@@ -381,7 +382,11 @@ BreakResult breakLinesCached(const HList& h, const ParShape& shape, const BreakP
   hlistToItems(h, items);
   BreakSig sig;
   const Key128 k = breakKeyAndSig(items, nItems, shape, params, sig);
-  if (const BreakResult* hit = memo->find(k, sig)) return *hit;
+  if (const BreakResult* hit = memo->find(k, sig)) {
+    BreakResult r = *hit;
+    memo->trimToBudget();
+    return r;
+  }
   BreakResult r = breakItems(items, nItems, shape, params);
   memo->put(k, sig, r);
   return r;
