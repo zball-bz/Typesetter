@@ -94,9 +94,10 @@ ${filler}
     expect(out.pageGeom.headerH).toBeGreaterThan(0);
     expect(out.pageGeom.footerH).toBeGreaterThan(0);
 
-    // @page size and mirrored :left / :right rules with >= 3px Gecko slack.
+    // @page size and mirrored :first / :left / :right rules with >= 3px Gecko slack.
     const css = out.captured.css;
     expect(css).toContain('@page { size: 793.7px 1122.52px;');
+    expect(css).toContain('@page :first { margin:');
     expect(css).toContain('@page :right { margin:');
     expect(css).toContain('@page :left { margin:');
 
@@ -130,7 +131,7 @@ ${filler}
     const source = `Visible on both.
 
 #!note(style: {media: "paged"})
-#raw("<div style='height:140px'>Paged Host Box</div>", { height: 20, measure: "host" })
+#raw("<div style='padding-top:140px;line-height:0'>Paged Host Box</div>", { height: 20, measure: "host" })
 #note!
 
 Trailing paragraph.`;
@@ -168,7 +169,7 @@ Trailing paragraph.`;
     expect(out.pgDiags).not.toContain('error ');
     expect(out.webHasPaged).toBe(false);
     expect(out.pagedHtml).toContain('Paged Host Box');
-    expect(out.pagedHtml).toContain('height:140px');
+    expect(out.pagedHtml).toMatch(/<div class="tsr-raw"[^>]*style="[^"]*height:140px/);
   });
 
   test('linked inline #image and inline math render clickable <a> wrappers with clean audit', async ({ page }) => {

@@ -99,6 +99,7 @@ struct Doc {
   u64 layoutEpoch_ = 0;
   bool pagedLayout_ = false;
   StyleId runningStyle_ = ~0u;
+  FaceId runningFace_ = ~0u;
   Key128 paintCacheKey_{}, paintDlKey_{}, pageCacheKey_{};
   bool paintHtmlValid_ = false, paintDlValid_ = false, pagedHtmlValid_ = false, semCssValid_ = false;
   double pageCacheHeight_ = 0;
@@ -179,6 +180,7 @@ struct Doc {
     Doc& d;
     Mode mode;
     bool emit;
+    bool missedHost = false;
     std::vector<u32> filed;
     BoxPull(Doc& doc, Mode m, bool atEmit) : d(doc), mode(m), emit(atEmit) {}
     static BoxAnswer answerOf(const BoxNeed& b);

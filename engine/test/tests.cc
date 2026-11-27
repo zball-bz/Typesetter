@@ -6764,7 +6764,8 @@ static void unitPhase3B(const fs::path& root) {
 
   // 12. Cross-page controls: carriedH > H floats draining over multiple sheets & kPagedFrame - rem clipping
   {
-    // Multi-sheet carried floats draining across 2+ sheets without squeezing onto one sheet
+    // Multi-sheet carried floats draining across 2+ sheets without squeezing onto one sheet,
+    // plus exact telescoping hole[x] check for consecutive movable floats (no double subtraction).
     {
       std::vector<Fragment> fs = {
           frag(0, 150),
@@ -6777,9 +6778,32 @@ static void unitPhase3B(const fs::path& root) {
       const PageResult pr = paginate(layoutOf(fs), s);
       CHECK(pr.pages.size() == 3);
       for (const Page& pg : pr.pages) CHECK(pg.overflow == 0);
+      // Sheet 1: f0 at y=0, f3 closes exact 400su hole (550 - 400 = 150 >= 0) -> yShift == -400
+      CHECK(pr.pages[0].bands.size() == 2 && pr.pages[0].bands[0].lo == 0 && pr.pages[0].bands[1].lo == 3);
+      CHECK((i64)fs[3].y - pr.pages[0].top + pr.pages[0].bands[1].yShift == 150);
+      // Sheets 2 & 3: carried floats f1 and f2 at sheet origin y=0
+      CHECK(pr.pages[1].bands.size() == 1 && pr.pages[1].bands[0].lo == 1 &&
+            (i64)fs[1].y - pr.pages[1].top + pr.pages[1].bands[0].yShift == 0);
+      CHECK(pr.pages[2].bands.size() == 1 && pr.pages[2].bands[0].lo == 2 &&
+            (i64)fs[2].y - pr.pages[2].top + pr.pages[2].bands[0].yShift == 0);
     }
 
-    // Cross-page kPagedFrame over a lifted float (rem > 0) clips cleanly inside sheet and shifts by -rem
+    // Cross-page kPagedFrame over a lifted float (rem > 0) clips cleanly inside sheet and shifts by -rem;
+    // a kPagedFrame between two Structural fragments is never duplicated inside a flow band.
+    {
+      Fragment fA = frag(0, 40, PenTier::Normal);
+      Fragment midFrame = frag(0, 100, PenTier::Normal, kPagedFrame);
+      Fragment fB = frag(40, 40, PenTier::Structural);
+      PageSpec s;
+      s.h = 200;
+      const PageResult pr = paginate(layoutOf({fA, midFrame, fB}), s);
+      CHECK(pr.pages.size() == 1);
+      int frameHits = 0;
+      for (const PageBand& bd : pr.pages[0].bands) {
+        if (bd.lo <= 1 && 1 < bd.hi) frameHits++;
+      }
+      CHECK(frameHits == 1);
+    }
     {
       Fragment frame = frag(0, 220, PenTier::Normal, kPagedFrame);
       Fragment f0 = frag(0, 80);
@@ -6797,6 +6821,134 @@ static void unitPhase3B(const fs::path& root) {
         }
       }
       CHECK(sawClippedFrame);
+    }
+
+    // 13. Audit regressions: page-box geometry edge cases, table continuation oversized footnote
+    // termination, header cell spanning into body, lifted float + skipChapterStart, slot {section}+{page}
+    // preservation, partial-carry reference pairing, and paged-unmeasured diagnostic.
+    {
+      // (a) Custom "600px 800px", A4 + overrideHeightPx equation, and oversized margin clamping
+      Doc pxSize;
+      CHECK(pxSize.configure(R"({"page":{"size":"600px 800px","margin":20}})") == 0);
+      const PageBoxGeom pgPx = pxSize.pageGeom();
+      CHECK(std::abs(pgPx.sheetW - 600.0) < 0.01 && std::abs(pgPx.sheetH - 800.0) < 0.01);
+      CHECK(std::abs((pgPx.sheetW - pgPx.marginLeft - pgPx.marginRight) - pgPx.printableW) < 0.01);
+
+      Doc ovH;
+      CHECK(ovH.configure(R"({"page":{"size":"A4","margin":50}})") == 0);
+      const PageBoxGeom pgOv = ovH.pageGeom(400.0);
+      CHECK(std::abs(pgOv.printableH - 400.0) < 0.01);
+      CHECK(std::abs((pgOv.sheetH - pgOv.marginTop - pgOv.marginBottom) - pgOv.printableH) < 0.01);
+
+      Doc hugeM;
+      CHECK(hugeM.configure(R"({"page":{"size":"A4","margins":{"left":"500px","right":"500px","top":"700px","bottom":"700px"}}})") == 0);
+      const PageBoxGeom pgHm = hugeM.pageGeom();
+      CHECK(pgHm.printableW >= 16.0 && pgHm.printableH >= 16.0);
+      CHECK(std::abs((pgHm.sheetW - pgHm.marginLeft - pgHm.marginRight) - pgHm.printableW) < 0.01);
+      CHECK(std::abs((pgHm.sheetH - pgHm.marginTop - pgHm.marginBottom) - pgHm.printableH) < 0.01);
+
+      // (b) Table continuation row carrying oversized footnote terminates cleanly with footnote-overflow
+      {
+        LayoutResult lr;
+        ParaFrame pf;
+        pf.insertRefs = {11};
+        Fragment hRow = frag(0, 50, PenTier::Normal, kPagedHeader);
+        hRow.table = 3;
+        Fragment r1 = frag(50, 80);
+        r1.table = 3;
+        Fragment r2 = frag(130, 60);
+        r2.table = 3;
+        r2.insertRef0 = 0;
+        r2.insertRefN = 1;
+        Fragment hugeFn = frag(500, 140, PenTier::Normal, kPagedInsert);
+        hugeFn.insertId = 11;
+        pf.lines = {hRow, r1, r2, hugeFn};
+        lr.paras.push_back(std::move(pf));
+        DiagSink ds;
+        PageSpec ps;
+        ps.h = 160;
+        ps.footnoteSkip = 10;
+        const PageResult pr = paginate(lr, ps, &ds);
+        CHECK(pr.pages.size() == 2 && hasDiagCode(ds, "footnote-overflow"));
+      }
+
+      // (c) Partial carriedInserts does not pull a footnote-owning reference line away from its own note
+      {
+        LayoutResult lr;
+        ParaFrame pf;
+        pf.insertRefs = {1, 2};
+        Fragment l0 = frag(0, 80);
+        l0.insertRef0 = 0;
+        l0.insertRefN = 1;
+        Fragment l1 = frag(80, 50);
+        l1.insertRef0 = 1;
+        l1.insertRefN = 2;
+        Fragment n1a = frag(500, 70, PenTier::Normal, kPagedInsert);
+        n1a.insertId = 1;
+        Fragment n1b = frag(570, 70, PenTier::Normal, kPagedInsert);
+        n1b.insertId = 1;
+        Fragment n1c = frag(640, 70, PenTier::Normal, kPagedInsert);
+        n1c.insertId = 1;
+        Fragment n2a = frag(710, 40, PenTier::Normal, kPagedInsert);
+        n2a.insertId = 2;
+        pf.lines = {l0, l1, n1a, n1b, n1c, n2a};
+        lr.paras.push_back(std::move(pf));
+        PageSpec ps;
+        ps.h = 170;
+        ps.footnoteSkip = 10;
+        const PageResult pr = paginate(lr, ps);
+        int l1Page = -1, n2Page = -1;
+        for (size_t pi = 0; pi < pr.pages.size(); pi++)
+          for (const PageBand& bd : pr.pages[pi].bands) {
+            if (bd.lo == 1) l1Page = (int)pi;
+            if (bd.lo == 5) n2Page = (int)pi;
+          }
+        CHECK(l1Page >= 0 && l1Page == n2Page);
+      }
+
+      // (d) Lifted float on chapter-start page does not bypass skipChapterStart; {section} - {page} keeps {page}
+      {
+        Arena a;
+        Interner istr{a};
+        LayoutResult lr;
+        ParaFrame pf;
+        Fragment ch = frag(0, 40, PenTier::Normal, kPagedChapterStart);
+        ch.sectionTitle = istr.intern("VeryLongChapterTitleForSlotTruncationCheck");
+        Fragment fl = frag(40, 30, PenTier::Normal, kPagedMovable);
+        Fragment b1 = frag(70, 60);
+        Fragment b2 = frag(130, 60);
+        pf.lines = {ch, fl, b1, b2};
+        lr.paras.push_back(std::move(pf));
+        PageSpec ps;
+        ps.h = 140;
+        ps.printableW = suRoundPx(150.0);
+        ps.header.left = "{section} - {page}";
+        ps.header.skipChapterStart = true;
+        ps.strs = &istr;
+        const PageResult pr = paginate(lr, ps);
+        CHECK(pr.pages.size() >= 2);
+        CHECK(!pr.pages[0].showHeader);
+        CHECK(pr.pages[1].showHeader);
+        CHECK(pr.pages[1].headerLeft.find("- 2") != std::string::npos);
+        CHECK(pr.pages[1].headerLeft.find("\xE2\x80\xA6") != std::string::npos);
+      }
+
+      // (e) Direct renderPaged() on media: paged raw(measure: host) without setPaged(true) emits paged-unmeasured
+      {
+        OpBuilder2A B;
+        u64 pagedDelta = B.node(Kind::styled, {Arg::S(ArgK::media, "paged")}, {});
+        B.emit(B.node(Kind::group, {Arg::S(ArgK::role, "note"), Arg::NodeRef(ArgK::style, pagedDelta)},
+                      {B.node(Kind::raw,
+                              {Arg::S(ArgK::html, "<div>UnmeasuredPaged</div>"), Arg::N(ArgK::h, 20.0),
+                               Arg::S(ArgK::measure, "host")},
+                              {})}));
+        std::string ops = B.finish();
+        Doc unm;
+        CHECK(unm.configure(R"({"host":{"width":360},"render":{"allowRawHtml":true}})") == 0);
+        CHECK(unm.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(unm));
+        (void)unm.renderPaged(300.0);
+        CHECK(hasDiagCode(unm.diags, "paged-unmeasured"));
+      }
     }
   }
 }

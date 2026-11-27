@@ -298,8 +298,11 @@ class ExclusionMap {
     for (const Box& f : v_) {
       if (f.y1 <= y0 || f.y0 >= y1) continue;
       const Su g = f.gap >= 0 ? f.gap : gap_;
-      if (f.start) x0 = std::max(x0, f.x1 + g + push);
-      else x1 = std::min(x1, f.x0 - g);
+      if (f.start) {
+        if (f.x0 < x1) x0 = std::max(x0, f.x1 + g + push);
+      } else {
+        if (f.x1 > x0) x1 = std::min(x1, f.x0 - g);
+      }
     }
   }
   // the first y at or below `y` clear of the floats that meet [x0, x1)
@@ -1153,8 +1156,9 @@ class DocLayout {
     // column between them would be narrower than minWrapWidth
     const bool start = b.floatSide == 1;
     const Su boxLeft = start ? left(b) : left(b) + lineWidth - imgW;
+    const Su gap = b.tr.placeGap >= 0 ? b.tr.placeGap : em;
     const i64 top = ctx.excl->place((i64)fr->y + py, (i64)imgH + captionH, start, boxLeft, boxLeft + imgW, minWrap,
-                               paraGap);
+                               paraGap, gap);
     Fragment f;
     f.unitIdx = b.unit;
     f.kind = FragKind::Image;
@@ -1184,7 +1188,7 @@ class DocLayout {
                             pol, metrics, cfg, baseLeading, cy, fr->lines, &fr->insertRefs);
       for (size_t q = cFrom; q < fr->lines.size(); q++) fr->lines[q].paged |= kPagedSideFloat;
     }
-    ctx.excl->add({top, (i64)fr->y + cy, boxLeft, boxLeft + imgW, start});
+    ctx.excl->add({top, (i64)fr->y + cy, boxLeft, boxLeft + imgW, start, gap});
     if ((i64)fr->y + cy > floatBottomAbs) floatBottomAbs = (i64)fr->y + cy;
     leave(b, l, /*out=*/true);  // no advance: the float is out of flow
   }
@@ -1621,6 +1625,8 @@ class DocLayout {
       joined.assign(nRows, 0);
       for (const CellPlace& p : spec.place)
         for (u32 r = p.row + 1; r < p.row + p.rowspan && r < nRows; r++) joined[r] = 1;
+      u32 effHeader = spec.header;
+      while (effHeader > 0 && effHeader < joined.size() && joined[effHeader]) effHeader++;
       struct Laid {
         size_t lo = 0, hi = 0;
         i64 h = 0;
@@ -1709,9 +1715,9 @@ class DocLayout {
             for (size_t q = laid[i].lo; q < laid[i].hi; q++) fr->lines[q].y = clampSu((i64)fr->lines[q].y + off);
         }
         py = rowBottom + padY;
-        const bool lastHeader = spec.header > 0 && r + 1 == spec.header;
-        if (spec.rules == R::Grid || (spec.rules == R::Booktabs && (lastHeader || r + 1 == nRows))) addRule(py);
-        if (lastHeader) headerEnd = fr->lines.size();
+        const bool ruleHeader = spec.header > 0 && r + 1 == spec.header;
+        if (spec.rules == R::Grid || (spec.rules == R::Booktabs && (ruleHeader || r + 1 == nRows))) addRule(py);
+        if (effHeader > 0 && effHeader < nRows && r + 1 == effHeader) headerEnd = fr->lines.size();
       }
     }
     for (size_t q = first; q < fr->lines.size(); q++) fr->lines[q].table = self;
@@ -1720,14 +1726,16 @@ class DocLayout {
     // keep widows and orphans; (plan P3-14) the header rows (and the rules
     // above and under them) repeat atop a continuation sheet and keep with
     // the first row after them
+    u32 effHeaderTier = spec.header;
+    while (effHeaderTier > 0 && effHeaderTier < joined.size() && joined[effHeaderTier]) effHeaderTier++;
     for (size_t q = first; q < fr->lines.size(); q++) fr->lines[q].brk = PenTier::Structural;
     for (size_t r = 1; r < rowStarts.size(); r++) {
       if (rowStarts[r] >= fr->lines.size() || (r < joined.size() && joined[r])) continue;
-      if (spec.header >= 2 && r < spec.header) continue;  // multi-row header stays atomic (Structural)
+      if (effHeaderTier >= 2 && r < effHeaderTier) continue;  // multi-row header stays atomic (Structural)
       const bool wo = spec.lines && (r < kOrphans || rowStarts.size() - r < kWidows);
-      fr->lines[rowStarts[r]].brk = wo                  ? PenTier::WidowOrphan
-                                    : r == spec.header ? PenTier::KeepWithNext
-                                                        : PenTier::Normal;
+      fr->lines[rowStarts[r]].brk = wo                     ? PenTier::WidowOrphan
+                                    : r == effHeaderTier   ? PenTier::KeepWithNext
+                                                           : PenTier::Normal;
     }
     for (size_t q = first; q < headerEnd; q++) fr->lines[q].paged |= kPagedHeader;
     if (first < fr->lines.size()) fr->lines[first].brk = PenTier::Normal;

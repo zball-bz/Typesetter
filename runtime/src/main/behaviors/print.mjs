@@ -44,19 +44,20 @@ export function print(defaults = {}) {
         const printId = String(++printSeq);
         const style = document.createElement('style');
         style.dataset.tsrPrint = 'style';
-        const fallbackW = hasExplicitW ? o.pageWidthPx : ctx.setting('page.width');
-        const fallbackH = hasExplicitH ? o.pageHeightPx : ctx.setting('page.height');
-        const fallbackM = hasExplicitM ? o.marginPx : ctx.setting('page.margin');
-        const printableW = pageGeom?.printableW > 0 ? pageGeom.printableW : fallbackW;
-        const printableH = pageGeom?.printableH > 0 ? pageGeom.printableH : fallbackH;
-        const rawSheetW = pageGeom?.sheetW > 0 ? pageGeom.sheetW : (printableW + 2 * fallbackM);
-        const rawSheetH = pageGeom?.sheetH > 0 ? pageGeom.sheetH : (printableH + 2 * fallbackM);
-        const mt = Math.max(0, pageGeom ? pageGeom.marginTop : fallbackM);
-        const mb = Math.max(0, pageGeom ? pageGeom.marginBottom : fallbackM);
-        const ml = Math.max(0, pageGeom ? pageGeom.marginLeft : fallbackM);
-        const mr = Math.max(0, pageGeom ? pageGeom.marginRight : fallbackM);
-        const mi = Math.max(0, pageGeom ? pageGeom.marginInner : ml);
-        const mo = Math.max(0, pageGeom ? pageGeom.marginOuter : mr);
+        const safePx = (v, fb = 0) => (Number.isFinite(v) && v >= 0 ? v : fb);
+        const fallbackW = safePx(hasExplicitW ? o.pageWidthPx : ctx.setting('page.width'), 666);
+        const fallbackH = safePx(hasExplicitH ? o.pageHeightPx : ctx.setting('page.height'), 960);
+        const fallbackM = safePx(hasExplicitM ? o.marginPx : ctx.setting('page.margin'), 64);
+        const printableW = pageGeom?.printableW > 0 ? safePx(pageGeom.printableW, fallbackW) : fallbackW;
+        const printableH = pageGeom?.printableH > 0 ? safePx(pageGeom.printableH, fallbackH) : fallbackH;
+        const rawSheetW = pageGeom?.sheetW > 0 ? safePx(pageGeom.sheetW, printableW + 2 * fallbackM) : (printableW + 2 * fallbackM);
+        const rawSheetH = pageGeom?.sheetH > 0 ? safePx(pageGeom.sheetH, printableH + 2 * fallbackM) : (printableH + 2 * fallbackM);
+        const mt = safePx(pageGeom ? pageGeom.marginTop : fallbackM, fallbackM);
+        const mb = safePx(pageGeom ? pageGeom.marginBottom : fallbackM, fallbackM);
+        const ml = safePx(pageGeom ? pageGeom.marginLeft : fallbackM, fallbackM);
+        const mr = safePx(pageGeom ? pageGeom.marginRight : fallbackM, fallbackM);
+        const mi = safePx(pageGeom ? pageGeom.marginInner : ml, ml);
+        const mo = safePx(pageGeom ? pageGeom.marginOuter : mr, mr);
         // Enforce >=3px slack on both axes so Gecko never splits sheets over subpixel rounding.
         const maxHoriz = Math.max(0, Math.floor(rawSheetW - printableW - 3));
         const maxVert = Math.max(0, Math.floor(rawSheetH - printableH - 3));
@@ -68,10 +69,11 @@ export function print(defaults = {}) {
         const [cssML, cssMR] = clampPair(ml, mr, maxHoriz);
         const [cssMT, cssMB] = clampPair(mt, mb, maxVert);
         const [cssInner, cssOuter] = clampPair(mi, mo, maxHoriz);
-        const cssSheetW = Math.max(rawSheetW, printableW + cssML + cssMR + 3);
-        const cssSheetH = Math.max(rawSheetH, printableH + cssMT + cssMB + 3);
+        const cssSheetW = safePx(Math.max(rawSheetW, printableW + cssML + cssMR + 3), rawSheetW);
+        const cssSheetH = safePx(Math.max(rawSheetH, printableH + cssMT + cssMB + 3), rawSheetH);
         const mirroredCss = pageGeom?.mirrored === true
-          ? ` @page :right { margin: ${cssMT}px ${cssOuter}px ${cssMB}px ${cssInner}px; }` +
+          ? ` @page :first { margin: ${cssMT}px ${cssOuter}px ${cssMB}px ${cssInner}px; }` +
+            ` @page :right { margin: ${cssMT}px ${cssOuter}px ${cssMB}px ${cssInner}px; }` +
             ` @page :left { margin: ${cssMT}px ${cssInner}px ${cssMB}px ${cssOuter}px; }`
           : '';
         style.textContent =

@@ -76,6 +76,7 @@ void Doc::clearMeasureState() {
   mathCache.clear();
   pendingMeasureValid_ = false;
   runningStyle_ = ~0u;
+  runningFace_ = ~0u;
   tops.clear();
   emitted.clear();
   mathArena.reset();
@@ -86,6 +87,7 @@ void Doc::dropThroughEmit() {
   if (validThrough >= (int)Stage::Emit) validThrough = (int)Stage::BoxTree;
   pendingMeasureValid_ = false;
   runningStyle_ = ~0u;
+  runningFace_ = ~0u;
   clearBranchCaches(true, true);
 }
 
@@ -100,6 +102,7 @@ void Doc::invalidateFrom(Stage s) {
   if (s <= Stage::Measure) clearMeasureState();
   if (s <= Stage::Emit) {
     runningStyle_ = ~0u;
+    runningFace_ = ~0u;
     tops.clear();
     emitted.clear();
     mathCache.clear();
@@ -708,6 +711,8 @@ BoxAnswer Doc::BoxPull::answerOf(const BoxNeed& b) {
 BoxAnswer Doc::BoxPull::ask(BoxKind kind, StrRef ref, double widthPx, Span span) {
   if (mode == Mode::Lookup) {
     const BoxNeed* b = d.rt.box(kind, ref, widthPx);
+    if ((!b || b->st == ResState::Pending) && (kind == BoxKind::Html || kind == BoxKind::Svg))
+      missedHost = true;
     return b ? answerOf(*b) : BoxAnswer{};
   }
   bool fresh = false;
@@ -1587,6 +1592,7 @@ void Doc::collectRunningMeasureNeeds(MeasureRequest& mr) {
   if (!hasRunningHeaders()) return;
   const StyleId st = ensureRunningStyle();
   const FaceId rf = metrics.faceOf(st);
+  runningFace_ = rf;
   if (!metrics.hasFaceVmet(rf) &&
       std::find(mr.vmetFaces.begin(), mr.vmetFaces.end(), rf) == mr.vmetFaces.end()) {
     mr.vmetFaces.push_back(rf);
@@ -1739,7 +1745,7 @@ std::string Doc::renderPaged(double pageHeightPx) {
   spec.printableH = suRoundPx(geom.printableH);
   spec.header = parseRunningSpec(cfg.pageHeader);
   spec.footer = parseRunningSpec(cfg.pageFooter);
-  spec.runningStyle = (runningStyle_ != ~0u && runningStyle_ < (StyleId)styles.count()) ? runningStyle_ : 0;
+  spec.runningFace = runningFace_;
   spec.baseSizePx = cfg.baseSizePx;
   spec.metrics = &metrics;
   spec.strs = &strs;
@@ -1750,6 +1756,10 @@ std::string Doc::renderPaged(double pageHeightPx) {
   if (media && !pagedLayout_) {
     BoxPull boxes(*this, BoxPull::Mode::Lookup, false);
     own = layoutDoc(tops, metrics, strs, cfg, diags, &session().breakMemo, /*paged=*/true, &boxes);
+    if (boxes.missedHost) {
+      diags.add(Sev::Warning, "paged-unmeasured", {},
+                "media: paged host box was not measured before pagination; call setPaged(true) before typeset()");
+    }
   }
   const LayoutResult& lay = (media && !pagedLayout_) ? own : layout;
   const PageResult pr = paginate(lay, spec, &diags);

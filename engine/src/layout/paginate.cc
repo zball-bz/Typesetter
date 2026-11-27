@@ -5,6 +5,7 @@
 #include <cmath>
 #include <deque>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "../api/settings_views.gen.h"
@@ -29,11 +30,12 @@ struct PaperPreset {
 static constexpr PaperPreset kPaperPresets[] = {{"a4", 793.7, 1122.52}, {"letter", 816.0, 1056.0}, {"b5", 665.2, 944.88}, {"a5", 559.37, 793.7}, {"legal", 816.0, 1344.0}, {"a3", 1122.52, 1587.4}};
 static constexpr std::string_view kLandscapeTok = "landscape";
 
-bool parseLenPx(std::string_view sv, double& pxOut) {
-  while (!sv.empty() && std::isspace((unsigned char)sv.front())) sv.remove_prefix(1);
-  while (!sv.empty() && std::isspace((unsigned char)sv.back())) sv.remove_suffix(1);
-  if (sv.empty()) return false;
-  size_t numEnd = 0;
+static constexpr double kMaxGeomPx = 100000.0;
+
+bool parseLenPxPrefix(std::string_view sv, size_t& pos, double& pxOut) {
+  while (pos < sv.size() && std::isspace((unsigned char)sv[pos])) pos++;
+  if (pos >= sv.size()) return false;
+  size_t numEnd = pos;
   bool dot = false;
   if (sv[numEnd] == '+' || sv[numEnd] == '-') numEnd++;
   const size_t digitsStart = numEnd;
@@ -46,26 +48,58 @@ bool parseLenPx(std::string_view sv, double& pxOut) {
     } else break;
   }
   if (numEnd == digitsStart) return false;
-  const std::string numStr(sv.substr(0, numEnd));
+  const std::string numStr(sv.substr(pos, numEnd - pos));
   char* endp = nullptr;
   const double v = std::strtod(numStr.c_str(), &endp);
   if (!endp || endp == numStr.c_str() || !std::isfinite(v) || v < 0.0) return false;
-  std::string_view unit = sv.substr(numEnd);
-  while (!unit.empty() && std::isspace((unsigned char)unit.front())) unit.remove_prefix(1);
-  if (unit.empty()) {
-    pxOut = v;
-    return true;
-  }
-  std::string lo;
-  lo.reserve(unit.size());
-  for (char c : unit) lo.push_back((char)std::tolower((unsigned char)c));
-  for (const UnitScale& u : kLenUnits) {
-    if (lo == u.name) {
-      pxOut = v * u.px;
-      return true;
+  // Optional 2-letter unit directly after number (px, pt, in, mm, cm); stop before 'x' separator.
+  size_t uStart = numEnd;
+  while (uStart < sv.size() && std::isspace((unsigned char)sv[uStart])) {
+    // Only consume space before a known unit if not followed by another digit/dimension.
+    size_t peek = uStart;
+    while (peek < sv.size() && std::isspace((unsigned char)sv[peek])) peek++;
+    if (peek + 1 < sv.size() && std::isalpha((unsigned char)sv[peek]) && std::isalpha((unsigned char)sv[peek + 1])) {
+      std::string cand;
+      cand.push_back((char)std::tolower((unsigned char)sv[peek]));
+      cand.push_back((char)std::tolower((unsigned char)sv[peek + 1]));
+      bool isUnit = false;
+      for (const UnitScale& u : kLenUnits)
+        if (cand == u.name) isUnit = true;
+      if (isUnit) {
+        uStart = peek;
+        break;
+      }
     }
+    break;
   }
-  return false;
+  if (uStart + 1 < sv.size() && std::isalpha((unsigned char)sv[uStart]) && std::isalpha((unsigned char)sv[uStart + 1])) {
+    std::string lo;
+    lo.push_back((char)std::tolower((unsigned char)sv[uStart]));
+    lo.push_back((char)std::tolower((unsigned char)sv[uStart + 1]));
+    for (const UnitScale& u : kLenUnits) {
+      if (lo == u.name) {
+        const size_t after = uStart + 2;
+        if (after == sv.size() || std::isspace((unsigned char)sv[after]) || sv[after] == 'x' || sv[after] == 'X') {
+          pxOut = std::clamp(v * u.px, 0.0, kMaxGeomPx);
+          pos = after;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  if (uStart < sv.size() && std::isalpha((unsigned char)sv[uStart]) && sv[uStart] != 'x' && sv[uStart] != 'X')
+    return false;
+  pxOut = std::clamp(v, 0.0, kMaxGeomPx);
+  pos = numEnd;
+  return true;
+}
+
+bool parseLenPx(std::string_view sv, double& pxOut) {
+  size_t pos = 0;
+  if (!parseLenPxPrefix(sv, pos, pxOut)) return false;
+  while (pos < sv.size() && std::isspace((unsigned char)sv[pos])) pos++;
+  return pos == sv.size();
 }
 
 bool parsePaperSizePx(std::string_view spec, double& wOut, double& hOut) {
@@ -89,12 +123,19 @@ bool parsePaperSizePx(std::string_view spec, double& wOut, double& hOut) {
       return true;
     }
   }
-  const size_t sep = lo.find('x') != std::string::npos ? lo.find('x') : lo.find(' ');
-  if (sep == std::string::npos) return false;
+  size_t pos = 0;
   double w = 0, h = 0;
-  if (!parseLenPx(std::string_view(lo).substr(0, sep), w) ||
-      !parseLenPx(std::string_view(lo).substr(sep + 1), h) || w < 16.0 || h < 16.0)
-    return false;
+  if (!parseLenPxPrefix(lo, pos, w) || w < 16.0) return false;
+  const size_t sepStart = pos;
+  while (pos < lo.size() && std::isspace((unsigned char)lo[pos])) pos++;
+  bool hasX = false;
+  if (pos < lo.size() && lo[pos] == 'x') {
+    hasX = true;
+    pos++;
+    while (pos < lo.size() && std::isspace((unsigned char)lo[pos])) pos++;
+  }
+  if (!hasX && pos == sepStart) return false;
+  if (!parseLenPx(std::string_view(lo).substr(pos), h) || h < 16.0) return false;
   wOut = landscape ? h : w;
   hOut = landscape ? w : h;
   return true;
@@ -102,7 +143,8 @@ bool parsePaperSizePx(std::string_view spec, double& wOut, double& hOut) {
 
 double jsonLenPx(const JsonValue* v, double fallback) {
   if (!v) return fallback;
-  if (v->t == JsonValue::T::Num && std::isfinite(v->num) && v->num >= 0.0) return v->num;
+  if (v->t == JsonValue::T::Num && std::isfinite(v->num) && v->num >= 0.0)
+    return std::clamp(v->num, 0.0, kMaxGeomPx);
   if (v->t == JsonValue::T::Str) {
     double px = fallback;
     if (parseLenPx(v->str, px) && px >= 0.0) return px;
@@ -148,22 +190,28 @@ void collectBoxRefs(const ParaFrame& fr, const Fragment& l, Box& b) {
 }
 
 // Pure read-only width estimation for running header/footer strings during Paginate.
+double peekCpWidthPx(std::string_view ch, const PageSpec& spec) {
+  const double fallbackCp = 0.55 * spec.baseSizePx * 0.85;
+  if (spec.metrics && spec.strs && spec.runningFace != ~0u) {
+    double px = 0.0;
+    if (const StrRef sr = spec.strs->find(ch); sr && spec.metrics->peekFaceWordPx(sr, spec.runningFace, px))
+      return px;
+  }
+  return fallbackCp;
+}
+
 double peekTextWidthPx(std::string_view text, const PageSpec& spec) {
   if (text.empty()) return 0.0;
-  if (spec.metrics && spec.strs && spec.runningStyle) {
+  if (spec.metrics && spec.strs && spec.runningFace != ~0u) {
     if (const StrRef whole = spec.strs->find(text)) {
       double px = 0.0;
-      if (spec.metrics->peekWordPx(whole, spec.runningStyle, px)) return px;
+      if (spec.metrics->peekFaceWordPx(whole, spec.runningFace, px)) return px;
     }
     double sum = 0.0;
-    const double fallbackCp = 0.55 * spec.baseSizePx * 0.85;
     for (u32 i = 0; i < (u32)text.size();) {
       const u32 lo = i;
       (void)utf8Next(text, i);
-      const std::string_view ch = text.substr(lo, i - lo);
-      double px = 0.0;
-      if (const StrRef sr = spec.strs->find(ch); sr && spec.metrics->peekWordPx(sr, spec.runningStyle, px)) sum += px;
-      else sum += fallbackCp;
+      sum += peekCpWidthPx(text.substr(lo, i - lo), spec);
     }
     return sum;
   }
@@ -175,44 +223,82 @@ double peekTextWidthPx(std::string_view text, const PageSpec& spec) {
   return (double)cps * 0.55 * spec.baseSizePx * 0.85;
 }
 
+static constexpr size_t kMaxRunningBytes = 4096;
+
 std::string substRunning(std::string_view tpl, u32 pageNo, u32 pageCount, std::string_view section, bool& hasSection) {
   std::string out;
   hasSection = false;
-  for (size_t i = 0; i < tpl.size();) {
+  auto appendCapped = [&](std::string_view s) {
+    if (out.size() >= kMaxRunningBytes) return;
+    const size_t room = kMaxRunningBytes - out.size();
+    if (s.size() <= room) {
+      out.append(s);
+    } else {
+      size_t cut = room;
+      while (cut > 0 && ((u8)s[cut] & 0xC0) == 0x80) cut--;
+      out.append(s.substr(0, cut));
+    }
+  };
+  for (size_t i = 0; i < tpl.size() && out.size() < kMaxRunningBytes;) {
     if (tpl.substr(i, 6) == "{page}") {
-      out += std::to_string(pageNo);
+      appendCapped(std::to_string(pageNo));
       i += 6;
     } else if (tpl.substr(i, 7) == "{pages}") {
-      out += std::to_string(pageCount);
+      appendCapped(std::to_string(pageCount));
       i += 7;
     } else if (tpl.substr(i, 9) == "{section}") {
-      out += section;
+      appendCapped(section);
       hasSection = true;
       i += 9;
     } else {
-      out += tpl[i++];
+      const u32 lo = (u32)i;
+      u32 nxt = lo;
+      (void)utf8Next(tpl, nxt);
+      appendCapped(tpl.substr(lo, nxt - lo));
+      i = nxt;
     }
   }
   return out;
 }
 
-std::string truncateRunningSlot(std::string s, double maxPx, const PageSpec& spec) {
+// Single O(N) left-to-right pass over UTF-8 codepoints (zero quadratic rescan).
+std::string truncateRunningSlot(std::string_view s, double maxPx, const PageSpec& spec) {
   if (maxPx <= 0.0 || s.empty()) return {};
-  if (peekTextWidthPx(s, spec) <= maxPx) return s;
+  if (peekTextWidthPx(s, spec) <= maxPx) return std::string(s);
   static constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
   const double ellW = peekTextWidthPx(kEllipsis, spec);
   if (ellW >= maxPx) return {};
-  while (!s.empty()) {
-    u32 end = (u32)s.size();
-    while (end > 0 && ((u8)s[end - 1] & 0xC0) == 0x80) end--;
-    if (end > 0) end--;
-    s.resize(end);
-    if (peekTextWidthPx(s, spec) + ellW <= maxPx) {
-      s.append(kEllipsis);
-      return s;
+  const double limit = maxPx - ellW;
+  double acc = 0.0;
+  u32 bestEnd = 0;
+  for (u32 i = 0; i < (u32)s.size();) {
+    const u32 lo = i;
+    (void)utf8Next(s, i);
+    const double cw = peekCpWidthPx(s.substr(lo, i - lo), spec);
+    if (acc + cw > limit) break;
+    acc += cw;
+    bestEnd = i;
+  }
+  std::string out(s.substr(0, bestEnd));
+  out.append(kEllipsis);
+  return out;
+}
+
+// Truncate only the {section} portion of a template slot when possible, keeping {page}/{pages} intact.
+std::string truncateSlotTemplate(std::string_view tpl, u32 pageNo, u32 pageCount, std::string_view section,
+                                 bool hasSec, double maxPx, const PageSpec& spec) {
+  if (maxPx <= 0.0 || tpl.empty()) return {};
+  bool dummy = false;
+  if (hasSec && !section.empty()) {
+    const std::string fixedOnly = substRunning(tpl, pageNo, pageCount, "", dummy);
+    const double fixedW = peekTextWidthPx(fixedOnly, spec);
+    if (fixedW < maxPx) {
+      const std::string shortSec = truncateRunningSlot(section, maxPx - fixedW, spec);
+      std::string cand = substRunning(tpl, pageNo, pageCount, shortSec, dummy);
+      if (peekTextWidthPx(cand, spec) <= maxPx) return cand;
     }
   }
-  return {};
+  return truncateRunningSlot(substRunning(tpl, pageNo, pageCount, section, dummy), maxPx, spec);
 }
 
 void formatRunningBand(const RunningSlotSpec& slotSpec, u32 pageNo, u32 pageCount, std::string_view section,
@@ -232,27 +318,27 @@ void formatRunningBand(const RunningSlotSpec& slotSpec, u32 pageNo, u32 pageCoun
   if (needTotal <= totalPx) return;
   if (lSec && !leftOut.empty()) {
     const double budget = std::max(24.0, totalPx - cw - rw - gap * (activeCols - 1));
-    leftOut = truncateRunningSlot(std::move(leftOut), budget, spec);
+    leftOut = truncateSlotTemplate(slotSpec.left, pageNo, pageCount, section, true, budget, spec);
   }
   if (cSec && !centerOut.empty()) {
     const double budget = std::max(24.0, totalPx - peekTextWidthPx(leftOut, spec) - rw - gap * (activeCols - 1));
-    centerOut = truncateRunningSlot(std::move(centerOut), budget, spec);
+    centerOut = truncateSlotTemplate(slotSpec.center, pageNo, pageCount, section, true, budget, spec);
   }
   if (rSec && !rightOut.empty()) {
     const double budget =
         std::max(24.0, totalPx - peekTextWidthPx(leftOut, spec) - peekTextWidthPx(centerOut, spec) - gap * (activeCols - 1));
-    rightOut = truncateRunningSlot(std::move(rightOut), budget, spec);
+    rightOut = truncateSlotTemplate(slotSpec.right, pageNo, pageCount, section, true, budget, spec);
   }
   if (peekTextWidthPx(leftOut, spec) + peekTextWidthPx(centerOut, spec) + peekTextWidthPx(rightOut, spec) +
           gap * (activeCols - 1) >
       totalPx) {
     const double share = std::max(24.0, (totalPx - gap * (activeCols - 1)) / activeCols);
     if (!leftOut.empty() && peekTextWidthPx(leftOut, spec) > share)
-      leftOut = truncateRunningSlot(std::move(leftOut), share, spec);
+      leftOut = truncateSlotTemplate(slotSpec.left, pageNo, pageCount, section, lSec, share, spec);
     if (!centerOut.empty() && peekTextWidthPx(centerOut, spec) > share)
-      centerOut = truncateRunningSlot(std::move(centerOut), share, spec);
+      centerOut = truncateSlotTemplate(slotSpec.center, pageNo, pageCount, section, cSec, share, spec);
     if (!rightOut.empty() && peekTextWidthPx(rightOut, spec) > share)
-      rightOut = truncateRunningSlot(std::move(rightOut), share, spec);
+      rightOut = truncateSlotTemplate(slotSpec.right, pageNo, pageCount, section, rSec, share, spec);
   }
 }
 
@@ -305,20 +391,33 @@ PageBoxGeom resolvePageBox(const PaginateSettings& cfg, double baseSizePx, doubl
     }
   }
   double sw = 0.0, sh = 0.0;
+  auto clampPair = [](double& a, double& b, double cap) {
+    if (a + b <= cap) return;
+    if (cap <= 0.0 || a + b <= 0.0) {
+      a = b = 0.0;
+      return;
+    }
+    const double scale = cap / (a + b);
+    a *= scale;
+    b *= scale;
+  };
   if (parsePaperSizePx(cfg.pageSize, sw, sh)) {
     g.sheetW = sw;
     g.sheetH = sh;
-    g.printableW = std::max(16.0, sw - g.marginLeft - g.marginRight);
-    const double naturalH = std::max(16.0, sh - g.marginTop - g.marginBottom);
+    clampPair(g.marginLeft, g.marginRight, std::max(0.0, g.sheetW - 16.0));
+    g.marginInner = g.marginLeft;
+    g.marginOuter = g.marginRight;
+    g.printableW = g.sheetW - g.marginLeft - g.marginRight;
     if (overrideHeightPx > 0.0) {
-      g.printableH = std::max(16.0, overrideHeightPx);
-      g.sheetH = std::max(sh, g.printableH + g.marginTop + g.marginBottom);
+      g.printableH = std::clamp(overrideHeightPx, 16.0, kMaxGeomPx);
+      g.sheetH = g.printableH + g.marginTop + g.marginBottom;
     } else {
-      g.printableH = naturalH;
+      clampPair(g.marginTop, g.marginBottom, std::max(0.0, g.sheetH - 16.0));
+      g.printableH = g.sheetH - g.marginTop - g.marginBottom;
     }
   } else {
-    g.printableW = std::max(16.0, cfg.pageWidthPx > 0.0 ? cfg.pageWidthPx : 666.0);
-    g.printableH = std::max(16.0, overrideHeightPx > 0.0 ? overrideHeightPx : cfg.pageHeightPx);
+    g.printableW = std::clamp(cfg.pageWidthPx > 0.0 ? cfg.pageWidthPx : 666.0, 16.0, kMaxGeomPx);
+    g.printableH = std::clamp(overrideHeightPx > 0.0 ? overrideHeightPx : cfg.pageHeightPx, 16.0, kMaxGeomPx);
     g.sheetW = g.printableW + g.marginLeft + g.marginRight;
     g.sheetH = g.printableH + g.marginTop + g.marginBottom;
   }
@@ -358,13 +457,14 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
         f.top = t;
         f.bot = bo;
         frames.push_back(f);
+        last = nullptr;
         continue;
       }
       const u8 cleanPaged = l.paged & (u8)~(kPagedChapterStart | kPagedSideFloat);
       std::vector<Box>& list = !(cleanPaged & kPagedInsert) ? flow : (cleanPaged & kPagedHeader) ? sep : ins;
       const u64 table = l.table != ~0u ? (((u64)p << 32) | l.table) + 1 : 0;
       if (l.brk == PenTier::Structural && last == &list && !list.empty() && list.back().para == p &&
-          list.back().paged == cleanPaged &&
+          list.back().hi == i && list.back().paged == cleanPaged &&
           (cleanPaged & kPagedInsert ? list.back().insertId == l.insertId : true)) {
         Box& b = list.back();
         b.hi = i + 1;
@@ -446,18 +546,17 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     for (u32 r : g.boxIdxs) sum += ins[r].h();
     return sum;
   };
+  std::unordered_map<u32, size_t> firstFlowByRef;
+  for (size_t i = 0; i < flow.size(); i++)
+    for (u32 rid : flow[i].insertRefs) firstFlowByRef.try_emplace(rid, i);
   std::vector<u32> unreferencedGroups;
   for (u32 gi = 0; gi < (u32)groups.size(); gi++) {
     const FootnoteGroup& g = groups[gi];
     bool placed = false;
     if (g.id != 0) {
-      // Stable ID lookup checks BOTH flow boxes and kPagedMovable page floats.
-      for (Box& b : flow) {
-        if (std::find(b.insertRefs.begin(), b.insertRefs.end(), g.id) != b.insertRefs.end()) {
-          b.groups.push_back(gi);
-          placed = true;
-          break;
-        }
+      if (auto it = firstFlowByRef.find(g.id); it != firstFlowByRef.end()) {
+        flow[it->second].groups.push_back(gi);
+        placed = true;
       }
     }
     if (!placed) {
@@ -478,18 +577,26 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     if (diags) diags->add(Sev::Warning, code, sp, std::move(msg));
   };
 
+  // Telescoping non-overlapping vertical holes across contiguous movable-float runs.
   const size_t n = flow.size();
   std::vector<i64> hole(n, 0);
-  for (size_t x = 0; x < n; x++)
-    if (flow[x].paged & kPagedMovable) {
-      i64 next = flow[x].bot;
-      for (size_t y = x + 1; y < n; y++)
-        if (!(flow[y].paged & kPagedMovable)) {
-          next = flow[y].extTop;
-          break;
-        }
-      hole[x] = std::max<i64>(0, next - flow[x].extTop);
+  for (size_t x = 0; x < n;) {
+    if (!(flow[x].paged & kPagedMovable)) {
+      x++;
+      continue;
     }
+    size_t runEnd = x;
+    while (runEnd < n && (flow[runEnd].paged & kPagedMovable)) runEnd++;
+    i64 runTarget = flow[runEnd - 1].extBot;
+    if (runEnd < n) runTarget = flow[runEnd].extTop;
+    i64 reach = flow[x].extTop;
+    for (size_t r = x; r < runEnd; r++) {
+      const i64 nxt = r + 1 < runEnd ? std::max(reach, flow[r + 1].extTop) : std::max(reach, runTarget);
+      hole[r] = std::max<i64>(0, nxt - reach);
+      reach = nxt;
+    }
+    x = runEnd;
+  }
 
   size_t s = 0;
   std::vector<size_t> carried, carriedBottom;
@@ -513,8 +620,33 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     return curY;
   };
 
+  // Drains a dedicated continuation sheet for pending carriedInserts before newer float sheets.
+  auto drainCarriedInsertsSheet = [&]() {
+    Page pg;
+    const u32 firstR = carriedInserts.front();
+    pg.top = ins[firstR].top;
+    std::vector<u32> sheetIns;
+    i64 acc = insSkip;
+    bool overflowWarn = false;
+    while (!carriedInserts.empty()) {
+      const u32 r = carriedInserts.front();
+      const i64 bh = ins[r].h();
+      if (!sheetIns.empty() && acc + bh > H) break;
+      acc += bh;
+      if (sheetIns.empty() && acc > H) overflowWarn = true;
+      sheetIns.push_back(r);
+      carriedInserts.pop_front();
+    }
+    if (overflowWarn)
+      report("footnote-overflow", ins[firstR].span, "a footnote exceeds the available page height and overflows");
+    const i64 y = std::max<i64>(0, H - acc);
+    const i64 endY = emitInsertBands(pg, y, sheetIns);
+    if (endY > H) pg.overflow = endY - H;
+    pr.pages.push_back(std::move(pg));
+  };
+
   // Drains a pure float sheet (floatSheet or oversized carried/carriedBottom queue),
-  // carrying along any footnotes owned by those floats (splitting cleanly if needed).
+  // carrying along any footnotes owned by those floats (splitting strictly in reading order).
   auto drainFloatsSheet = [&](std::vector<size_t>& qlist, const char* overflowMsg) {
     Page pg;
     const size_t first = qlist[0];
@@ -532,11 +664,16 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
       pg.bands.push_back(band(b, cursor + pg.top - b.top, false));
       cursor += b.h();
       if (!b.groups.empty()) {
-        std::deque<u32> rem;
+        bool hitCap = false;
+        std::vector<u32> rem;
         for (u32 gi : b.groups) {
           const FootnoteGroup& gr = groups[gi];
           for (size_t bi = 0; bi < gr.boxIdxs.size(); bi++) {
             const u32 r = gr.boxIdxs[bi];
+            if (hitCap) {
+              rem.push_back(r);
+              continue;
+            }
             const i64 skip = sheetIns.empty() ? insSkip : 0;
             if (cursor + sheetInsH + skip + ins[r].h() <= H || (q == 0 && sheetIns.empty())) {
               if (cursor + sheetInsH + skip + ins[r].h() > H)
@@ -544,14 +681,12 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
               sheetInsH += skip + ins[r].h();
               sheetIns.push_back(r);
             } else {
+              hitCap = true;
               rem.push_back(r);
             }
           }
         }
-        while (!rem.empty()) {
-          carriedInserts.push_front(rem.back());
-          rem.pop_back();
-        }
+        carriedInserts.insert(carriedInserts.end(), rem.begin(), rem.end());
       }
       if (!carriedInserts.empty()) break;  // must flush carriedInserts onto very next sheet
     }
@@ -570,6 +705,10 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
 
   while (s < n || !carried.empty() || !carriedBottom.empty() || !floatSheet.empty() || !carriedInserts.empty()) {
     if (!floatSheet.empty()) {
+      if (!carriedInserts.empty()) {
+        drainCarriedInsertsSheet();
+        continue;
+      }
       drainFloatsSheet(floatSheet, nullptr);
       continue;
     }
@@ -584,6 +723,10 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
         for (u32 gi : flow[c].groups) carriedH += groupTotalH(groups[gi]);
       }
       if (carriedH > H) {
+        if (!carriedInserts.empty()) {
+          drainCarriedInsertsSheet();
+          continue;
+        }
         if (!carried.empty()) drainFloatsSheet(carried, "a page float taller than the page overflows it");
         else drainFloatsSheet(carriedBottom, "a page float taller than the page overflows it");
         continue;
@@ -605,13 +748,14 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     i64 headerH = 0;
     if (!header.empty()) {
       const Box& h0 = flow[header.front()];
-      i64 end = flow[header.back()].bot;
+      i64 end = h0.bot;
+      for (size_t x : header) end = std::max(end, flow[x].bot);
       for (size_t x = header.back() + 1; x < n; x++)
         if (flow[x].table == h0.table) {
-          end = flow[x].top;
+          end = std::max(end, flow[x].top);
           break;
         }
-      headerH = end - h0.top;
+      headerH = std::max<i64>(0, end - h0.top);
     }
 
     i64 lift = 0;
@@ -636,10 +780,12 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
       i64 allCH = insSkip;
       for (u32 r : carriedInserts) allCH += ins[r].h();
       i64 firstFlowH = 0;
+      bool firstFlowHasGroups = false;
       Span firstFlowSpan{};
       for (size_t x = s; x < n; x++)
         if (!(flow[x].paged & kPagedMovable)) {
           firstFlowH = flow[x].extBot - S;
+          firstFlowHasGroups = !flow[x].groups.empty();
           firstFlowSpan = flow[x].span;
           break;
         }
@@ -648,9 +794,9 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
         preCarriedH = allCH;
       } else {
         // Long carried footnote spanning multiple sheets: pack at least 1 box on this sheet.
-        // Prefer letting at least one flow line fit above it if it leaves room for >= 1 carried box.
+        // Only share with the first flow line if it carries NO footnote of its own (so no reference loses its note).
         const i64 budgetWithFlow = s < n ? std::max<i64>(0, H - lift - sink - firstFlowH) : 0;
-        if (s < n && budgetWithFlow >= insSkip + ins[carriedInserts.front()].h()) {
+        if (s < n && !firstFlowHasGroups && budgetWithFlow >= insSkip + ins[carriedInserts.front()].h()) {
           i64 acc = insSkip;
           while (preCarriedCount < carriedInserts.size() &&
                  acc + ins[carriedInserts[preCarriedCount]].h() <= budgetWithFlow) {
@@ -756,8 +902,9 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
             k++;
             break;
           }
-          if (k == s && preCarriedCount == 0 && lift == 0 && sink == 0) {
-            // Indivisible oversized footnote on an empty sheet: place first fragment and advance cleanly.
+          if (k == s && preCarriedCount == 0 && carried.empty() && carriedBottom.empty()) {
+            // Indivisible oversized footnote with no drainable pending floats (headerH is permanent):
+            // place first fragment and advance cleanly to guarantee monotonic termination.
             flowEnd = end;
             pg.overflow = minFootBottom - H;
             report("footnote-overflow", b.span, "a footnote exceeds the available page height and overflows");
@@ -1006,6 +1153,8 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     }
     if (used > H && pg.overflow == 0) pg.overflow = used - H;
 
+    const bool hadProgress = j > s || !carried.empty() || !carriedBottom.empty() || preCarriedCount > 0 ||
+                             !floatSheet.empty();
     carried.clear();
     for (size_t x : nextCarried)
       if (x < j) carried.push_back(x);
@@ -1015,7 +1164,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     for (size_t x : pageFloats)
       if (x < j) floatSheet.push_back(x);
     pr.pages.push_back(std::move(pg));
-    s = j;
+    s = (!hadProgress && s < n) ? (s + 1) : j;
   }
 
   // Pure Reentrant Running Headers & Footers assembly (Spec 04 §5.3.2).
@@ -1033,7 +1182,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
         const ParaFrame& pf = lr.paras[bd.para];
         for (u32 fi = bd.lo; fi < bd.hi && fi < (u32)pf.lines.size(); fi++) {
           const Fragment& fl = pf.lines[fi];
-          if (fl.kind == FragKind::Frame || (fl.paged & kPagedInsert)) continue;
+          if (fl.kind == FragKind::Frame || (fl.paged & (kPagedInsert | kPagedMovable))) continue;
           if (!firstFlowChecked) {
             firstFlowChecked = true;
             isChapterStart = (fl.paged & kPagedChapterStart) != 0;

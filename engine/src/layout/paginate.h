@@ -55,7 +55,7 @@ struct PageSpec {
   Su headerH = 0, headerGap = 0, footerH = 0, footerGap = 0;
   Su printableW = 0, printableH = 0;
   RunningSlotSpec header, footer;
-  StyleId runningStyle = 0;
+  u32 runningFace = ~0u;
   double baseSizePx = 16.0;
   const MetricStore* metrics = nullptr;
   const Interner* strs = nullptr;
