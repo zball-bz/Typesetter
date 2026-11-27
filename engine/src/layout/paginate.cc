@@ -893,7 +893,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     bool hasBottomFloatNotes = !preBottomFloatGroups.empty();
     i64 insH = preCarriedH;
     bool anyIns = preCarriedCount > 0;
-    if (preFloatInsH > 0) {
+    if (!preTopFloatGroups.empty() || !preBottomFloatGroups.empty()) {
       if (!anyIns) insH += insSkip;
       insH += preFloatInsH;
       anyIns = true;
@@ -909,13 +909,14 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
         if (b.paged & kPagedMovable) {
           i64 fInsNeed = 0;
           for (u32 gi : b.groups) fInsNeed += groupTotalH(groups[gi]);
-          const i64 fSkip = !anyIns && fInsNeed > 0 ? insSkip : 0;
+          const bool hasFIns = !b.groups.empty();
+          const i64 fSkip = !anyIns && hasFIns ? insSkip : 0;
           if (b.paged & kPagedPage) pageFloats.push_back(k);
           else if (b.paged & kPagedBottom) {
             if (lift + sink + b.h() + flowEnd + insH + fInsNeed + fSkip <= H) {
               sunk.push_back(k);
               sink += b.h();
-              if (fInsNeed > 0) {
+              if (hasFIns) {
                 insH += fInsNeed + fSkip;
                 anyIns = true;
                 hasBottomFloatNotes = true;
@@ -926,7 +927,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
           } else if (lift + b.h() + flowEnd + insH + fInsNeed + fSkip + sink <= H) {
             lifted.push_back(k);
             lift += b.h();
-            if (fInsNeed > 0) {
+            if (hasFIns) {
               insH += fInsNeed + fSkip;
               anyIns = true;
             }
@@ -944,13 +945,14 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
             need += ins[r].h();
           }
         }
-        const i64 skip = !anyIns && need > 0 ? insSkip : 0;
+        const bool hasNewIns = firstNewBox != ~0u;
+        const i64 skip = !anyIns && hasNewIns ? insSkip : 0;
         const i64 end = std::max(flowEnd, b.extBot - S - removed);
         const i64 bottom = end + lift + sink + insH + need + skip;
-        if (bottom <= H || (k == s && !anyIns && need == 0)) {
+        if (bottom <= H || (k == s && !anyIns && !hasNewIns)) {
           flowEnd = end;
           insH += need + skip;
-          anyIns = anyIns || need > 0;
+          anyIns = anyIns || hasNewIns;
           if (bottom > H) {
             pg.overflow = bottom - H;
             report("page-overflow", b.span, "a block taller than the page overflows it");

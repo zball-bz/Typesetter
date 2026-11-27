@@ -7125,6 +7125,36 @@ static void unitPhase3B(const fs::path& root) {
           }
         }
         CHECK(cbFlPage == 1 && cbNotePage == 1 && c1Page == 2 && cNoteAPage == 2);
+
+        // Newly sunk bottom float with a zero-height footnote still sets hasBottomFloatNotes
+        LayoutResult lr4;
+        ParaFrame pf4;
+        pf4.insertRefs = {30, 40};
+        Fragment zFl = frag(0, 60, PenTier::Normal, kPagedMovable | kPagedBottom);
+        zFl.insertRef0 = 0;
+        zFl.insertRefN = 1;  // zero-height note 30
+        Fragment z1 = frag(60, 40);
+        z1.insertRef0 = 1;
+        z1.insertRefN = 2;  // multi-box note 40 (50 + 50 = 100)
+        Fragment zNote = frag(500, 0, PenTier::Normal, kPagedInsert);
+        zNote.insertId = 30;
+        Fragment zBodyA = frag(500, 50, PenTier::Normal, kPagedInsert);
+        zBodyA.insertId = 40;
+        Fragment zBodyB = frag(550, 50, PenTier::Normal, kPagedInsert);
+        zBodyB.insertId = 40;
+        pf4.lines = {zFl, z1, zNote, zBodyA, zBodyB};
+        lr4.paras.push_back(std::move(pf4));
+        PageSpec ps4;
+        ps4.h = 170;
+        ps4.footnoteSkip = 10;
+        const PageResult pr4 = paginate(lr4, ps4);
+        int zFlPage = -1, zNotePage = -1;
+        for (size_t pi = 0; pi < pr4.pages.size(); pi++)
+          for (const PageBand& bd : pr4.pages[pi].bands) {
+            if (bd.lo == 0) zFlPage = (int)pi;
+            if (bd.lo == 2) zNotePage = (int)pi;
+          }
+        CHECK(zFlPage == 0 && zNotePage == 0);
       }
 
       // (i) Repeated {section} and >4096-byte section titles preserve both {page} and {pages}
