@@ -6949,6 +6949,163 @@ static void unitPhase3B(const fs::path& root) {
         (void)unm.renderPaged(300.0);
         CHECK(hasDiagCode(unm.diags, "paged-unmeasured"));
       }
+
+      // (f) Deferred top float with footnote waits for older carriedInserts so float and note land together with zero overflow
+      {
+        LayoutResult lr;
+        ParaFrame pf;
+        pf.insertRefs = {1, 2};
+        Fragment l0 = frag(0, 80);
+        l0.insertRef0 = 0;
+        l0.insertRefN = 1;  // long note 1 splits across sheets
+        Fragment fl = frag(80, 130, PenTier::Normal, kPagedMovable);
+        fl.insertRef0 = 1;
+        fl.insertRefN = 2;  // 130-unit float owns 10-unit note 2
+        Fragment n1a = frag(500, 70, PenTier::Normal, kPagedInsert);
+        n1a.insertId = 1;
+        Fragment n1b = frag(570, 70, PenTier::Normal, kPagedInsert);
+        n1b.insertId = 1;
+        Fragment n1c = frag(640, 70, PenTier::Normal, kPagedInsert);
+        n1c.insertId = 1;
+        Fragment n2a = frag(710, 10, PenTier::Normal, kPagedInsert);
+        n2a.insertId = 2;
+        pf.lines = {l0, fl, n1a, n1b, n1c, n2a};
+        lr.paras.push_back(std::move(pf));
+        PageSpec ps;
+        ps.h = 170;
+        ps.footnoteSkip = 10;
+        const PageResult pr = paginate(lr, ps);
+        int flPage = -1, n2Page = -1;
+        for (size_t pi = 0; pi < pr.pages.size(); pi++) {
+          CHECK(pr.pages[pi].overflow == 0);
+          for (const PageBand& bd : pr.pages[pi].bands) {
+            if (bd.lo == 1) flPage = (int)pi;
+            if (bd.lo == 5) n2Page = (int)pi;
+          }
+        }
+        CHECK(flPage >= 0 && flPage == n2Page);
+      }
+
+      // (g) kPagedFrame inside an oversized table header preserves header atomicity without repeating header cell as body
+      {
+        LayoutResult lr;
+        ParaFrame pf;
+        Fragment h0 = frag(0, 100, PenTier::Normal, kPagedHeader);
+        h0.table = 5;
+        Fragment hf = frag(0, 100, PenTier::Normal, kPagedFrame);
+        Fragment h1 = frag(100, 100, PenTier::Structural, kPagedHeader);
+        h1.table = 5;
+        Fragment r1 = frag(200, 50);
+        r1.table = 5;
+        pf.lines = {h0, hf, h1, r1};
+        lr.paras.push_back(std::move(pf));
+        PageSpec ps;
+        ps.h = 150;
+        const PageResult pr = paginate(lr, ps);
+        CHECK(pr.pages.size() == 2);
+        // Sheet 1 emits full header (h0 + h1) atomically plus frame hf once
+        int p0h0 = 0, p0hf = 0, p0h1 = 0;
+        for (const PageBand& bd : pr.pages[0].bands) {
+          if (bd.lo <= 0 && 0 < bd.hi) p0h0++;
+          if (bd.lo <= 1 && 1 < bd.hi) p0hf++;
+          if (bd.lo <= 2 && 2 < bd.hi) p0h1++;
+        }
+        CHECK(p0h0 == 1 && p0hf == 1 && p0h1 == 1);
+        // Sheet 2 repeats header (h0 + h1) once with repeat=true and prints body r1 once (never h1 as body!)
+        int p1h1Rep = 0, p1h1Body = 0, p1r1 = 0;
+        for (const PageBand& bd : pr.pages[1].bands) {
+          if (bd.lo <= 2 && 2 < bd.hi) (bd.repeat ? p1h1Rep : p1h1Body)++;
+          if (bd.lo <= 3 && 3 < bd.hi) p1r1++;
+        }
+        CHECK(p1h1Rep == 1 && p1h1Body == 0 && p1r1 == 1);
+      }
+
+      // (h) Partial-carry routes kPagedPage to floatSheet (not top-float queue), and carriedBottom footnote follows flow note
+      {
+        LayoutResult lr;
+        ParaFrame pf;
+        pf.insertRefs = {1};
+        Fragment l0 = frag(0, 80);
+        l0.insertRef0 = 0;
+        l0.insertRefN = 1;
+        Fragment pgFl = frag(80, 90, PenTier::Normal, kPagedMovable | kPagedPage);
+        Fragment l1 = frag(170, 50);
+        Fragment n1a = frag(500, 70, PenTier::Normal, kPagedInsert);
+        n1a.insertId = 1;
+        Fragment n1b = frag(570, 70, PenTier::Normal, kPagedInsert);
+        n1b.insertId = 1;
+        Fragment n1c = frag(640, 70, PenTier::Normal, kPagedInsert);
+        n1c.insertId = 1;
+        pf.lines = {l0, pgFl, l1, n1a, n1b, n1c};
+        lr.paras.push_back(std::move(pf));
+        PageSpec ps;
+        ps.h = 170;
+        ps.footnoteSkip = 10;
+        const PageResult pr = paginate(lr, ps);
+        // pgFl must land on its own dedicated float sheet (bands.size() == 1), never merged with flow
+        int pgFlPage = -1;
+        for (size_t pi = 0; pi < pr.pages.size(); pi++)
+          for (const PageBand& bd : pr.pages[pi].bands)
+            if (bd.lo == 1) pgFlPage = (int)pi;
+        CHECK(pgFlPage >= 0 && pr.pages[(size_t)pgFlPage].bands.size() == 1);
+
+        // Carried bottom float footnote appears AFTER flow footnote on the same sheet
+        LayoutResult lr2;
+        ParaFrame pf2;
+        pf2.insertRefs = {10, 20};
+        Fragment a0 = frag(0, 120);
+        Fragment bFl = frag(120, 60, PenTier::Normal, kPagedMovable | kPagedBottom);
+        bFl.insertRef0 = 0;
+        bFl.insertRefN = 1;  // note 10 (carried bottom float)
+        Fragment a1 = frag(180, 40);
+        a1.insertRef0 = 1;
+        a1.insertRefN = 2;  // note 20 (flow on sheet 2 above bFl)
+        Fragment nb = frag(500, 20, PenTier::Normal, kPagedInsert);
+        nb.insertId = 10;
+        Fragment nf = frag(520, 20, PenTier::Normal, kPagedInsert);
+        nf.insertId = 20;
+        pf2.lines = {a0, bFl, a1, nb, nf};
+        lr2.paras.push_back(std::move(pf2));
+        PageSpec ps2;
+        ps2.h = 160;
+        ps2.footnoteSkip = 10;
+        const PageResult pr2 = paginate(lr2, ps2);
+        CHECK(pr2.pages.size() == 2);
+        std::vector<u32> p2Ins;
+        for (const PageBand& bd : pr2.pages[1].bands)
+          if (bd.lo >= 3) p2Ins.push_back(bd.lo);
+        CHECK((p2Ins == std::vector<u32>{4, 3}));  // flow note (4) before bottom-float note (3)
+      }
+
+      // (i) Repeated {section} and >4096-byte section titles preserve both {page} and {pages}
+      {
+        Arena a;
+        Interner istr{a};
+        LayoutResult lr;
+        ParaFrame pf;
+        Fragment s1 = frag(0, 80);
+        s1.sectionTitle = istr.intern(std::string(5000, 'X'));
+        Fragment s2 = frag(80, 80);
+        pf.lines = {s1, s2};
+        lr.paras.push_back(std::move(pf));
+        PageSpec ps;
+        ps.h = 100;
+        ps.printableW = suRoundPx(150.0);
+        ps.header.left = "{section} {section} {page}/{pages}";
+        ps.strs = &istr;
+        const PageResult pr = paginate(lr, ps);
+        CHECK(pr.pages.size() == 2);
+        CHECK(pr.pages[1].headerLeft.find("2/2") != std::string::npos);
+      }
+
+      // (j) Extreme margins (>100000px) preserve configured 2:1 proportion during pair scaling
+      {
+        Doc extM;
+        CHECK(extM.configure(R"({"page":{"size":"A4","margins":{"left":"200000px","right":"100000px"}}})") == 0);
+        const PageBoxGeom pgExt = extM.pageGeom();
+        CHECK(pgExt.printableW >= 15.99 && pgExt.marginRight > 0.0);
+        CHECK(std::abs((pgExt.marginLeft / pgExt.marginRight) - 2.0) < 0.001);
+      }
     }
   }
 }
