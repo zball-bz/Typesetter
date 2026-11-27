@@ -137,7 +137,7 @@ class ResourceJob {
     const host = this.host;
     const rawKey = where.url ?? where.file;
     if (host.seeded.has(rawKey)) return toBytes(host.seeded.get(rawKey));
-    const key = `${where.requester ?? 'exec'}\0${rawKey}`;
+    const key = `${this.trust}\0${where.requester ?? 'exec'}\0${rawKey}`;
     const hit = host.cache.get(key);
     if (hit && host.cache.fresh(hit)) {
       if (hit.failed) throw new Error(hit.value);

@@ -1083,6 +1083,7 @@ export function hasTopLevelTemplateCall(prog) {
       }
       return false;
     }
+    c.skipValue();
     return false;
   };
   for (const blk of prog.blocks) {

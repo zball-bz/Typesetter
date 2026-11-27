@@ -15,6 +15,18 @@ const hasBlockedTokenChars = (s) => {
   return false;
 };
 
+const hasBlockedUrlChars = (s) => {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f || c === 0x3c /* < */ || c === 0x3e /* > */ ||
+        c === 0x7b /* { */ || c === 0x7d /* } */ || c === 0x3b /* ; */ ||
+        c === 0x5c /* \ */ || c === 0x22 /* " */ || c === 0x27 /* ' */) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export function validCssTokenName(name) {
   const s = String(name ?? '');
   if (s.length < 7 || s.length > 64) return false;
@@ -108,7 +120,7 @@ export function validFontRole(r) {
 
 export function validFontUrl(u) {
   const s = String(u ?? '').trim();
-  if (!s || s.length > 2048 || s.includes('/*') || s.includes('*/') || hasBlockedTokenChars(s)) {
+  if (!s || s.length > 2048 || s.includes('/*') || s.includes('*/') || hasBlockedUrlChars(s)) {
     return false;
   }
   return urlAllowed(s, 'load');

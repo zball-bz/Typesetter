@@ -1,6 +1,7 @@
 // The built-in image-box provider (plan P3-21; design T9 A2 boxInfo; v2 Phase 1B):
 // abortable fetch timeouts and stale-cancellation without poisoning cache.
 import { sniffImageSize } from '../../../worker/image_sniff.mjs';
+import { isSafeRemoteUrl } from '../locator.mjs';
 
 export function imageProvider({ timeoutMs = 4000 } = {}) {
   return {
@@ -18,16 +19,17 @@ async function sizeOf(src, job, host, capability, timeoutMs, stale) {
     job.note({ url: String(src), role: 'image', source: 'doc', requester: 'image', status: 'denied' });
     return { w: 0, h: 0 };
   }
+  const safe = job.trust === 'safe';
   const url = where.url;
-  const key = 'image-size\0' + url;
+  const key = `image-size\0${safe ? 'safe' : 'trusted'}\0${url}`;
   const hit = host.cache.get(key);
   if (hit && host.cache.fresh(hit)) return hit.value;
   let dims;
   try {
-    dims = await fetchSize(url, timeoutMs, stale);
+    dims = await fetchSize(url, timeoutMs, stale, safe);
   } catch (e) {
     if (stale?.()) return { w: 0, h: 0 };
-    dims = capability
+    dims = (!safe && capability)
       ? await capability('imageDims', { src: url }, timeoutMs).catch(() => ({ w: 0, h: 0 }))
       : { w: 0, h: 0 };
     if (!(dims.w > 0)) console.warn(`tsr: image failed to load: ${url}`, e);
@@ -39,7 +41,7 @@ async function sizeOf(src, job, host, capability, timeoutMs, stale) {
   return ok ? dims : { w: 0, h: 0 };
 }
 
-async function fetchSize(url, timeoutMs, stale) {
+async function fetchSize(url, timeoutMs, stale, safe = false) {
   const ac = new AbortController();
   const timer = timeoutMs > 0 ? setTimeout(() => ac.abort(new Error('image fetch timeout')), timeoutMs) : null;
   const checkStale = () => {
@@ -50,7 +52,10 @@ async function fetchSize(url, timeoutMs, stale) {
   };
   try {
     checkStale();
-    const res = await fetch(url, { signal: ac.signal });
+    const res = await fetch(url, { signal: ac.signal, ...(safe ? { redirect: 'error' } : {}) });
+    if (safe && /^https?:/i.test(res.url || url) && !isSafeRemoteUrl(res.url || url)) {
+      throw new Error('unsafe redirect target in trust: "safe" mode');
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const chunks = [];
     let have = 0;

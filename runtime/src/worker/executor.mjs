@@ -697,8 +697,10 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
         : spec;
       if (typeof resolvedSpec !== 'string' && !isTemplateDef(resolvedSpec)) return;
       const jsText = prog.module ? (typeof rawJs === 'function' ? rawJs() : String(rawJs ?? '')) : '';
+      const strippedJs = jsText
+        .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|(?!\$\{)[^`\\])*`/g, '""');
       const docHasTemplateCall = hasTopLevelTemplateCall(prog) ||
-        (prog.module && /(?:^|[^\w.$])template\s*\(/.test(jsText));
+        (prog.module && /(?:^|[^\w.$])template\s*\(/.test(strippedJs));
       if (!docHasTemplateCall) {
         currentTier = 0;
         try {
@@ -771,9 +773,10 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
           if (styleStack.length > frame.preSetupHeight) popToInternal(frame.preSetupHeight, { clampToFloor: false });
         } catch (err) {
           if (styleStack.length > frame.floorHeight) popToInternal(frame.floorHeight, { clampToFloor: false });
+          const originSuffix = frame.sourceInfo ? ` [origin ${frame.sourceInfo.uri}]` : '';
           if (logicalActive) { baseStack.pop(); logicalActive = false; }
           if (sourceActive) { ob.popSource(); sourceActive = false; }
-          const msg = `template '${frame.def.name}' layout failed: ${describe(err)}`;
+          const msg = `template '${frame.def.name}' layout failed${originSuffix}: ${describe(err)}`;
           ob.diag(2, 'script-error', msg, frame.callCs, frame.callCe);
           emitToOuter(rawBodyNode);
           if (styleStack.length > frame.preSetupHeight) popToInternal(frame.preSetupHeight, { clampToFloor: false });

@@ -282,12 +282,12 @@ export class OpBuf {
 
   font(decl, s = 0, e = s) {
     const f = decl && typeof decl === 'object' ? decl : {};
-    const family = String(f.family ?? '');
-    const src = String(f.src ?? '');
-    const weight = f.weight != null ? String(f.weight) : '';
-    const style = String(f.style ?? '');
-    const role = String(f.role ?? '');
-    const metricsUrl = String(f.metricsUrl ?? f.metrics ?? '');
+    const family = String(f.family ?? '').trim();
+    const src = f.src != null ? String(f.src).trim() : '';
+    const weight = f.weight != null ? String(f.weight).trim() : '';
+    const style = f.style != null ? String(f.style).trim() : '';
+    const role = f.role != null ? String(f.role).trim() : '';
+    const metricsUrl = String(f.metricsUrl ?? f.metrics ?? '').trim();
     this.opCount++;
     this.uses(SINCE.op[OP.FONT]);
     this.u8(OP.FONT);

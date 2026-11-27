@@ -12,8 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execute } from '../../runtime/src/worker/executor.mjs';
 import { renderTsm } from '../../runtime/src/node/render.mjs';
 import { exportStatic } from '../../runtime/src/node/export.mjs';
-import { defineTemplate } from '../../runtime/src/shared/templates/core.mjs';
+import { defineTemplate, parseFrontMatter } from '../../runtime/src/shared/templates/core.mjs';
 import { ResourceHost } from '../../runtime/src/shared/resources/host.mjs';
+import { isSafeRemoteUrl } from '../../runtime/src/shared/resources/locator.mjs';
 import { nativeParse } from '../../tools/lib/native-parse.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -599,7 +600,7 @@ Body mentions #em("template") explicitly.`;
       // 7. Node merges declared math .tsmf even when host already supplies inputs.mathFonts
       const eulerBytes = readFileSync(join(root, 'test/math/euler-math.tsmf'));
       const bMergeMath = await renderTsm(`#{
-  $.font({ family: 'STIX Two Math', src: '/test/math/stix-two-math.tsmf', role: 'math', metricsUrl: '/test/math/stix-two-math.tsmf' });
+  $.font({ family: 'STIX Two Math', src: '/npm/@scope/stix.woff2', weight: ' 450 ', role: 'math', metricsUrl: '/test/math/stix-two-math.tsmf' });
   $.doc({ math: { fonts: ['stix-two-math', 'euler'] } });
 }
 
@@ -609,7 +610,51 @@ $ x^2 + 1 $`, {
       });
       expect(bMergeMath.ok).toBe(true);
       expect(bMergeMath.resources.some((r) => r.role === 'font-metrics')).toBe(true);
+      expect(bMergeMath.fonts.some((f) => f.src === '/npm/@scope/stix.woff2' && f.weight === '450')).toBe(true);
+      expect(bMergeMath.diagnostics).not.toContain('font-invalid');
       expect(bMergeMath.diagnostics).not.toContain('math-font-invalid');
+
+      // 8. IPv4-embedded IPv6 SSRF blocking, deep YAML list termination, safe #use severity & front-matter edge cases
+      for (const badUrl of [
+        'https://[::ffff:127.0.0.1]/x.woff2',
+        'https://[::ffff:169.254.169.254]/latest',
+        'https://[::ffff:0:127.0.0.1]/x',
+        'https://[::127.0.0.1]/x',
+        'https://[64:ff9b::127.0.0.1]/x',
+      ]) {
+        expect(isSafeRemoteUrl(badUrl)).toBe(false);
+      }
+      expect(isSafeRemoteUrl('https://cdn.example.com/font.woff2')).toBe(true);
+
+      const deepListYaml = Array.from({ length: 40 }, (_, i) => `${'  '.repeat(i)}- k${i}:`).join('\n') + `\n${'  '.repeat(40)}leaf: 1`;
+      const parsedDeepList = parseFrontMatter(deepListYaml);
+      expect(parsedDeepList).toBeTruthy();
+
+      // Safe #use with disallowed depth triggers severity-2 'unsafe-script' (ok: false)
+      const deepOpt = Array.from({ length: 35 }).reduce((acc) => `[${acc}]`, '"leaf"');
+      const bSafeUse = await renderTsm(`#use("tsm:theorems", { nest: ${deepOpt} })\n\nSafe body.`, {
+        rootDir: root,
+        settings: { exec: { trust: 'safe' } },
+      });
+      expect(bSafeUse.ok).toBe(false);
+      expect(bSafeUse.diagnostics).toContain('unsafe-script');
+
+      // #comment before #template suppresses duplicate auto-template; JS string "template(" does not
+      const bCommentBeforeTpl = await renderTsm(`---\ntemplate: tsm:note\ntitle: NoteAuto\n---\n#comment[hidden] #template("tsm:article", { title: "ExplicitArticle", toc: false })\n\nOnly article.`, {
+        rootDir: root,
+        settings: { source: { frontMatter: true } },
+      });
+      expect(bCommentBeforeTpl.ok).toBe(true);
+      expect(bCommentBeforeTpl.html).toContain('ExplicitArticle');
+      expect(bCommentBeforeTpl.html).not.toMatch(/--tsr-accent:\s*#0f766e/);
+
+      const bJsStringTpl = await renderTsm(`---\ntemplate: tsm:article\ntitle: AppliedOverString\n---\n#{ const msg = "template('fake')"; }\n\nBody #(msg).`, {
+        rootDir: root,
+        settings: { source: { frontMatter: true } },
+      });
+      expect(bJsStringTpl.ok).toBe(true);
+      expect(bJsStringTpl.html).toContain('AppliedOverString');
+      expect(bJsStringTpl.html).toContain('Body template(&#39;fake&#39;).');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

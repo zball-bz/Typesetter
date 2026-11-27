@@ -164,7 +164,11 @@ export function parseFrontMatter(text) {
   }
   let idx = 0;
   function parseBlock(minIndent, depth = 0) {
-    if (idx >= tokens.length || depth >= MAX_PURE_DEPTH) return Object.create(null);
+    if (idx >= tokens.length) return Object.create(null);
+    if (depth >= MAX_PURE_DEPTH) {
+      while (idx < tokens.length && tokens[idx].indent >= minIndent) idx++;
+      return Object.create(null);
+    }
     if (tokens[idx].text.startsWith('- ') || tokens[idx].text === '-') {
       const arr = [];
       const base = tokens[idx].indent;
@@ -180,7 +184,9 @@ export function parseFrontMatter(text) {
             const vStr = rest.slice(ci + 1).trim();
             if (isSafeKey(k)) obj[k] = vStr ? parseScalar(vStr) : (idx < tokens.length && tokens[idx].indent > base ? parseBlock(base + 1, depth + 1) : null);
             while (idx < tokens.length && tokens[idx].indent > base && !tokens[idx].text.startsWith('- ')) {
+              const prevIdx = idx;
               const sub = parseBlock(tokens[idx].indent, depth + 1);
+              if (idx === prevIdx) break;
               if (sub && typeof sub === 'object' && !Array.isArray(sub)) Object.assign(obj, sub);
               else break;
             }
@@ -220,30 +226,35 @@ export function parseFrontMatter(text) {
 
 // Recursive pure-data validator for trust:'safe' template/package arguments.
 export function assertPureDataOpts(val, path = 'opts', depth = 0) {
+  const fail = (msg) => {
+    const err = new TypeError(msg);
+    err.code = 'unsafe-script';
+    throw err;
+  };
   if (depth > MAX_PURE_DEPTH) {
-    throw new TypeError(`${path}: option nesting exceeds maximum depth (${MAX_PURE_DEPTH})`);
+    fail(`${path}: option nesting exceeds maximum depth (${MAX_PURE_DEPTH})`);
   }
   if (val === undefined || val === null) return;
   const t = typeof val;
   if (t === 'string' || t === 'number' || t === 'boolean') return;
   if (t === 'bigint') return;
   if (t === 'function' || t === 'symbol') {
-    throw new TypeError(`${path}: scripts/functions are not allowed in trust: "safe" mode`);
+    fail(`${path}: scripts/functions are not allowed in trust: "safe" mode`);
   }
   if (BODY in val || BODY_NODE in val) {
-    throw new TypeError(`${path}: synthetic body wrapper is not pure option data`);
+    fail(`${path}: synthetic body wrapper is not pure option data`);
   }
   if (isNode(val)) {
     if (val.kind === KIND.raw) {
-      throw new TypeError(`${path}: raw HTML content nodes are forbidden in trust: "safe" mode`);
+      fail(`${path}: raw HTML content nodes are forbidden in trust: "safe" mode`);
     }
     if (val.kind === KIND.error && val.args?.code === 'unsafe-script') {
-      throw new TypeError(`${path}: content node contains blocked script expression`);
+      fail(`${path}: content node contains blocked script expression`);
     }
     const entries = Object.getOwnPropertyDescriptors(val.args ?? {});
     for (const [k, desc] of Object.entries(entries)) {
       if (!isSafeKey(k) || !('value' in desc)) {
-        throw new TypeError(`${path}.args.${k}: disallowed property in safe node`);
+        fail(`${path}.args.${k}: disallowed property in safe node`);
       }
       assertPureDataOpts(desc.value, `${path}.args.${k}`, depth + 1);
     }
@@ -260,11 +271,11 @@ export function assertPureDataOpts(val, path = 'opts', depth = 0) {
   }
   const proto = Object.getPrototypeOf(val);
   if (proto !== null && proto !== Object.prototype) {
-    throw new TypeError(`${path}: non-plain object is not allowed in trust: "safe" mode`);
+    fail(`${path}: non-plain object is not allowed in trust: "safe" mode`);
   }
   for (const [k, desc] of Object.entries(Object.getOwnPropertyDescriptors(val))) {
     if (!isSafeKey(k) || !('value' in desc)) {
-      throw new TypeError(`${path}.${k}: accessor/prototype keys are forbidden in trust: "safe" mode`);
+      fail(`${path}.${k}: accessor/prototype keys are forbidden in trust: "safe" mode`);
     }
     assertPureDataOpts(desc.value, `${path}.${k}`, depth + 1);
   }

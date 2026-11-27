@@ -607,6 +607,7 @@ export function createEngine(opts = {}) {
         // what the document's relative paths (images, #use modules, inputs)
         // resolve against: the page, unless the host names the document's own
         baseUrl: opts.baseUrl ? String(new URL(opts.baseUrl, document.baseURI)) : document.baseURI,
+        frontMatterTemplates: opts.frontMatterTemplates,
       };
       sessions.set(container, s);
       // the session measure: relayout() moves it so later update()s follow
@@ -620,7 +621,8 @@ export function createEngine(opts = {}) {
       const res = await request(
         { type: 'typeset', id, source, settings: settingsAt(width), progressive,
           fontFaces: fonts, baseUrl: s.baseUrl, inputs: opts.inputs,
-          allowFrontMatterTemplate: opts.allowFrontMatterTemplate },
+          allowFrontMatterTemplate: opts.allowFrontMatterTemplate,
+          frontMatterTemplates: s.frontMatterTemplates },
         (html, info) => {
           if (s.disposed) return;
           semanticHtml = html;
@@ -671,7 +673,8 @@ export function createEngine(opts = {}) {
           const r = await request({ type: 'update', id: rid, docId: id,
             source: newSource, settings: settingsAt(width), progressive: false,
             fontFaces: fonts, baseUrl: s.baseUrl, held, inputs: opts.inputs,
-            allowFrontMatterTemplate: opts.allowFrontMatterTemplate }, undefined, [held.buffer]);
+            allowFrontMatterTemplate: opts.allowFrontMatterTemplate,
+            frontMatterTemplates: s.frontMatterTemplates }, undefined, [held.buffer]);
           if (s.disposed) throw superseded('update');
           docLang(container, r.lang);  // (an edit may change it: $.doc, or detection)
           // rects only for a listener (an edit's commit reads no layout)
@@ -696,7 +699,7 @@ export function createEngine(opts = {}) {
           width = newWidthPx;
           const held = heldKeys(view);
           const r = await request({ type: 'relayout', id: rid, docId: id, widthPx: newWidthPx,
-                                    held }, undefined, [held.buffer]);
+                                    baseUrl: s.baseUrl, held }, undefined, [held.buffer]);
           if (s.disposed) throw superseded('relayout');
           // (rects only for a listener, as on the edit path: plan P3-05)
           const before = onUpgrade ? rectsOf(container) : null;

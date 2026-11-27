@@ -162,15 +162,23 @@ function resolveDeclaredFonts(fonts, job, baseUrl) {
   const base = baseUrl ?? self.location.href;
   const out = [];
   for (const f of fonts ?? []) {
-    if (!f?.family || !f?.src || !validFontFamily(f.family) || !validFontUrl(f.src)) continue;
-    const sw = job.locator.resolve(String(f.src), { source: 'doc', requester: 'font', use: 'load' });
-    if (sw.denied) continue;
-    const src = sw.url ?? sw.file ?? new URL(String(f.src), base).href;
+    if (!f?.family || !validFontFamily(f.family)) continue;
+    const rawSrc = f.src ? String(f.src).trim() : '';
+    const hasMetrics = f.role === 'math' && !!(f.metricsUrl || f.metrics);
+    if (!rawSrc && !hasMetrics) continue;
+    let src = '';
+    if (rawSrc) {
+      if (!validFontUrl(rawSrc)) continue;
+      const sw = job.locator.resolve(rawSrc, { source: 'doc', requester: 'font', use: 'load' });
+      if (sw.denied) continue;
+      src = sw.url ?? sw.file ?? new URL(rawSrc, base).href;
+    }
     let metricsUrl = '';
     if (f.metricsUrl || f.metrics) {
       const mw = job.locator.resolve(String(f.metricsUrl ?? f.metrics), { source: 'doc', requester: 'font', use: 'load' });
       if (!mw.denied) metricsUrl = mw.url ?? mw.file ?? '';
     }
+    if (!src && !metricsUrl) continue;
     out.push({
       ...f,
       src,
@@ -510,6 +518,7 @@ async function runTypeset(s, { ids, msg }, stale) {
     const effectiveCfg = JSON.parse(productOf(M, doc, 'settings') || '{}');
     const trust = effectiveCfg?.exec?.trust === 'safe' ? 'safe' : (settings?.exec?.trust === 'safe' ? 'safe' : 'trusted');
     s.trust = trust;
+    s.baseUrl = baseUrl;
     const allowRawHtml = trust === 'safe' ? false : (effectiveCfg?.render?.allowRawHtml ?? settings?.render?.allowRawHtml ?? false);
     const compileTemplate = (tplSource) => compileTemplateWithWasm(M, sessionOf(M), tplSource);
 
@@ -532,10 +541,11 @@ async function runTypeset(s, { ids, msg }, stale) {
     });
     mark('executeMs', t0);
     const resolvedDeclFonts = declaredFonts.length ? resolveDeclaredFonts(declaredFonts, job, baseUrl) : [];
+    const webDeclFonts = resolvedDeclFonts.filter((f) => f.src);
     let declFontsP = null;
-    if (resolvedDeclFonts.length) {
-      declFontsP = loadFonts(resolvedDeclFonts, baseUrl);
-      postMessage({ type: 'fonts', fonts: resolvedDeclFonts });
+    if (webDeclFonts.length) {
+      declFontsP = loadFonts(webDeclFonts, baseUrl);
+      postMessage({ type: 'fonts', fonts: webDeclFonts });
     }
     const { cached: cachedDeclMath, missing: missingDeclMath } = cachedMathFontsOf(resolvedDeclFonts, baseUrl, job);
     const preloadedMath = await mathP;
@@ -659,7 +669,8 @@ async function runPaginate(s, { ids, msg }) {
                                   ...(idPrefix ? { render: { idPrefix } } : {}) });
   if (doc === undefined) return postError(ids, 'paginate: cannot fork the document');
   try {
-    await measureLoop(M, doc, { baseUrl, scope: s.key });
+    const bu = baseUrl ?? s.baseUrl;
+    await measureLoop(M, doc, { baseUrl: bu, job: jobOf(bu, s.trust ?? 'trusted'), scope: s.key });
     const html = M.UTF8ToString(M._tsr_render_pages(doc, pageHeightPx));
     const paintCss = productOf(M, doc, 'paintcss', { pageHeightPx });
     let container = null;
@@ -675,20 +686,22 @@ async function runPaginate(s, { ids, msg }) {
 async function runRelayout(s, { ids, msg }, stale) {
   const M = await getMod();
   if (s.doc === undefined) return postError(ids, 'relayout: doc disposed');
+  const bu = msg.baseUrl ?? s.baseUrl;
+  const jb = jobOf(bu, s.trust ?? 'trusted');
   const patch = { host: { width: msg.widthPx } };
   const p = M.stringToNewUTF8(JSON.stringify(patch));
   const rc = M._tsr2_set_config(s.doc, p);
   M._free(p);
   if (rc === 0) {
     const tm = {};
-    if (!(await measureLoop(M, s.doc, { tm, baseUrl: msg.baseUrl, stale, scope: s.key }))) return false;
+    if (!(await measureLoop(M, s.doc, { tm, baseUrl: bu, job: jb, stale, scope: s.key }))) return false;
     postResult(M, s.doc, ids, tm, msg.held);
     return;
   }
   let doc = forkDoc(M, s.doc, patch);
   if (doc === undefined) return postError(ids, 'relayout: cannot fork the document');
   try {
-    const ok = await measureLoop(M, doc, { baseUrl: msg.baseUrl, stale, scope: s.key });
+    const ok = await measureLoop(M, doc, { baseUrl: bu, job: jb, stale, scope: s.key });
     if (!ok) return false;
     const built = buildResult(M, doc, undefined, msg.held);
     const oldDoc = s.doc;
