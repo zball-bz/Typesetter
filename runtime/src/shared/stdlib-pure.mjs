@@ -13,6 +13,8 @@ export const BODY = Symbol('tsm.body');
 export const isSafeKey = (k) => k !== '__proto__' && k !== 'prototype' && k !== 'constructor';
 
 const STYLE_GROUPS = new Set(Object.keys(STYLE_KEYS).filter((k) => k.includes('.')).map((k) => k.split('.')[0]));
+const STYLE_ATTR_BY_NAME = Object.freeze(Object.assign(Object.create(null),
+  Object.fromEntries(Object.values(STYLE_KEYS).filter((a) => !a.startsWith('match')).map((a) => [a, a]))));
 const STYLED_ORDER = Object.keys(SCHEMA.styled.attrs);
 
 const ALIGN = Object.freeze(Object.assign(Object.create(null), {
@@ -51,6 +53,8 @@ export const styleAttrs = (p, unknown) => {
       }
     } else if (Object.hasOwn(STYLE_KEYS, k)) {
       put(STYLE_KEYS[k], v, k);
+    } else if (Object.hasOwn(STYLE_ATTR_BY_NAME, k)) {
+      put(STYLE_ATTR_BY_NAME[k], v, k);
     } else if (Object.hasOwn(STYLE_SUGAR, k)) {
       const [a, val] = STYLE_SUGAR[k];
       if (v) {
@@ -69,7 +73,8 @@ export const styleAttrs = (p, unknown) => {
 };
 
 export const isStyleKey = (k) =>
-  isSafeKey(k) && (Object.hasOwn(STYLE_KEYS, k) || Object.hasOwn(STYLE_SUGAR, k) || STYLE_GROUPS.has(k));
+  isSafeKey(k) && (Object.hasOwn(STYLE_KEYS, k) || Object.hasOwn(STYLE_ATTR_BY_NAME, k) ||
+                   Object.hasOwn(STYLE_SUGAR, k) || STYLE_GROUPS.has(k));
 
 const kindName = (k) => {
   const v = String(k);

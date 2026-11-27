@@ -83,6 +83,12 @@ struct TokenWalk : Lines {
         tok(sp.start, sp.end, kComment);
         return;
       case AstKind::Stmt: {
+        if (side<StmtP>(n).exp) {
+          const u32 kwEnd = std::min(sp.end, sp.start + 7);
+          tok(sp.start, kwEnd, kKeyword);
+          if (kwEnd < sp.end) tok(kwEnd, sp.end, kFunction);
+          return;
+        }
         if (!side<StmtP>(n).content) {
           tok(sp.start, sp.end, kFunction);
           return;

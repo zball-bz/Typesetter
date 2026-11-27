@@ -1,0 +1,10 @@
+doc @[0,487)
+  para @[0,118) lines=1
+  heading2 @[120,129)
+  para @[131,246) lines=1
+  region @[248,353) name="theorem"
+    para @[277,343) lines=1
+  heading2 @[355,370)
+  para @[372,418) lines=1
+  para @[420,467) lines=1
+  para @[469,486) lines=1

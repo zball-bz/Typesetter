@@ -31,6 +31,7 @@ IngestSettings::IngestSettings(const Config& c)
       styleRules(c.styleRules) {}
 ResolveSettings::ResolveSettings(const Config& c)
     : lang(c.lang),
+      autoNotes(c.autoNotes),
       mathFonts(c.mathFonts),
       supHeading(c.supHeading),
       supTable(c.supTable),
@@ -83,7 +84,10 @@ LayoutSettings::LayoutSettings(const Config& c)
 PaginateSettings::PaginateSettings(const Config& c)
     : pageHeightPx(c.pageHeightPx),
       pageWidthPx(c.pageWidthPx),
-      pageMarginPx(c.pageMarginPx) {}
+      pageMarginPx(c.pageMarginPx),
+      pageSize(c.pageSize),
+      pageHeader(c.pageHeader),
+      pageFooter(c.pageFooter) {}
 PaintSettings::PaintSettings(const Config& c)
     : widthPx(c.widthPx),
       lang(c.lang),
@@ -120,6 +124,7 @@ const Row kRows[] = {
     {"doc.leading", stageBit(Stage::Emit) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
     {"doc.parGap", stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
     {"doc.cjkJustify", stageBit(Stage::Emit), false, false},
+    {"doc.autoNotes", stageBit(Stage::Resolve), false, false},
     {"fonts.body", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
     {"fonts.cjk", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
     {"fonts.mono", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
@@ -162,6 +167,9 @@ const Row kRows[] = {
     {"page.height", stageBit(Stage::Paginate), false, false},
     {"page.width", stageBit(Stage::Paginate), false, false},
     {"page.margin", stageBit(Stage::Paginate), false, false},
+    {"page.size", stageBit(Stage::Paginate), false, false},
+    {"page.header", stageBit(Stage::Paginate), true, false},
+    {"page.footer", stageBit(Stage::Paginate), true, false},
     {"semantics.elements", stageBit(Stage::Ingest), true, false},
     {"semantics.counters", stageBit(Stage::Ingest), true, false},
     {"semantics.collectors", stageBit(Stage::Ingest), true, false},
@@ -262,87 +270,92 @@ bool applyRow(Config& c, u32 row, const JsonValue& v, std::string& why) {
       c.cjkJustifyK = x;
       return true;
     }
-    case 9: {  // fonts.body
+    case 9: {  // doc.autoNotes
+      if (v.t != JsonValue::T::Bool) return type(why, "true or false");
+      c.autoNotes = v.b;
+      return true;
+    }
+    case 10: {  // fonts.body
       if (v.t != JsonValue::T::Str || (!matchDomain(TextDomain::Font, v.str))) return type(why, "font");
       c.bodyFont = v.str;
       return true;
     }
-    case 10: {  // fonts.cjk
+    case 11: {  // fonts.cjk
       if (v.t != JsonValue::T::Str || (!matchDomain(TextDomain::Font, v.str))) return type(why, "font");
       c.cjkFont = v.str;
       return true;
     }
-    case 11: {  // fonts.mono
+    case 12: {  // fonts.mono
       if (v.t != JsonValue::T::Str || (!matchDomain(TextDomain::Font, v.str))) return type(why, "font");
       c.monoFont = v.str;
       return true;
     }
-    case 12: {  // fonts.monoCjk
+    case 13: {  // fonts.monoCjk
       if (v.t != JsonValue::T::Str || (!v.str.empty() && !matchDomain(TextDomain::Font, v.str))) return type(why, "font or empty");
       c.monoCjkFont = v.str;
       return true;
     }
-    case 13: {  // par.indent
+    case 14: {  // par.indent
       double x;
       if (!num(v, 0, 20, false, x, why)) return false;
       c.paraIndentEm = x;
       return true;
     }
-    case 14: {  // list.indent
+    case 15: {  // list.indent
       double x;
       if (!num(v, 0, 20, false, x, why)) return false;
       c.listIndentEm = x;
       return true;
     }
-    case 15: {  // quote.indent
+    case 16: {  // quote.indent
       double x;
       if (!num(v, 0, 20, false, x, why)) return false;
       c.quoteIndentEm = x;
       return true;
     }
-    case 16: {  // cjk.punctCompress
+    case 17: {  // cjk.punctCompress
       static const char* const kM[] = {"full", "book", "none"};
       int m = member(v, kM, 3, why);
       if (m < 0) return false;
       c.punctCompress = (PunctCompress)m;
       return true;
     }
-    case 17: {  // break.hyphenPenalty
+    case 18: {  // break.hyphenPenalty
       double x;
       if (!num(v, 0, 1e18, false, x, why)) return false;
       c.hyphenPenalty = x;
       return true;
     }
-    case 18: {  // break.exHyphenPenalty
+    case 19: {  // break.exHyphenPenalty
       double x;
       if (!num(v, 0, 1e18, false, x, why)) return false;
       c.exHyphenPenalty = x;
       return true;
     }
-    case 19: {  // break.urlPenalty
+    case 20: {  // break.urlPenalty
       double x;
       if (!num(v, 0, 1e18, false, x, why)) return false;
       c.urlBreakPenalty = x;
       return true;
     }
-    case 20: {  // break.urlMinLen
+    case 21: {  // break.urlMinLen
       double x;
       if (!num(v, 1, 100000, true, x, why)) return false;
       c.urlBreakMinLen = (u32)x;
       return true;
     }
-    case 21: {  // math.fonts
+    case 22: {  // math.fonts
       if (v.t != JsonValue::T::Arr) return type(why, "an array");
       c.mathFonts.clear();
       if (!v.arr.empty()) jsonDump(c.mathFonts, v);
       return true;
     }
-    case 22: {  // math.referenceInk
+    case 23: {  // math.referenceInk
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.mathReferenceInk = v.b;
       return true;
     }
-    case 23: {  // math.breakAfter
+    case 24: {  // math.breakAfter
       if (v.t != JsonValue::T::Obj) return type(why, "an object of atom classes");
       static const char* const kC[] = {"ord", "op", "bin", "rel", "open", "close", "punct", "inner"};
       ClassMap cm;
@@ -359,7 +372,7 @@ bool applyRow(Config& c, u32 row, const JsonValue& v, std::string& why) {
       c.mathBreakAfter = cm;
       return true;
     }
-    case 24: {  // math.breakBefore
+    case 25: {  // math.breakBefore
       if (v.t != JsonValue::T::Obj) return type(why, "an object of atom classes");
       static const char* const kC[] = {"ord", "op", "bin", "rel", "open", "close", "punct", "inner"};
       ClassMap cm;
@@ -376,87 +389,87 @@ bool applyRow(Config& c, u32 row, const JsonValue& v, std::string& why) {
       c.mathBreakBefore = cm;
       return true;
     }
-    case 25: {  // cost.exponent
+    case 26: {  // cost.exponent
       double x;
       if (!num(v, 1, 4, true, x, why)) return false;
       c.cost.exponent = (u8)x;
       return true;
     }
-    case 26: {  // cost.shrinkThreshold
+    case 27: {  // cost.shrinkThreshold
       double x;
       if (!num(v, 0, 1, false, x, why)) return false;
       c.cost.shrinkThreshold = x;
       return true;
     }
-    case 27: {  // cost.shrinkCoeff
+    case 28: {  // cost.shrinkCoeff
       double x;
       if (!num(v, 0, 100, false, x, why)) return false;
       c.cost.shrinkCoeff = x;
       return true;
     }
-    case 28: {  // cost.cap
+    case 29: {  // cost.cap
       double x;
       if (!num(v, 1, 1e12, false, x, why)) return false;
       c.cost.cap = x;
       return true;
     }
-    case 29: {  // code.scale
+    case 30: {  // code.scale
       double x;
       if (!num(v, 0.1, 4, false, x, why)) return false;
       c.codeScale = x;
       return true;
     }
-    case 30: {  // code.contIndent
+    case 31: {  // code.contIndent
       double x;
       if (!num(v, 0, 40, true, x, why)) return false;
       c.verbatimContIndent = (int)x;
       return true;
     }
-    case 31: {  // code.sidecarFrac
+    case 32: {  // code.sidecarFrac
       double x;
       if (!num(v, 0.1, 0.9, false, x, why)) return false;
       c.sidebarFrac = x;
       return true;
     }
-    case 32: {  // code.snapKerning
+    case 33: {  // code.snapKerning
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.verbatimSnapKerning = v.b;
       return true;
     }
-    case 33: {  // code.breakAfter
+    case 34: {  // code.breakAfter
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.verbatimBreakAfter = v.str;
       return true;
     }
-    case 34: {  // code.commentAware
+    case 35: {  // code.commentAware
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.verbatimCommentAware = v.b;
       return true;
     }
-    case 35: {  // code.minCols
+    case 36: {  // code.minCols
       double x;
       if (!num(v, 1, 1000, true, x, why)) return false;
       c.verbatimMinCols = (int)x;
       return true;
     }
-    case 36: {  // code.snapTolerance
+    case 37: {  // code.snapTolerance
       double x;
       if (!num(v, 0, 1, false, x, why)) return false;
       c.verbatimSnapTolerance = x;
       return true;
     }
-    case 37: {  // code.snapMaxQ
+    case 38: {  // code.snapMaxQ
       double x;
       if (!num(v, 1, 64, true, x, why)) return false;
       c.verbatimSnapMaxQ = (int)x;
       return true;
     }
-    case 38: {  // code.fontFeatures
+    case 39: {  // code.fontFeatures
       if (v.t != JsonValue::T::Str || (!matchDomain(TextDomain::Features, v.str))) return type(why, "features");
       c.codeFontFeatures = v.str;
       return true;
     }
-    case 39: {  // code.fontFeaturesByLang
+    case 40: {  // code.fontFeaturesByLang
       if (v.t != JsonValue::T::Obj) return type(why, "an object of strings");
       std::map<std::string, std::string> mm;
       for (size_t mi = 0; mi < v.keys.size(); mi++) {
@@ -467,166 +480,183 @@ bool applyRow(Config& c, u32 row, const JsonValue& v, std::string& why) {
       c.codeFontFeaturesByLang = std::move(mm);
       return true;
     }
-    case 40: {  // layout.minWrapWidth
+    case 41: {  // layout.minWrapWidth
       double x;
       if (!num(v, 0, 100, false, x, why)) return false;
       c.minWrapWidthEm = x;
       return true;
     }
-    case 41: {  // table.cellPad
+    case 42: {  // table.cellPad
       double x;
       if (!num(v, 0, 10, false, x, why)) return false;
       c.tableCellPadEm = x;
       return true;
     }
-    case 42: {  // table.rowPad
+    case 43: {  // table.rowPad
       double x;
       if (!num(v, 0, 10, false, x, why)) return false;
       c.tableRowPadEm = x;
       return true;
     }
-    case 43: {  // terms.heading
+    case 44: {  // terms.heading
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.supHeading = v.str;
       return true;
     }
-    case 44: {  // terms.table
+    case 45: {  // terms.table
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.supTable = v.str;
       return true;
     }
-    case 45: {  // terms.figure
+    case 46: {  // terms.figure
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.supFigure = v.str;
       return true;
     }
-    case 46: {  // terms.equation
+    case 47: {  // terms.equation
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.supEquation = v.str;
       return true;
     }
-    case 47: {  // terms.captionSep
+    case 48: {  // terms.captionSep
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.capSep = v.str;
       return true;
     }
-    case 48: {  // page.height
+    case 49: {  // page.height
       double x;
       if (!num(v, 16, 100000, false, x, why)) return false;
       c.pageHeightPx = x;
       return true;
     }
-    case 49: {  // page.width
+    case 50: {  // page.width
       double x;
       if (!num(v, 16, 100000, false, x, why)) return false;
       c.pageWidthPx = x;
       return true;
     }
-    case 50: {  // page.margin
+    case 51: {  // page.margin
       double x;
       if (!num(v, 0, 10000, false, x, why)) return false;
       c.pageMarginPx = x;
       return true;
     }
-    case 51: {  // semantics.elements
+    case 52: {  // page.size
+      if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
+      c.pageSize = v.str;
+      return true;
+    }
+    case 53: {  // page.header
+      if (v.t != JsonValue::T::Obj) return type(why, "an object");
+      c.pageHeader.clear();
+      if (!v.keys.empty()) jsonDump(c.pageHeader, v);
+      return true;
+    }
+    case 54: {  // page.footer
+      if (v.t != JsonValue::T::Obj) return type(why, "an object");
+      c.pageFooter.clear();
+      if (!v.keys.empty()) jsonDump(c.pageFooter, v);
+      return true;
+    }
+    case 55: {  // semantics.elements
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.semElements.clear();
       if (!v.keys.empty()) jsonDump(c.semElements, v);
       return true;
     }
-    case 52: {  // semantics.counters
+    case 56: {  // semantics.counters
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.semCounters.clear();
       if (!v.keys.empty()) jsonDump(c.semCounters, v);
       return true;
     }
-    case 53: {  // semantics.collectors
+    case 57: {  // semantics.collectors
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.semCollectors.clear();
       if (!v.keys.empty()) jsonDump(c.semCollectors, v);
       return true;
     }
-    case 54: {  // semantics.html
+    case 58: {  // semantics.html
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.semHtml.clear();
       if (!v.keys.empty()) jsonDump(c.semHtml, v);
       return true;
     }
-    case 55: {  // semantics.systems
+    case 59: {  // semantics.systems
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.semSystems.clear();
       if (!v.keys.empty()) jsonDump(c.semSystems, v);
       return true;
     }
-    case 56: {  // project.doc
+    case 60: {  // project.doc
       if (v.t != JsonValue::T::Str || v.str.size() > 4096) return type(why, "a string");
       c.projectDoc = v.str;
       return true;
     }
-    case 57: {  // project.starts
+    case 61: {  // project.starts
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.projectStarts.clear();
       if (!v.keys.empty()) jsonDump(c.projectStarts, v);
       return true;
     }
-    case 58: {  // project.urls
+    case 62: {  // project.urls
       if (v.t != JsonValue::T::Obj) return type(why, "an object");
       c.projectUrls.clear();
       if (!v.keys.empty()) jsonDump(c.projectUrls, v);
       return true;
     }
-    case 59: {  // render.idPrefix
+    case 63: {  // render.idPrefix
       if (v.t != JsonValue::T::Str || (!matchDomain(TextDomain::Ident, v.str))) return type(why, "ident");
       c.idPrefix = v.str;
       return true;
     }
-    case 60: {  // source.frontMatter
+    case 64: {  // source.frontMatter
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.frontMatter = v.b;
       return true;
     }
-    case 61: {  // render.runWidths
+    case 65: {  // render.runWidths
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.runWidths = v.b;
       return true;
     }
-    case 62: {  // render.math
+    case 66: {  // render.math
       static const char* const kM[] = {"boxes", "source"};
       int m = member(v, kM, 2, why);
       if (m < 0) return false;
       c.renderMath = (u8)m;
       return true;
     }
-    case 63: {  // render.profile
+    case 67: {  // render.profile
       static const char* const kM[] = {"page", "feed"};
       int m = member(v, kM, 2, why);
       if (m < 0) return false;
       c.renderProfile = (u8)m;
       return true;
     }
-    case 64: {  // a11y.mathLabel
+    case 68: {  // a11y.mathLabel
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.a11yMathLabel = v.b;
       return true;
     }
-    case 65: {  // a11y.textLayer
+    case 69: {  // a11y.textLayer
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.a11yTextLayer = v.b;
       return true;
     }
-    case 66: {  // exec.trust
+    case 70: {  // exec.trust
       static const char* const kM[] = {"trusted", "safe"};
       int m = member(v, kM, 2, why);
       if (m < 0) return false;
       c.trust = (u8)m;
       return true;
     }
-    case 67: {  // render.allowRawHtml
+    case 71: {  // render.allowRawHtml
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.allowRawHtml = v.b;
       return true;
     }
-    case 68: {  // style.rules
+    case 72: {  // style.rules
       if (v.t != JsonValue::T::Arr) return type(why, "an array");
       c.styleRules.clear();
       if (!v.arr.empty()) jsonDump(c.styleRules, v);
@@ -719,66 +749,70 @@ void mergeConfig(Config& dst, const Config& src, const SettingMask& mask) {
   if (mask.get(6)) dst.lineHeight = src.lineHeight;
   if (mask.get(7)) dst.paraSpacingEm = src.paraSpacingEm;
   if (mask.get(8)) dst.cjkJustifyK = src.cjkJustifyK;
-  if (mask.get(9)) dst.bodyFont = src.bodyFont;
-  if (mask.get(10)) dst.cjkFont = src.cjkFont;
-  if (mask.get(11)) dst.monoFont = src.monoFont;
-  if (mask.get(12)) dst.monoCjkFont = src.monoCjkFont;
-  if (mask.get(13)) dst.paraIndentEm = src.paraIndentEm;
-  if (mask.get(14)) dst.listIndentEm = src.listIndentEm;
-  if (mask.get(15)) dst.quoteIndentEm = src.quoteIndentEm;
-  if (mask.get(16)) dst.punctCompress = src.punctCompress;
-  if (mask.get(17)) dst.hyphenPenalty = src.hyphenPenalty;
-  if (mask.get(18)) dst.exHyphenPenalty = src.exHyphenPenalty;
-  if (mask.get(19)) dst.urlBreakPenalty = src.urlBreakPenalty;
-  if (mask.get(20)) dst.urlBreakMinLen = src.urlBreakMinLen;
-  if (mask.get(21)) dst.mathFonts = src.mathFonts;
-  if (mask.get(22)) dst.mathReferenceInk = src.mathReferenceInk;
-  if (mask.get(23)) dst.mathBreakAfter = src.mathBreakAfter;
-  if (mask.get(24)) dst.mathBreakBefore = src.mathBreakBefore;
-  if (mask.get(25)) dst.cost.exponent = src.cost.exponent;
-  if (mask.get(26)) dst.cost.shrinkThreshold = src.cost.shrinkThreshold;
-  if (mask.get(27)) dst.cost.shrinkCoeff = src.cost.shrinkCoeff;
-  if (mask.get(28)) dst.cost.cap = src.cost.cap;
-  if (mask.get(29)) dst.codeScale = src.codeScale;
-  if (mask.get(30)) dst.verbatimContIndent = src.verbatimContIndent;
-  if (mask.get(31)) dst.sidebarFrac = src.sidebarFrac;
-  if (mask.get(32)) dst.verbatimSnapKerning = src.verbatimSnapKerning;
-  if (mask.get(33)) dst.verbatimBreakAfter = src.verbatimBreakAfter;
-  if (mask.get(34)) dst.verbatimCommentAware = src.verbatimCommentAware;
-  if (mask.get(35)) dst.verbatimMinCols = src.verbatimMinCols;
-  if (mask.get(36)) dst.verbatimSnapTolerance = src.verbatimSnapTolerance;
-  if (mask.get(37)) dst.verbatimSnapMaxQ = src.verbatimSnapMaxQ;
-  if (mask.get(38)) dst.codeFontFeatures = src.codeFontFeatures;
-  if (mask.get(39)) dst.codeFontFeaturesByLang = src.codeFontFeaturesByLang;
-  if (mask.get(40)) dst.minWrapWidthEm = src.minWrapWidthEm;
-  if (mask.get(41)) dst.tableCellPadEm = src.tableCellPadEm;
-  if (mask.get(42)) dst.tableRowPadEm = src.tableRowPadEm;
-  if (mask.get(43)) dst.supHeading = src.supHeading;
-  if (mask.get(44)) dst.supTable = src.supTable;
-  if (mask.get(45)) dst.supFigure = src.supFigure;
-  if (mask.get(46)) dst.supEquation = src.supEquation;
-  if (mask.get(47)) dst.capSep = src.capSep;
-  if (mask.get(48)) dst.pageHeightPx = src.pageHeightPx;
-  if (mask.get(49)) dst.pageWidthPx = src.pageWidthPx;
-  if (mask.get(50)) dst.pageMarginPx = src.pageMarginPx;
-  if (mask.get(51)) dst.semElements = src.semElements;
-  if (mask.get(52)) dst.semCounters = src.semCounters;
-  if (mask.get(53)) dst.semCollectors = src.semCollectors;
-  if (mask.get(54)) dst.semHtml = src.semHtml;
-  if (mask.get(55)) dst.semSystems = src.semSystems;
-  if (mask.get(56)) dst.projectDoc = src.projectDoc;
-  if (mask.get(57)) dst.projectStarts = src.projectStarts;
-  if (mask.get(58)) dst.projectUrls = src.projectUrls;
-  if (mask.get(59)) dst.idPrefix = src.idPrefix;
-  if (mask.get(60)) dst.frontMatter = src.frontMatter;
-  if (mask.get(61)) dst.runWidths = src.runWidths;
-  if (mask.get(62)) dst.renderMath = src.renderMath;
-  if (mask.get(63)) dst.renderProfile = src.renderProfile;
-  if (mask.get(64)) dst.a11yMathLabel = src.a11yMathLabel;
-  if (mask.get(65)) dst.a11yTextLayer = src.a11yTextLayer;
-  if (mask.get(66)) dst.trust = src.trust;
-  if (mask.get(67)) dst.allowRawHtml = src.allowRawHtml;
-  if (mask.get(68)) dst.styleRules = src.styleRules;
+  if (mask.get(9)) dst.autoNotes = src.autoNotes;
+  if (mask.get(10)) dst.bodyFont = src.bodyFont;
+  if (mask.get(11)) dst.cjkFont = src.cjkFont;
+  if (mask.get(12)) dst.monoFont = src.monoFont;
+  if (mask.get(13)) dst.monoCjkFont = src.monoCjkFont;
+  if (mask.get(14)) dst.paraIndentEm = src.paraIndentEm;
+  if (mask.get(15)) dst.listIndentEm = src.listIndentEm;
+  if (mask.get(16)) dst.quoteIndentEm = src.quoteIndentEm;
+  if (mask.get(17)) dst.punctCompress = src.punctCompress;
+  if (mask.get(18)) dst.hyphenPenalty = src.hyphenPenalty;
+  if (mask.get(19)) dst.exHyphenPenalty = src.exHyphenPenalty;
+  if (mask.get(20)) dst.urlBreakPenalty = src.urlBreakPenalty;
+  if (mask.get(21)) dst.urlBreakMinLen = src.urlBreakMinLen;
+  if (mask.get(22)) dst.mathFonts = src.mathFonts;
+  if (mask.get(23)) dst.mathReferenceInk = src.mathReferenceInk;
+  if (mask.get(24)) dst.mathBreakAfter = src.mathBreakAfter;
+  if (mask.get(25)) dst.mathBreakBefore = src.mathBreakBefore;
+  if (mask.get(26)) dst.cost.exponent = src.cost.exponent;
+  if (mask.get(27)) dst.cost.shrinkThreshold = src.cost.shrinkThreshold;
+  if (mask.get(28)) dst.cost.shrinkCoeff = src.cost.shrinkCoeff;
+  if (mask.get(29)) dst.cost.cap = src.cost.cap;
+  if (mask.get(30)) dst.codeScale = src.codeScale;
+  if (mask.get(31)) dst.verbatimContIndent = src.verbatimContIndent;
+  if (mask.get(32)) dst.sidebarFrac = src.sidebarFrac;
+  if (mask.get(33)) dst.verbatimSnapKerning = src.verbatimSnapKerning;
+  if (mask.get(34)) dst.verbatimBreakAfter = src.verbatimBreakAfter;
+  if (mask.get(35)) dst.verbatimCommentAware = src.verbatimCommentAware;
+  if (mask.get(36)) dst.verbatimMinCols = src.verbatimMinCols;
+  if (mask.get(37)) dst.verbatimSnapTolerance = src.verbatimSnapTolerance;
+  if (mask.get(38)) dst.verbatimSnapMaxQ = src.verbatimSnapMaxQ;
+  if (mask.get(39)) dst.codeFontFeatures = src.codeFontFeatures;
+  if (mask.get(40)) dst.codeFontFeaturesByLang = src.codeFontFeaturesByLang;
+  if (mask.get(41)) dst.minWrapWidthEm = src.minWrapWidthEm;
+  if (mask.get(42)) dst.tableCellPadEm = src.tableCellPadEm;
+  if (mask.get(43)) dst.tableRowPadEm = src.tableRowPadEm;
+  if (mask.get(44)) dst.supHeading = src.supHeading;
+  if (mask.get(45)) dst.supTable = src.supTable;
+  if (mask.get(46)) dst.supFigure = src.supFigure;
+  if (mask.get(47)) dst.supEquation = src.supEquation;
+  if (mask.get(48)) dst.capSep = src.capSep;
+  if (mask.get(49)) dst.pageHeightPx = src.pageHeightPx;
+  if (mask.get(50)) dst.pageWidthPx = src.pageWidthPx;
+  if (mask.get(51)) dst.pageMarginPx = src.pageMarginPx;
+  if (mask.get(52)) dst.pageSize = src.pageSize;
+  if (mask.get(53)) dst.pageHeader = src.pageHeader;
+  if (mask.get(54)) dst.pageFooter = src.pageFooter;
+  if (mask.get(55)) dst.semElements = src.semElements;
+  if (mask.get(56)) dst.semCounters = src.semCounters;
+  if (mask.get(57)) dst.semCollectors = src.semCollectors;
+  if (mask.get(58)) dst.semHtml = src.semHtml;
+  if (mask.get(59)) dst.semSystems = src.semSystems;
+  if (mask.get(60)) dst.projectDoc = src.projectDoc;
+  if (mask.get(61)) dst.projectStarts = src.projectStarts;
+  if (mask.get(62)) dst.projectUrls = src.projectUrls;
+  if (mask.get(63)) dst.idPrefix = src.idPrefix;
+  if (mask.get(64)) dst.frontMatter = src.frontMatter;
+  if (mask.get(65)) dst.runWidths = src.runWidths;
+  if (mask.get(66)) dst.renderMath = src.renderMath;
+  if (mask.get(67)) dst.renderProfile = src.renderProfile;
+  if (mask.get(68)) dst.a11yMathLabel = src.a11yMathLabel;
+  if (mask.get(69)) dst.a11yTextLayer = src.a11yTextLayer;
+  if (mask.get(70)) dst.trust = src.trust;
+  if (mask.get(71)) dst.allowRawHtml = src.allowRawHtml;
+  if (mask.get(72)) dst.styleRules = src.styleRules;
 }
 
 std::string settingsJson(const Config& c) {
@@ -801,6 +835,8 @@ std::string settingsJson(const Config& c) {
   num(out, (double)c.paraSpacingEm);
   out += ", \"cjkJustify\": ";
   num(out, (double)c.cjkJustifyK);
+  out += ", \"autoNotes\": ";
+  out += c.autoNotes ? "true" : "false";
   out += "}, \"fonts\": {\"body\": ";
   jsonString(out, c.bodyFont);
   out += ", \"cjk\": ";
@@ -893,6 +929,12 @@ std::string settingsJson(const Config& c) {
   num(out, (double)c.pageWidthPx);
   out += ", \"margin\": ";
   num(out, (double)c.pageMarginPx);
+  out += ", \"size\": ";
+  jsonString(out, c.pageSize);
+  out += ", \"header\": ";
+  out += c.pageHeader.empty() ? "{}" : c.pageHeader;
+  out += ", \"footer\": ";
+  out += c.pageFooter.empty() ? "{}" : c.pageFooter;
   out += "}, \"semantics\": {\"elements\": ";
   out += c.semElements.empty() ? "{}" : c.semElements;
   out += ", \"counters\": ";

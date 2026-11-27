@@ -221,6 +221,14 @@ export const SYNTAX = Object.freeze({
    "slot": "-"
   },
   {
+   "id": "export",
+   "shape": "Stmt",
+   "starter": "#export",
+   "interrupts": "Always",
+   "own": "Container",
+   "slot": "-"
+  },
+  {
    "id": "stmt",
    "shape": "Stmt",
    "starter": "#{",

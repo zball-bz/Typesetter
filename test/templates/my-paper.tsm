@@ -1,0 +1,35 @@
+// Spec 02 §1.2 Shape B (.tsm native template parity fixture)
+#export template({
+  name: "my-paper",
+  defaults: { lang: "zh-Hans", toc: true },
+  settings: (opts) => ({
+    doc: { lang: opts.lang, baseSize: 16, leading: 1.6 },
+    cjk: { punctCompress: "book" },
+    page: { size: "A4", margin: "25mm" },
+  }),
+  tokens: { "--tsr-accent": "#1d4ed8" },
+  setup({ $, std }, opts) {
+    $.element("theorem", {
+      counter: { within: "heading" },
+      numbering: "always",
+      supplement: { "zh-Hans": "定理", en: "Theorem" },
+      sites: [{ where: "prepend", at: "first-para", template: [std.strong(std.slot("supplement"), " ", std.slot("number"), "."), " "] }],
+    })
+    $.set({ kind: "heading", level: 1 }, { breakBefore: "page", keepWithNext: true })
+  },
+  layout: (body, ctx, opts) => #[
+    #!group(role: "title-block")
+    = #(opts.title ?? "Untitled")
+    #if (opts.abstract) [
+      #!group(role: "abstract")
+      #(opts.abstract)
+      #group!
+    ]
+    #group!
+
+    #if (opts.toc) [ #toc() ]
+    #body
+
+    #if (opts.bibliography) [ #bibliography(opts.bibliography) ]
+  ],
+})

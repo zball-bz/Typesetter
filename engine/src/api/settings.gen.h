@@ -22,6 +22,7 @@ struct Config {
   double lineHeight = 1.5;  // doc.leading
   double paraSpacingEm = 1.2;  // doc.parGap
   double cjkJustifyK = 0.6;  // doc.cjkJustify
+  bool autoNotes = true;  // doc.autoNotes
   std::string bodyFont = "\"Crimson Text\", Georgia, serif";  // fonts.body
   std::string cjkFont = "\"Noto Serif CJK SC\", \"Source Han Serif SC\", \"Songti SC\", SimSun, serif";  // fonts.cjk
   std::string monoFont = "monospace";  // fonts.mono
@@ -60,6 +61,9 @@ struct Config {
   double pageHeightPx = 995;  // page.height
   double pageWidthPx = 666;  // page.width
   double pageMarginPx = 64;  // page.margin
+  std::string pageSize = "A4";  // page.size
+  std::string pageHeader = "";  // page.header
+  std::string pageFooter = "";  // page.footer
   std::string semElements = "";  // semantics.elements
   std::string semCounters = "";  // semantics.counters
   std::string semCollectors = "";  // semantics.collectors

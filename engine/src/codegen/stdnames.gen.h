@@ -55,6 +55,7 @@ inline constexpr const char* kStdNames[] = {
     "style",
     "styled",
     "table",
+    "template",
     "term",
     "terms",
     "text",
@@ -69,6 +70,7 @@ inline constexpr const char* kStdNames[] = {
 // splice that names one awaits it
 inline constexpr const char* kStdAsync[] = {
     "bibliography",
+    "template",
     "use",
 };
 

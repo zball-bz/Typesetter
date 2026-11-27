@@ -1,0 +1,1 @@
+{"headings":[{"level":2,"title":"引言","label":null,"span":[120,129]},{"level":2,"title":"数学推导","label":null,"span":[355,370]}],"regions":[{"name":"theorem","label":"thm-pyth","span":[248,353]}],"fences":[],"labels":[{"id":"thm-pyth","rule":"region","span":[248,276]},{"id":"eq-sum","rule":"math","span":[459,467]}],"diagnostics":[]}

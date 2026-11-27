@@ -1,0 +1,17 @@
+#template("../../templates/my-paper.tsm", { title: "Parity Paper", abstract: "A bilingual parity paper.", toc: true })
+
+== 引言
+
+第一段正文包含行内公式 $a^2 + b^2 = c^2$ 与脚注^[这是文末脚注，应出现在正文结尾。]。
+
+#!theorem(label: "thm-pyth")
+对于直角三角形，斜边平方等于两直角边平方和。
+#theorem!
+
+== 数学推导
+
+参考 @thm-pyth，展示块级求积公式：
+
+$ sum_(k=1)^n k = frac(n (n + 1), 2) $ <eq-sum>
+
+参见 @eq-sum。

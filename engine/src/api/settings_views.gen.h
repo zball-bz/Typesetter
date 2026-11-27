@@ -74,6 +74,7 @@ struct IngestSettings {
 };
 struct ResolveSettings {
   const std::string& lang;  // doc.lang
+  const bool& autoNotes;  // doc.autoNotes
   const std::string& mathFonts;  // math.fonts
   const std::string& supHeading;  // terms.heading
   const std::string& supTable;  // terms.table
@@ -146,6 +147,9 @@ struct PaginateSettings {
   const double& pageHeightPx;  // page.height
   const double& pageWidthPx;  // page.width
   const double& pageMarginPx;  // page.margin
+  const std::string& pageSize;  // page.size
+  const std::string& pageHeader;  // page.header
+  const std::string& pageFooter;  // page.footer
   PaginateSettings(const Config& c);  // NOLINT: a Config is its view
 };
 struct PaintSettings {

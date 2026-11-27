@@ -1,5 +1,5 @@
 "use strict";
-const {slot, strong, when} = __rt.std;
+const {slot, strong, template, when} = __rt.std;
 return (async () => {
 const __h = [
 ];

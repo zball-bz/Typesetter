@@ -80,6 +80,7 @@ struct Mat {
   std::vector<u16> kindStack;
   std::vector<std::string> refStack;
   std::unordered_map<const ContentNode*, ContentNode*> nodeMap;
+  ContentNode* firstCiteableTarget = nullptr;
   bool silentRefs = false;
   static constexpr size_t kMatNodeBudget = 2000000;
   size_t clonedNodes = 0;
@@ -1002,18 +1003,21 @@ struct Mat {
       ~PopGroup() { if (active) st.pop_back(); }
     } popGroup{kindStack, wrapGroup != nullptr};
     if (C->hasHead) inst(C->head, cc, Slots{}, nullptr, *dst);  // (plan P3-13) its static head
+    const size_t beforeOut = out.size();
     switch (C->src) {
-      case CollectorDef::Src::Outline: outline(*C, cc, *dst); return;
-      case CollectorDef::Src::Table: table(*C, k, cc, *dst); return;
+      case CollectorDef::Src::Outline: outline(*C, cc, *dst); break;
+      case CollectorDef::Src::Table: table(*C, k, cc, *dst); break;
       case CollectorDef::Src::Flow: {
         u32 lo = 0, hi = kNoInst;
         if (C->scope == CollectorDef::Scope::Section)
           if (auto at = e.ix.collectAt.find(k); at != e.ix.collectAt.end()) sectionOf(at->second, C->scopeDepth, lo, hi);
         flow(*C, cc, *dst, lo, hi);
-        return;
+        break;
       }
-      case CollectorDef::Src::Classes: classes(*C, cc, *dst); return;
+      case CollectorDef::Src::Classes: classes(*C, cc, *dst); break;
     }
+    if (!firstCiteableTarget && C->citeable && scope.empty() && out.size() > beforeOut)
+      firstCiteableTarget = out[beforeOut];
   }
   // (plan P3-13) the section around a place (the instances before it): from
   // the last outline instance of level ≤ depth before it to the next
@@ -1491,13 +1495,37 @@ struct Mat {
       }
     ContentNode* o = walk(root);
     if (o == root) o = clone1(root);
-    // a flow's items no collector placed go where its class says: the
-    // document's end (the last section's, a deferred flow's on screen)
+    // a flow's items no collector placed go where its class says: before the
+    // first citeable document-level collector if present, else the document's
+    // end (unless doc.autoNotes is false)
     seen.clear();
-    for (const ElementClass& C : e.reg.classes) {
-      if (!C.flow || !C.flow->atEnd() || contains(seen, C.flow->name)) continue;
-      seen.push_back(C.flow->name);
-      placeRest(*C.flow, siteAt(root), o->kids);
+    if (e.autoNotes) {
+      std::vector<ContentNode*> autoPlaced;
+      for (const ElementClass& C : e.reg.classes) {
+        if (!C.flow || !C.flow->atEnd() || contains(seen, C.flow->name)) continue;
+        seen.push_back(C.flow->name);
+        placeRest(*C.flow, siteAt(root), autoPlaced);
+      }
+      if (!autoPlaced.empty()) {
+        ContentNode* targetParent = o;
+        size_t insertPos = o->kids.size();
+        if (firstCiteableTarget) {
+          auto findTarget = [&](auto& self, ContentNode* cur) -> bool {
+            for (size_t i = 0; i < cur->kids.size(); i++) {
+              if (cur->kids[i] == firstCiteableTarget) {
+                targetParent = cur;
+                insertPos = i;
+                return true;
+              }
+              if (self(self, cur->kids[i])) return true;
+            }
+            return false;
+          };
+          findTarget(findTarget, o);
+        }
+        targetParent->kids.insert(targetParent->kids.begin() + (ptrdiff_t)insertPos,
+                                  autoPlaced.begin(), autoPlaced.end());
+      }
     }
     auto remap = [&](const ContentNode* orig) -> const ContentNode* {
       const ContentNode* cur = orig;

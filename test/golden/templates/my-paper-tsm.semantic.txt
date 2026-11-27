@@ -1,0 +1,33 @@
+<div class="tsr-flow" style="--tsr-accent:#1d4ed8">
+<div data-role="title-block" data-pid="0" data-tsr-env="fa4de0146a7a4b41" data-s="0" data-e="118">
+<h1 data-s="0" data-e="118" id="tsr-h-1">Parity Paper</h1>
+<div data-role="abstract" data-s="0" data-e="118">
+<p data-s="0" data-e="118">A bilingual parity paper.</p>
+</div>
+</div>
+<nav data-role="toc" role="doc-toc" data-pid="1" data-tsr-env="fa4de0146a7a4b41" data-s="0" data-e="118">
+<ul data-s="0" data-e="118">
+<li><p data-s="0" data-e="118"><a href="#tsr-h-1">1 Parity Paper</a></p>
+<ul data-s="0" data-e="118">
+<li><a href="#tsr-h-1.1">1.1 引言</a></li>
+<li><a href="#tsr-h-1.2">1.2 数学推导</a></li>
+</ul>
+</li>
+</ul>
+</nav>
+<h2 data-pid="2" data-tsr-env="fa4de0146a7a4b41" data-s="120" data-e="129" id="tsr-h-1.1">引言</h2>
+<p data-pid="3" data-tsr-env="fa4de0146a7a4b41" data-s="131" data-e="246">第一段正文包含行内公式 <span class="tsr-math" data-syn="math" data-copy="$a^2 + b^2 = c^2$" data-copy-group="2147483813" role="math" aria-label="a^2 + b^2 = c^2" data-s="165" data-e="182" style="width:86.281px;height:16.297px;vertical-align:-1.188px"><span class="tsr-mg" style="left:0px;top:2.309px;font-size:16px;line-height:16px">a</span><span class="tsr-mg" style="left:9.75px;top:-1.054px;font-size:11.2px;line-height:11.2px">2</span><span class="tsr-mg" style="left:19.703px;top:2.309px;font-size:16px;line-height:16px">+</span><span class="tsr-mg" style="left:35.344px;top:2.309px;font-size:16px;line-height:16px">b</span><span class="tsr-mg" style="left:44.75px;top:-1.054px;font-size:11.2px;line-height:11.2px">2</span><span class="tsr-mg" style="left:55.578px;top:2.309px;font-size:16px;line-height:16px">=</span><span class="tsr-mg" style="left:72.109px;top:2.309px;font-size:16px;line-height:16px">c</span><span class="tsr-mg" style="left:79.891px;top:-1.054px;font-size:11.2px;line-height:11.2px">2</span></span> 与脚注<a href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker"><sup>1</sup></a>。</p>
+<div data-role="theorem" data-pid="4" data-tsr-env="fa4de0146a7a4b41" data-s="248" data-e="353" id="tsr-thm-pyth">
+<p data-s="277" data-e="343"><strong>定理 1.1.</strong> 对于直角三角形，斜边平方等于两直角边平方和。</p>
+</div>
+<h2 data-pid="5" data-tsr-env="fa4de0146a7a4b41" data-s="355" data-e="370" id="tsr-h-1.2">数学推导</h2>
+<p data-pid="6" data-tsr-env="fa4de0146a7a4b41" data-s="372" data-e="418">参考 <a href="#tsr-thm-pyth">定理1.1</a>，展示块级求积公式：</p>
+<p class="tsr-mathblock" data-pid="7" data-tsr-env="fa4de0146a7a4b41" data-s="420" data-e="467" id="tsr-eq-sum"><span class="tsr-math" data-syn="math" data-copy="$ sum_(k=1)^n k = frac(n (n + 1), 2) $" data-copy-group="2147484068" role="math" aria-label="sum_(k=1)^n k = frac(n (n + 1), 2)" data-s="420" data-e="467" style="width:117.75px;height:41.594px;vertical-align:-17.906px"><span class="tsr-mg" style="left:0px;top:10.887px;font-size:16px;line-height:16px"></span><span class="tsr-mg" style="left:7.828px;top:-3.679px;font-size:11.2px;line-height:11.2px">n</span><span class="tsr-mg" style="left:1.406px;top:32.556px;font-size:11.2px;line-height:11.2px">k</span><span class="tsr-mg" style="left:7.625px;top:32.556px;font-size:11.2px;line-height:11.2px">=</span><span class="tsr-mg" style="left:16.094px;top:32.556px;font-size:11.2px;line-height:11.2px">1</span><span class="tsr-mg" style="left:25.781px;top:10.887px;font-size:16px;line-height:16px">k</span><span class="tsr-mg" style="left:39.094px;top:10.887px;font-size:16px;line-height:16px">=</span><span class="tsr-mg" style="left:57.219px;top:0.059px;font-size:16px;line-height:16px">n</span><span class="tsr-mg" style="left:67.844px;top:0.059px;font-size:16px;line-height:16px">(</span><span class="tsr-mg" style="left:73.094px;top:0.059px;font-size:16px;line-height:16px">n</span><span class="tsr-mg" style="left:87.281px;top:0.059px;font-size:16px;line-height:16px">+</span><span class="tsr-mg" style="left:102.922px;top:0.059px;font-size:16px;line-height:16px">1</span><span class="tsr-mg" style="left:110.906px;top:0.059px;font-size:16px;line-height:16px">)</span><span class="tsr-mr" style="left:57.219px;top:19.359px;width:58.938px;height:0.641px"></span><span class="tsr-mg" style="left:82.688px;top:21.856px;font-size:16px;line-height:16px">2</span></span> <span class="tsr-eqno" data-syn="eqno">(1)</span></p>
+<p data-pid="8" data-tsr-env="fa4de0146a7a4b41" data-s="469" data-e="486">参见 <a href="#tsr-eq-sum">式 (1)</a>。</p>
+<section data-role="notes" role="doc-endnotes" data-pid="9" data-s="192" data-e="243">
+<hr data-s="192" data-e="243">
+<ol data-s="192" data-e="243">
+<li id="tsr-fn-1">这是文末脚注，应出现在正文结尾。 <a href="#tsr-fnref-1" data-syn="backlink">↩</a></li>
+</ol>
+</section>
+</div>

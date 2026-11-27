@@ -202,6 +202,7 @@ void dumpAstNode(std::string& out, const AstNode* n, const SourceText& src, cons
       appendEscaped(out, strs.get(side<StmtP>(n).js));
       out += "\"";
       out += side<StmtP>(n).content ? " content" : "";
+      out += side<StmtP>(n).exp ? " export" : "";
       break;
     }
     case AstKind::Error: {
@@ -384,6 +385,10 @@ void jsonAstNode(std::string& out, const AstNode* n, const SourceText& src, cons
       jsonString(out, strs.get(p.js));
       if (p.content) {
       out += ",\"content\":";
+      out += "true";
+      }
+      if (p.exp) {
+      out += ",\"exp\":";
       out += "true";
       }
       break;

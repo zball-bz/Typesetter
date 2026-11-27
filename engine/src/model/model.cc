@@ -173,11 +173,12 @@ struct Inst {
       u32 path;
       bool directFigure;
       bool overBudget;
+      u32 sourceId = 0;
     };
     const bool rootOver = budget == 0;
     if (!rootOver) budget--;
     std::vector<Pending> work;
-    work.push_back({nullptr, rootId, inherited, styles.idOf(inherited), 0, 0, false, props0, env0, ~0u, false, rootOver});
+    work.push_back({nullptr, rootId, inherited, styles.idOf(inherited), 0, 0, false, props0, env0, ~0u, false, rootOver, 0});
     ContentNode* result = nullptr;
     while (!work.empty()) {
       Pending p = std::move(work.back());
@@ -185,13 +186,24 @@ struct Inst {
       // an AT alias (plan P2-04) is its target at the alias's span
       const RawNode& an = raw.nodes[p.id];
       const RawNode& rn = an.alias != kNoAlias ? raw.nodes[an.alias] : an;
+      const RawNodeSource* rsPtr = nullptr;
+      if (!raw.nodeSources.empty()) {
+        auto sit = raw.nodeSources.find(p.id);
+        if (sit == raw.nodeSources.end() && an.alias != kNoAlias) sit = raw.nodeSources.find(an.alias);
+        if (sit != raw.nodeSources.end() && sit->second.sourceId != 0) rsPtr = &sit->second;
+      }
+      const u32 mySourceId = rsPtr ? rsPtr->sourceId : 0;
       // span containment (design T2 S7, document-model §1): a node whose span
-      // is empty or outside its parent's takes the parent's, so a value made
-      // or defined elsewhere stays inside the paragraph that splices it
+      // is empty or outside its parent's takes the parent's, only within the
+      // same source (host nodes under template wrappers keep host spans;
+      // cross-source template nodes map to callSite with origSpan preserved)
       Span sp = an.span;
-      if (p.parent && !p.parent->span.empty() &&
-          (sp.empty() || sp.start < p.parent->span.start || sp.end > p.parent->span.end))
+      if (mySourceId != 0) {
+        sp = rsPtr->callSite;
+      } else if (p.parent && p.sourceId == 0 && !p.parent->span.empty() &&
+                 (sp.empty() || sp.start < p.parent->span.start || sp.end > p.parent->span.end)) {
         sp = p.parent->span;
+      }
       if (rn.kind == Kind::decl_mark && !p.overBudget) {
         if (trackDeclMarks && declById && assignedEpoch) {
           u32 markEpoch = 0;
@@ -251,15 +263,10 @@ struct Inst {
         n->span = sp;
         n->declEpoch = epoch;
         n->env = kidsEnv;
-        if (nodeSources && !raw.nodeSources.empty()) {
-          auto sit = raw.nodeSources.find(p.id);
-          if (sit == raw.nodeSources.end() && an.alias != kNoAlias) sit = raw.nodeSources.find(an.alias);
-          if (sit != raw.nodeSources.end()) {
-            const RawNodeSource& rs = sit->second;
-            (*nodeSources)[n] = NodeSource{rs.sourceId, strs.intern(raw.strings[rs.uri]), rs.callSite};
-          }
+        if (nodeSources && rsPtr) {
+          (*nodeSources)[n] = NodeSource{rsPtr->sourceId, strs.intern(raw.strings[rsPtr->uri]), rsPtr->callSite, an.span};
         }
-        const bool own = an.alias == kNoAlias && sp.start == rn.span.start && sp.end == rn.span.end;
+        const bool own = mySourceId == 0 && an.alias == kNoAlias && sp.start == rn.span.start && sp.end == rn.span.end;
         const std::vector<u32>* map = own && !rn.rawmap.empty() ? &rn.rawmap : nullptr;
         std::vector<u32> identity;
         if (rn.isText) {
@@ -365,7 +372,7 @@ struct Inst {
                           n->cls ? n->cls : p.inside,
                           p.verb || kKinds[(u16)n->kind].body == Body::Code || kKinds[(u16)n->kind].body == Body::Text,
                           beside ? p.props : n->props, beside ? p.env : kidsEnv, path,
-                          beside ? false : keepDirectFigure, true});
+                          beside ? false : keepDirectFigure, true, mySourceId});
         }
         for (size_t c = avail; c-- > 0;) {
           const u32 cid = rn.children[c];
@@ -378,7 +385,7 @@ struct Inst {
                           p.verb || kKinds[(u16)n->kind].body == Body::Code ||
                               kKinds[(u16)n->kind].body == Body::Text,
                           beside ? p.props : n->props, beside ? p.env : kidsEnv, path,
-                          beside ? false : keepDirectFigure, false});
+                          beside ? false : keepDirectFigure, false, mySourceId});
         }
       }
       if (p.parent) p.parent->kids.push_back(n);

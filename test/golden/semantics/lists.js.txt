@@ -1,5 +1,5 @@
 "use strict";
-const {each, entry, item, link, list, para, slot, strong, when} = __rt.std;
+const {each, entry, item, link, list, para, slot, strong, template, when} = __rt.std;
 return (async () => {
 let theorems;
 const __h = [

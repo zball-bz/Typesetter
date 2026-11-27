@@ -14,6 +14,7 @@ The settings document of document-model §11 / docs/host-protocol-design.md, gen
 | `doc.leading` | num:0.5:4 | `1.5` | HostDefault | Emit, Layout, Paint | `lineHeight` |
 | `doc.parGap` | num:0:10 | `1.2` | HostDefault | Layout, Paint |  |
 | `doc.cjkJustify` | num:0:4 | `0.6` | HostDefault | Emit |  |
+| `doc.autoNotes` | bool | `true` | HostDefault | Resolve |  |
 | `fonts.body` | font | `"\"Crimson Text\", Georgia, serif"` | HostDefault | Measure, Paint | `fontFamily` |
 | `fonts.cjk` | font | `"\"Noto Serif CJK SC\", \"Source Han Serif SC\", \"Songti SC\", SimSun, serif"` | HostDefault | Measure, Paint | `cjkFontFamily` |
 | `fonts.mono` | font | `"monospace"` | HostDefault | Measure, Paint |  |
@@ -56,6 +57,9 @@ The settings document of document-model §11 / docs/host-protocol-design.md, gen
 | `page.height` | num:16:100000 | `995` | HostDefault | Paginate |  |
 | `page.width` | num:16:100000 | `666` | HostDefault | Paginate |  |
 | `page.margin` | num:0:10000 | `64` | HostDefault | Paginate |  |
+| `page.size` | str | `"A4"` | HostDefault | Paginate |  |
+| `page.header` | json | `{}` | HostDefault | Paginate |  |
+| `page.footer` | json | `{}` | HostDefault | Paginate |  |
 | `semantics.elements` | json | `{}` | HostDefault | Ingest |  |
 | `semantics.counters` | json | `{}` | HostDefault | Ingest |  |
 | `semantics.collectors` | json | `{}` | HostDefault | Ingest |  |

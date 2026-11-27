@@ -1182,8 +1182,13 @@ struct AstBuilder {
         return r;
       }
       case SkelKind::CodeLet:
-      case SkelKind::CodeBlock: {
+      case SkelKind::CodeBlock:
+      case SkelKind::CodeExport: {
         const bool let = s->kind == SkelKind::CodeLet;
+        const bool exp = s->kind == SkelKind::CodeExport;
+        if (exp && !top) {
+          return errorNode(s->span, "export-not-top", "#export is only allowed at the document top level");
+        }
         // its JS: its lines joined, container prefixes stripped (a content
         // literal: its name)
         std::string js;
@@ -1195,13 +1200,13 @@ struct AstBuilder {
             js += src.slice(s->lineSpans[l]);
           }
         }
-        std::string_view reserved = jsReservedBinding(js, let);
+        std::string_view reserved = exp ? std::string_view{} : jsReservedBinding(js, let);
         if (!reserved.empty())
           return errorNode(s->span, "reserved-name",
                            "'" + std::string(reserved) +
                                "': names starting with __ are reserved for the engine");
         AstNode* c = A.node<StmtP>(AstKind::Stmt, s->span);
-        side<StmtP>(c) = {let, strs.intern(js), s->content};
+        side<StmtP>(c) = {let, strs.intern(js), s->content, exp};
         // `#let x = [ … ]` (plan P2-12): its body is content (subject to kMaxNesting)
         if (s->content) {
           if (depth + 1 >= kMaxNesting) {

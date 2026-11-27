@@ -1,0 +1,37 @@
+lower v2 abi c879abf3 docEnd 487 holes 0 module none
+block 0 content [0,118) user framed async
+  CALL async para [0,118)
+    PCALL async template [0,118)("../../templates/my-paper.mjs", {"title":"Parity Paper","abstract":"A bilingual parity paper.","toc":true})
+block 1 content [120,129)
+  CALL heading [120,129) level=2 label=null
+    TEXT "引言" [123,129)
+block 2 content [131,246)
+  CALL para [131,246)
+    TEXT "第一段正文包含行内公式 " [131,164) raw=0:0,34:33
+    CALL math [165,182)
+      CALL mathsrc [166,181) src="a^2 + b^2 = c^2"
+    TEXT " 与脚注" [183,192) raw=0:0,1:0
+    CALL note [192,243)
+      TEXT "这是文末脚注，应出现在正文结尾。" [194,242)
+    TEXT "。" [243,246)
+block 3 content [248,353) async
+  REGION async "theorem" args={"label":"thm-pyth"} [248,353)
+    CALL para [277,343)
+      TEXT "对于直角三角形，斜边平方等于两直角边平方和。" [277,343)
+block 4 content [355,370)
+  CALL heading [355,370) level=2 label=null
+    TEXT "数学推导" [358,370)
+block 5 content [372,418)
+  CALL para [372,418)
+    TEXT "参考 " [372,378) raw=0:0,7:6
+    CALL ref [379,388) target="thm-pyth"
+    TEXT "，展示块级求积公式：" [388,418)
+block 6 content [420,467)
+  CALL para [420,467)
+    CALL math [420,467) display=true label="eq-sum"
+      CALL mathsrc [422,456) src="sum_(k=1)^n k = frac(n (n + 1), 2)"
+block 7 content [469,486)
+  CALL para [469,486)
+    TEXT "参见 " [469,475) raw=0:0,7:6
+    CALL ref [476,483) target="eq-sum"
+    TEXT "。" [483,486)

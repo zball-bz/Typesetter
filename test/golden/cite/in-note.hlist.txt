@@ -63,7 +63,44 @@ top pid=1 units=1
   run r8 plain ref LINK link="#tsr-bib-kp81"
   run r9 plain ref
   run r10 plain
-top pid=2 units=4
+top pid=2 units=2
+ unit rule indent=0su
+ unit text indent=1536su anchor="fn-1" marker="1."
+  ju=257su
+  box Alpha "The" w=1307su r0 @[73,76)
+  glue word w=219su x=1 st=257su kern="e T" src r0 @[76,77)
+  box Alpha "TeX" w=1307su r0 @[77,80)
+  disc pen=0.7 w=0su pre="-" 437su kern="Xb" r0 @[80,80)
+  box Alpha "book" w=1742su r0 @[80,84)
+  glue word w=219su x=1 st=257su kern="k [" src r0 @[84,84)
+  box OpenN "[" w=437su r1 @[85,93)
+  box Digit "2" w=437su r2 @[85,93)
+  box CloseN "]" w=437su r3 @[85,93)
+  glue word w=219su x=1 st=257su kern="] i" src r4 @[94,94)
+  box Alpha "is" w=872su r4 @[94,96)
+  glue word w=219su x=1 st=257su kern="s c" src r4 @[96,97)
+  box Alpha "cit" w=1307su r4 @[97,100)
+  disc pen=0.7 w=0su pre="-" 437su kern="te" r4 @[100,100)
+  box Alpha "ed" w=872su r4 @[100,102)
+  glue word w=219su x=1 st=257su kern="d o" src r4 @[102,103)
+  box Alpha "only" w=1742su r4 @[103,107)
+  glue word w=219su x=1 st=257su kern="y i" src r4 @[107,108)
+  box Alpha "in" w=872su r4 @[108,110)
+  disc pen=0.7 w=0su pre="-" 437su kern="ns" r4 @[110,110)
+  box Alpha "side" w=1742su r4 @[110,114)
+  glue word w=219su x=1 st=257su kern="e t" src r4 @[114,115)
+  box Alpha "this" w=1742su r4 @[115,119)
+  glue word w=219su x=1 st=257su kern="s n" src r4 @[119,120)
+  box Alpha "note." w=2178su r4 @[120,125)
+  glue word w=219su x=1 st=257su kern=". ↩" src r4 @[71,126)
+  box Alpha "↩" w=524su r5 @[71,126)
+  run r0 plain x0.85
+  run r1 plain ref x0.85
+  run r2 plain ref LINK x0.85 link="#tsr-bib-knuth84"
+  run r3 plain ref x0.85
+  run r4 plain x0.85
+  run r5 plain ref LINK x0.85 link="#tsr-fnref-1"
+top pid=3 units=4
  unit rule indent=0su
  unit text indent=0su anchor="bib-liang83"
   ju=257su
@@ -234,40 +271,3 @@ top pid=2 units=4
   run r1 plain EM
   run r2 plain
   run r3 plain LINK link="https://doi.org/10.1002/spe.4380111102"
-top pid=3 units=2
- unit rule indent=0su
- unit text indent=1536su anchor="fn-1" marker="1."
-  ju=257su
-  box Alpha "The" w=1307su r0 @[73,76)
-  glue word w=219su x=1 st=257su kern="e T" src r0 @[76,77)
-  box Alpha "TeX" w=1307su r0 @[77,80)
-  disc pen=0.7 w=0su pre="-" 437su kern="Xb" r0 @[80,80)
-  box Alpha "book" w=1742su r0 @[80,84)
-  glue word w=219su x=1 st=257su kern="k [" src r0 @[84,84)
-  box OpenN "[" w=437su r1 @[85,93)
-  box Digit "2" w=437su r2 @[85,93)
-  box CloseN "]" w=437su r3 @[85,93)
-  glue word w=219su x=1 st=257su kern="] i" src r4 @[94,94)
-  box Alpha "is" w=872su r4 @[94,96)
-  glue word w=219su x=1 st=257su kern="s c" src r4 @[96,97)
-  box Alpha "cit" w=1307su r4 @[97,100)
-  disc pen=0.7 w=0su pre="-" 437su kern="te" r4 @[100,100)
-  box Alpha "ed" w=872su r4 @[100,102)
-  glue word w=219su x=1 st=257su kern="d o" src r4 @[102,103)
-  box Alpha "only" w=1742su r4 @[103,107)
-  glue word w=219su x=1 st=257su kern="y i" src r4 @[107,108)
-  box Alpha "in" w=872su r4 @[108,110)
-  disc pen=0.7 w=0su pre="-" 437su kern="ns" r4 @[110,110)
-  box Alpha "side" w=1742su r4 @[110,114)
-  glue word w=219su x=1 st=257su kern="e t" src r4 @[114,115)
-  box Alpha "this" w=1742su r4 @[115,119)
-  glue word w=219su x=1 st=257su kern="s n" src r4 @[119,120)
-  box Alpha "note." w=2178su r4 @[120,125)
-  glue word w=219su x=1 st=257su kern=". ↩" src r4 @[71,126)
-  box Alpha "↩" w=524su r5 @[71,126)
-  run r0 plain x0.85
-  run r1 plain ref x0.85
-  run r2 plain ref LINK x0.85 link="#tsr-bib-knuth84"
-  run r3 plain ref x0.85
-  run r4 plain x0.85
-  run r5 plain ref LINK x0.85 link="#tsr-fnref-1"

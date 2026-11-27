@@ -1,0 +1,46 @@
+top pid=0 leaves=2
+  stack root gap=1/1 @[0,118)
+    stack group @[0,118)
+      paragraph heading unit=0 ragged nohyphen keep-with-next break-before anchor="h-1" @[0,118)
+      stack group @[0,118)
+        paragraph para unit=1 @[0,118)
+top pid=1 leaves=3
+  stack root gap=1/1 @[0,118)
+    stack group @[0,118)
+      stack list pad=1536su gap=1/3 @[0,118)
+        stack item x=1536su @[0,118)
+          paragraph para unit=0 x=1536su marker="•" @[0,118)
+          stack list x=1536su pad=1536su gap=1/3 @[0,118)
+            stack item x=3072su @[0,118)
+              paragraph para unit=1 x=3072su marker="•" @[0,118)
+            stack item x=3072su @[0,118)
+              paragraph para unit=2 x=3072su marker="•" @[0,118)
+top pid=2 leaves=1
+  stack root gap=1/1 @[120,129)
+    paragraph heading unit=0 ragged nohyphen keep-with-next anchor="h-1.1" @[120,129)
+top pid=3 leaves=1
+  stack root gap=1/1 @[131,246)
+    paragraph para unit=0 @[131,246)
+top pid=4 leaves=1
+  stack root gap=1/1 @[248,353)
+    stack group anchor="thm-pyth" @[248,353)
+      paragraph para unit=0 carry="thm-pyth" @[277,343)
+top pid=5 leaves=1
+  stack root gap=1/1 @[355,370)
+    paragraph heading unit=0 ragged nohyphen keep-with-next anchor="h-1.2" @[355,370)
+top pid=6 leaves=1
+  stack root gap=1/1 @[372,418)
+    paragraph para unit=0 @[372,418)
+top pid=7 leaves=1
+  stack root gap=1/1 @[420,467)
+    replaced math math unit=0 centered anchor="eq-sum" @[420,467)
+top pid=8 leaves=1
+  stack root gap=1/1 @[469,486)
+    paragraph para unit=0 @[469,486)
+top pid=9 leaves=2
+  stack root gap=1/1 @[192,243)
+    stack group @[192,243)
+      replaced rule rule unit=0 @[192,243)
+      stack list pad=1536su gap=1/3 @[192,243)
+        stack item x=1536su @[192,243)
+          paragraph para unit=1 x=1536su anchor="fn-1" marker="1." @[192,243)

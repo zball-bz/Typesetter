@@ -220,6 +220,7 @@ struct NodeSource {
   u32 sourceId = 0;
   StrRef uri = 0;
   Span callSite;
+  Span origSpan;
 };
 
 struct ContentTree {

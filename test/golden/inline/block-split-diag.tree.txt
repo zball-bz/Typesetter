@@ -18,5 +18,5 @@ doc @[44,451) [base]
   heading @[394,451) [BOLDx1.60] level=1 label="h-1"
     text @[396,418) [BOLDx1.60] str="A heading cannot split " raw=0:0,23:22
     error @[419,426) [BOLD+CODEx1.60] message="a rule cannot stand inside a heading (only a paragraph splits around a block)" code="block-in-inline"
-      rule @[419,426) [BOLDx1.60]
+      rule @[419,426) [BOLD+CODEx1.60]
     text @[427,451) [BOLDx1.60] str=" so the block is an error" raw=0:0,1:0

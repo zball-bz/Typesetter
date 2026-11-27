@@ -1327,7 +1327,8 @@ export const STD_FUNCTIONS = Object.freeze([
   "val",
   "m",
   "plain",
-  "use"
+  "use",
+  "template"
 ]);
 export const STD_NAMES = Object.freeze([
   "attach",
@@ -1379,6 +1380,7 @@ export const STD_NAMES = Object.freeze([
   "style",
   "styled",
   "table",
+  "template",
   "term",
   "terms",
   "text",

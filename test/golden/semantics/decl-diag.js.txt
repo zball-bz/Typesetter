@@ -1,5 +1,5 @@
 "use strict";
-const {collect, counterUpdate} = __rt.std;
+const {collect, counterUpdate, template} = __rt.std;
 return (async () => {
 const __h = [
 () => {

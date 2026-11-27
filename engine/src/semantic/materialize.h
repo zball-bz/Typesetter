@@ -28,6 +28,7 @@ struct MaterializeEnv {
   const ExternalLabels* external = nullptr;
   const ProjectStarts* starts = nullptr;
   std::unordered_map<const ContentNode*, NodeSource>* nodeSources = nullptr;
+  bool autoNotes = true;
 };
 
 // the output root for the input root

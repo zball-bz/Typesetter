@@ -131,12 +131,33 @@ export async function renderTsm(source, opts = {}) {
     const jobOf = () => host.job({ bases: { doc: resolve(opts.baseDir ?? rootDir) }, root: rootDir, trust });
     const job = jobOf();
     const imported = {};
+    const declaredFonts = [];
+    const compileTemplate = (tplSource) => {
+      const tdoc = M._tsr_doc_new();
+      M._tsr2_doc_attach(tdoc, session);
+      const tCfg = M.stringToNewUTF8(JSON.stringify({ exec: { trust: 'trusted' } }));
+      if (tCfg) {
+        try { M._tsr2_set_config(tdoc, tCfg); } finally { M._free(tCfg); }
+      }
+      const p = M.stringToNewUTF8(String(tplSource));
+      try {
+        M._tsr_compile(tdoc, p);
+        return compiledOf(M, tdoc, { eager: true });
+      } finally {
+        M._free(p);
+        tryFreeDoc(M, tdoc);
+      }
+    };
     const ops = await execute(compiledOf(M, doc), {
       host: job,
       parse: fragmentsOf(M),
       inputs: imported,
       trust,
       allowRawHtml,
+      templates: opts.templates,
+      allowFrontMatterTemplate: opts.allowFrontMatterTemplate,
+      compileTemplate,
+      fontsOut: declaredFonts,
       check: opts.policy?.checkExecution ? jobOf : null,
     });
     const inputs = { ...(opts.inputs ?? {}) };
@@ -144,15 +165,21 @@ export async function renderTsm(source, opts = {}) {
       const inner = (inputs.labels ?? '').trim().replace(/^\[|\]$/g, '').trim();
       inputs.labels = `[${[inner, ...imported.labels].filter(Boolean).join(',')}]`;
     }
+    const allFonts = [...(opts.fonts ?? []), ...declaredFonts];
     if (!inputs.mathFonts) {
       const { readFileSync } = await import('node:fs');
       const blobs = [];
-      for (const f of opts.fonts ?? [])
-        if (f?.role === 'math' && f.metrics) {
-          try {
-            blobs.push(readFileSync(resolve(rootDir, String(f.metrics))));
-          } catch { /* left out: the engine says what math.fonts names that it lacks */ }
+      for (const f of allFonts) {
+        const metricsRef = f?.metricsUrl || f?.metrics;
+        if (f?.role !== 'math' || !metricsRef) continue;
+        try {
+          blobs.push(await job.load(String(metricsRef), { as: 'bytes', role: 'font-metrics', source: 'template' }));
+        } catch {
+          if (opts.fonts?.includes(f)) {
+            try { blobs.push(readFileSync(resolve(rootDir, String(metricsRef)))); } catch {}
+          }
         }
+      }
       if (blobs.length) inputs.mathFonts = new Uint8Array(Buffer.concat(blobs));
     }
     for (const [name, value] of Object.entries(inputs)) {
@@ -241,6 +268,11 @@ export async function renderTsm(source, opts = {}) {
       if (f?.src) manifest.push({ url: String(f.src), role: 'font', source: 'host', status: 'declared', requester: 'host' });
       if (f?.metrics) manifest.push({ url: String(f.metrics), role: 'font-metrics', source: 'host', status: 'declared', requester: 'host' });
     }
+    for (const f of declaredFonts) {
+      if (f?.src) manifest.push({ url: String(f.src), role: 'font', source: 'template', status: 'declared', requester: 'template' });
+      const metricsRef = f?.metricsUrl || f?.metrics;
+      if (metricsRef) manifest.push({ url: String(metricsRef), role: 'font-metrics', source: 'template', status: 'declared', requester: 'template' });
+    }
     const diagnostics = M.UTF8ToString(M._tsr_diags(doc));
     const resolved = JSON.parse(product('settings'));
     const docinfo = JSON.parse(product('docinfo'));
@@ -263,9 +295,15 @@ export async function renderTsm(source, opts = {}) {
              settings: resolved, docinfo, labels, contents, profile, trust,
              result: { head: { lang: docinfo.lang ?? '', title: docinfo.title ?? '', idPrefix, profile }, html, anchors },
              resources: manifest, styles: { contract, theme, rules: css, paint: paintCss },
-             // (plan P5-01) the host's math faces, for a page that paints formulas
-             fonts: (opts.fonts ?? []).filter((f) => f?.role === 'math' && f.family && f.src)
-               .map((f) => ({ family: String(f.family), src: String(f.src), role: 'math' })) };
+             // (plan P5-01; Spec 02) declared webfonts + math faces
+             fonts: allFonts.filter((f) => f?.family && f.src)
+               .map((f) => ({
+                 family: String(f.family),
+                 src: String(f.src),
+                 ...(f.weight ? { weight: String(f.weight) } : {}),
+                 ...(f.style ? { style: String(f.style) } : {}),
+                 role: String(f.role || 'body'),
+               })) };
   } catch (e) {
     if (isWasmTrap(e)) resetWasm();
     throw e;

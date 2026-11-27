@@ -36,6 +36,24 @@ export class OpBuf {
     this.spans = new Map();
     this.prov = new Map();
     this.version = OPS_MIN_COMPAT;
+    this.declCount = 0;
+    this.onDecl = null;
+    this.sourceStack = [];
+    this.nodeSources = new Map();
+    this.declaredFonts = [];
+  }
+
+  pushSource(sourceId, uri = '', cs = 0, ce = cs) {
+    const a = Math.max(0, Math.floor(cs));
+    this.sourceStack.push({ sourceId, uri: String(uri ?? ''), cs: a, ce: Math.max(a, Math.floor(ce)) });
+  }
+
+  popSource() {
+    return this.sourceStack.pop();
+  }
+
+  currentSource() {
+    return this.sourceStack.length ? this.sourceStack[this.sourceStack.length - 1] : null;
   }
 
   uses(since) {
@@ -86,7 +104,13 @@ export class OpBuf {
     this.u8(OP.MAKE_TEXT);
     this.vint(this.strRef(str));
     const id = this.nextId++;
-    return nodeValue({ kind: 17 /* text */, args: Object.freeze({}), children: Object.freeze([]), opId: id, text: str });
+    const node = nodeValue({ kind: 17 /* text */, args: Object.freeze({}), children: Object.freeze([]), opId: id, text: str });
+    const cur = this.currentSource();
+    if (cur) {
+      this.source(node, cur.sourceId, cur.uri, cur.cs, cur.ce);
+      this.nodeSources.set(id, cur.sourceId);
+    }
+    return node;
   }
 
   makeNode(kind, args = {}, children = []) {
@@ -121,7 +145,13 @@ export class OpBuf {
       this.vint(c.opId);
     }
     const id = this.nextId++;
-    return nodeValue({ kind, args: Object.freeze({ ...args }), children: Object.freeze([...children]), opId: id });
+    const node = nodeValue({ kind, args: Object.freeze({ ...args }), children: Object.freeze([...children]), opId: id });
+    const cur = this.currentSource();
+    if (cur) {
+      this.source(node, cur.sourceId, cur.uri, cur.cs, cur.ce);
+      this.nodeSources.set(id, cur.sourceId);
+    }
+    return node;
   }
 
   value(v, k) {
@@ -154,6 +184,9 @@ export class OpBuf {
       if (!isNode(t)) throw new Error('a template is not a node value');
       this.vint(t.opId);
     }
+    const declId = this.declCount++;
+    this.onDecl?.(type, declId);
+    return declId;
   }
 
   emitNode(shadow) {
@@ -217,11 +250,22 @@ export class OpBuf {
     this.ensure(2);
     this.buf[this.len++] = OP.DIAG;
     this.buf[this.len++] = sev;
+    const origA = Math.max(0, Math.floor(s));
+    const origB = Math.max(origA, Math.floor(e));
+    const cur = this.currentSource();
+    let msgStr = String(message);
+    let a = origA, b = origB;
+    if (cur) {
+      if (!msgStr.includes('[origin ')) {
+        msgStr += ` [origin ${cur.uri}:${origA}..${origB}]`;
+      }
+      a = cur.cs;
+      b = cur.ce;
+    }
     this.vint(this.strRef(String(code)));
-    this.vint(this.strRef(String(message)));
-    const a = Math.max(0, Math.floor(s));
+    this.vint(this.strRef(msgStr));
     this.vint(a);
-    this.vint(Math.max(a, Math.floor(e)));
+    this.vint(b);
   }
 
   setting(tier, json, s = 0, e = s) {
@@ -237,18 +281,34 @@ export class OpBuf {
 
   font(decl, s = 0, e = s) {
     const f = decl && typeof decl === 'object' ? decl : {};
+    const family = String(f.family ?? '');
+    const src = String(f.src ?? '');
+    const weight = f.weight != null ? String(f.weight) : '';
+    const style = String(f.style ?? '');
+    const role = String(f.role ?? '');
+    const metricsUrl = String(f.metricsUrl ?? f.metrics ?? '');
     this.opCount++;
     this.uses(SINCE.op[OP.FONT]);
     this.u8(OP.FONT);
-    this.vint(this.strRef(String(f.family ?? '')));
-    this.vint(this.strRef(String(f.src ?? '')));
-    this.vint(this.strRef(f.weight != null ? String(f.weight) : ''));
-    this.vint(this.strRef(String(f.style ?? '')));
-    this.vint(this.strRef(String(f.role ?? '')));
-    this.vint(this.strRef(String(f.metricsUrl ?? '')));
+    this.vint(this.strRef(family));
+    this.vint(this.strRef(src));
+    this.vint(this.strRef(weight));
+    this.vint(this.strRef(style));
+    this.vint(this.strRef(role));
+    this.vint(this.strRef(metricsUrl));
     const a = Math.max(0, Math.floor(s));
     this.vint(a);
     this.vint(Math.max(a, Math.floor(e)));
+    if (family) {
+      this.declaredFonts.push({
+        family,
+        src,
+        ...(weight ? { weight } : {}),
+        ...(style ? { style } : {}),
+        ...(role ? { role } : {}),
+        ...(metricsUrl ? { metricsUrl, metrics: metricsUrl } : {}),
+      });
+    }
   }
 
   token(tier, name, value, s = 0, e = s) {

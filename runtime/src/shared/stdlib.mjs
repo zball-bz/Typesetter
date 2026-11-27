@@ -13,11 +13,13 @@ import {
   tableAttrs, tableCells, tableRows,
   counterRow, elementRow, collectorRow,
 } from './stdlib-pure.mjs';
+import { BODY_NODE, defineTemplate, definePackage } from './templates/core.mjs';
 
 export {
   NULLARY, CONTENT, styleAttrs, isStyleKey, matchAttrs, ruleAttrs,
   SPECS, staticManifest, isBody, softJoin, formatEntryDefault,
   tableRows, counterRow, elementRow, collectorRow,
+  defineTemplate, definePackage,
 };
 
 const isThenable = (x) => x !== null && (typeof x === 'object' || typeof x === 'function') && typeof x.then === 'function';
@@ -98,6 +100,7 @@ export function createStd(host) {
   };
   const kidsOf = (kids) => kids.flatMap((k) => toContent(k));
   const plain = (x) => {
+    if (x !== null && typeof x === 'object' && BODY_NODE in x) return plain(x[BODY_NODE]);
     if (isNode(x)) return x.text !== undefined ? softJoin(x.text) : x.children.map(plain).join('');
     if (typeof x === 'string' || typeof x === 'number' || typeof x === 'bigint') return String(x);
     if (Array.isArray(x)) return x.map(plain).join('');
@@ -273,7 +276,7 @@ export function createStd(host) {
         for (const [n, x] of Object.entries(v)) if (isSafeKey(n) && isScalar(x) && validDomain('extname', n)) ext[n] = x;
       } else if (isScalar(v) && validDomain('extname', k)) ext[k] = v;
     }
-    return ob.makeNode(KIND.group, { role: name, label: o?.label, ext: Object.keys(ext).length ? ext : undefined }, kids);
+    return ob.makeNode(KIND.group, { role: o?.role ?? name, label: o?.label, ext: Object.keys(ext).length ? ext : undefined }, kids);
   };
 
   const kindImpl = (spec) => {
@@ -602,19 +605,35 @@ export function createStd(host) {
     return one(x);
   };
   std.plain = plain;
-  std.use = Object.defineProperty(async (spec) => {
+  const wrapUseExports = (ex) => {
+    const out = Object.create(null);
+    if (ex && typeof ex === 'object') {
+      for (const k of Object.keys(ex)) if (isSafeKey(k)) out[k] = ex[k];
+    }
+    Object.defineProperty(out, CONTENT, { value: () => [] });
+    return Object.freeze(out);
+  };
+  std.use = Object.defineProperty(async (spec, opts) => {
     const at = { s: here.s, e: here.e };
     if (!host.use) {
       ob.diag(1, 'use-module', `#use(${JSON.stringify(String(spec))}): this host loads no modules`, at.s, at.e);
-      return [];
+      return wrapUseExports(null);
     }
     try {
-      await host.use(spec);
+      return wrapUseExports(await host.use(spec, opts));
     } catch (e) {
       ob.diag(1, 'use-module', `#use(${JSON.stringify(String(spec))}): ${e?.message ?? e}`, at.s, at.e);
+      return wrapUseExports(null);
     }
-    return [];
   }, 'name', { value: 'use' });
+  std.template = Object.defineProperty(async (spec, opts) => {
+    const at = { s: here.s, e: here.e };
+    if (!host.template) {
+      ob.diag(1, 'template-host', `#template(${JSON.stringify(String(spec))}): templates are unavailable`, at.s, at.e);
+      return [];
+    }
+    return (await host.template(spec, opts)) ?? [];
+  }, 'name', { value: 'template' });
 
   std.m = (strings, ...vals) => {
     const raw = strings?.raw ?? strings;
@@ -871,6 +890,34 @@ export function createStd(host) {
     },
     load(src, o = {}) {
       return host.load(src, o);
+    },
+    font(spec) {
+      if (Array.isArray(spec)) {
+        for (const item of spec) api.font(item);
+        return;
+      }
+      if (!isPlainObject(spec) || typeof spec.family !== 'string' || !spec.family.trim()) {
+        throw new TypeError('$.font({family, src, weight?, style?, role?, metricsUrl?})');
+      }
+      ob.font(spec, here.s, here.e);
+    },
+    token(name, value) {
+      const k = String(name ?? '');
+      const v = String(value ?? '').trim();
+      if (!/^--tsr-[a-z0-9-]+$/.test(k)) {
+        diag(1, 'token-invalid', `$.token: invalid token name '${k}' (must match --tsr-[a-z0-9-]+)`);
+        return;
+      }
+      if (!v || /[\x00-\x1f\x7f;{}@\\]/.test(v) || v.includes('/*') || v.includes('*/') ||
+          /(?:url|expression)\s*\(/i.test(v)) {
+        diag(1, 'token-invalid', `$.token: unsafe CSS token value for '${k}'`);
+        return;
+      }
+      ob.token(host.tier?.() ?? 1, k, v, here.s, here.e);
+    },
+    settings(patch) {
+      if (!isPlainObject(patch)) throw new TypeError('$.settings(patch): expected a plain object');
+      ob.setting(host.tier?.() ?? 1, patch, here.s, here.e);
     },
     manifest() {
       return {

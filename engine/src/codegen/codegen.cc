@@ -77,11 +77,13 @@ void collectDocDecls(const AstNode* n, const SourceText& src, const Interner& st
   if (!n) return;
   if (n->kind == AstKind::Stmt) {
     const StmtP& st = side<StmtP>(n);
-    std::string_view js = strs.get(st.js);
-    if (st.content) {
-      if (!js.empty() && !jsReservedWord(js)) out.emplace(js);
-    } else {
-      collectDeclNamesFromJs(js, st.let, out);
+    if (!st.exp) {
+      std::string_view js = strs.get(st.js);
+      if (st.content) {
+        if (!js.empty() && !jsReservedWord(js)) out.emplace(js);
+      } else {
+        collectDeclNamesFromJs(js, st.let, out);
+      }
     }
   } else if (n->kind == AstKind::Branch) {
     Span h = side<BranchP>(n).head;
@@ -1007,6 +1009,45 @@ struct Gen {
     }
     std::string out;
     std::vector<u8> st;
+    struct FnFrame {
+      u32 depth;
+      bool isAsync;
+      bool arrowExpr;
+    };
+    struct ParenInfo {
+      u32 depth;
+      bool fnHeader;
+      bool isAsync;
+    };
+    enum class PrevTok : u8 { Other, Ident, Async, Function, MethodStart, ControlKw, Dot, CloseParen };
+    std::vector<FnFrame> fnStack;
+    std::vector<ParenInfo> parens;
+    PrevTok prev = PrevTok::MethodStart;
+    bool inFnSig = false, inFnSigAsync = false;
+    bool methodStart = true, prevWasAsyncIdent = false;
+    bool closedFnHeader = false, closedFnAsync = false, closedParenAsync = false;
+    bool pendingArrow = false, pendingArrowAsync = false;
+
+    auto pushArrowIfPending = [&](bool nextIsBrace) {
+      if (!pendingArrow) return false;
+      pendingArrow = false;
+      if (nextIsBrace) return true;
+      fnStack.push_back({(u32)st.size(), pendingArrowAsync, true});
+      return false;
+    };
+    auto popArrowExprs = [&](u32 d) {
+      while (!fnStack.empty() && fnStack.back().arrowExpr && fnStack.back().depth >= d) fnStack.pop_back();
+    };
+    auto clearAfterToken = [&]() {
+      closedFnHeader = false;
+      closedFnAsync = false;
+      closedParenAsync = false;
+      inFnSig = false;
+      inFnSigAsync = false;
+      methodStart = false;
+      prevWasAsyncIdent = false;
+    };
+
     const u32 n = (u32)jsCode.size();
     u32 i = 0, copyFrom = 0;
     bool regexOk = true;
@@ -1014,10 +1055,12 @@ struct Gen {
       char c = jsCode[i];
       if (!st.empty() && st.back() == TmplLit) {
         if (c == '\\') { i = std::min(n, i + 2); continue; }
-        if (c == '`') { st.pop_back(); regexOk = false; i++; continue; }
+        if (c == '`') { st.pop_back(); regexOk = false; prev = PrevTok::Other; clearAfterToken(); i++; continue; }
         if (c == '$' && i + 1 < n && jsCode[i + 1] == '{') {
           st.push_back(TmplHole);
           regexOk = true;
+          prev = PrevTok::Other;
+          clearAfterToken();
           i += 2;
           continue;
         }
@@ -1027,6 +1070,9 @@ struct Gen {
       if (c == '#' && i + 1 < n && jsCode[i + 1] == '[') {
         i32 close = scanContentBracket(jsCode, i + 1);
         if (close >= 0) {
+          pushArrowIfPending(false);
+          clearAfterToken();
+          prev = PrevTok::Other;
           appendJs(out, jsCode.substr(copyFrom, i - copyFrom));
           std::vector<std::string> subHoles, subHoisted;
           bool subAsync = false;
@@ -1037,7 +1083,9 @@ struct Gen {
             subHoleCodeForUsedScan.emplace_back("error");
             out += "__rt.std.error(\"nest-limit\",\"content literal nesting limit exceeded\")";
           } else {
-            if (subAsync) asyncOut = true;
+            const bool inNested = !fnStack.empty();
+            const bool canAwait = !inNested || fnStack.back().isAsync;
+            if (subAsync && !inNested) asyncOut = true;
             std::string call = "__rt.content(" + std::to_string(idx);
             if (!subHoles.empty()) {
               call += ", [\n";
@@ -1049,10 +1097,12 @@ struct Gen {
             }
             call += ")";
             if (subHoisted.empty()) {
-              if (subAsync) out += "(await " + call + ")";
+              if (subAsync && canAwait) out += "(await " + call + ")";
               else out += call;
             } else {
-              out += subAsync ? "(await (async () => { let " : "(() => { let ";
+              if (subAsync && canAwait) out += "(await (async () => { let ";
+              else if (subAsync) out += "((async () => { let ";
+              else out += "(() => { let ";
               for (size_t hi = 0; hi < subHoisted.size(); hi++) {
                 if (hi) out += ", ";
                 out += subHoisted[hi];
@@ -1069,7 +1119,11 @@ struct Gen {
           continue;
         }
       }
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r') { i++; continue; }
       if (c == '\'' || c == '"') {
+        pushArrowIfPending(false);
+        clearAfterToken();
+        prev = PrevTok::Other;
         char q = c;
         i++;
         while (i < n && jsCode[i] != q && jsCode[i] != '\n') i += (jsCode[i] == '\\' && i + 1 < n) ? 2 : 1;
@@ -1077,7 +1131,14 @@ struct Gen {
         regexOk = false;
         continue;
       }
-      if (c == '`') { st.push_back(TmplLit); i++; continue; }
+      if (c == '`') {
+        pushArrowIfPending(false);
+        clearAfterToken();
+        prev = PrevTok::Other;
+        st.push_back(TmplLit);
+        i++;
+        continue;
+      }
       if (c == '/' && i + 1 < n && jsCode[i + 1] == '/') {
         while (i < n && jsCode[i] != '\n') i++;
         continue;
@@ -1089,30 +1150,162 @@ struct Gen {
         continue;
       }
       if (c == '/' && regexOk) {
-        if (u32 reEnd = scanJsRegex(jsCode, i)) { i = reEnd; regexOk = false; continue; }
+        if (u32 reEnd = scanJsRegex(jsCode, i)) {
+          pushArrowIfPending(false);
+          clearAfterToken();
+          prev = PrevTok::Other;
+          i = reEnd;
+          regexOk = false;
+          continue;
+        }
       }
-      if (c == '(') { st.push_back(Paren); regexOk = true; i++; continue; }
-      if (c == '[') { st.push_back(Bracket); regexOk = true; i++; continue; }
-      if (c == '{') { st.push_back(Brace); regexOk = true; i++; continue; }
+      if (c == '=' && i + 1 < n && jsCode[i + 1] == '>') {
+        const bool isArrowAsync =
+            (prev == PrevTok::CloseParen && closedParenAsync) || (prev == PrevTok::Ident && prevWasAsyncIdent);
+        clearAfterToken();
+        pendingArrow = true;
+        pendingArrowAsync = isArrowAsync;
+        prev = PrevTok::Other;
+        regexOk = true;
+        i += 2;
+        continue;
+      }
+      if (c == '(') {
+        pushArrowIfPending(false);
+        const bool isMethodHdr = (prev == PrevTok::Ident || prev == PrevTok::Async) && methodStart;
+        const bool hdr = inFnSig || isMethodHdr;
+        const bool isAsyncHdr = inFnSig ? inFnSigAsync : (isMethodHdr ? prevWasAsyncIdent : (prev == PrevTok::Async));
+        parens.push_back({(u32)st.size(), hdr, isAsyncHdr});
+        st.push_back(Paren);
+        clearAfterToken();
+        prev = PrevTok::Other;
+        regexOk = true;
+        i++;
+        continue;
+      }
+      if (c == '[') {
+        pushArrowIfPending(false);
+        st.push_back(Bracket);
+        clearAfterToken();
+        prev = PrevTok::Other;
+        regexOk = true;
+        i++;
+        continue;
+      }
+      if (c == '{') {
+        const bool arrowBrace = pushArrowIfPending(true);
+        const bool pushBlockFn = arrowBrace || closedFnHeader;
+        const bool blockAsync = arrowBrace ? pendingArrowAsync : closedFnAsync;
+        st.push_back(Brace);
+        if (pushBlockFn) fnStack.push_back({(u32)st.size(), blockAsync, false});
+        clearAfterToken();
+        methodStart = true;
+        prev = PrevTok::Other;
+        regexOk = true;
+        i++;
+        continue;
+      }
       if (c == ')' || c == ']' || c == '}') {
+        popArrowExprs((u32)st.size());
+        clearAfterToken();
         u8 want = c == ')' ? Paren : c == ']' ? Bracket : Brace;
-        if (!st.empty() && st.back() == want) st.pop_back();
-        else if (!st.empty() && st.back() == TmplHole && c == '}') st.pop_back();
+        if (c == ')' && !st.empty() && st.back() == Paren) {
+          st.pop_back();
+          if (!parens.empty() && parens.back().depth == st.size()) {
+            closedFnHeader = parens.back().fnHeader;
+            closedFnAsync = parens.back().isAsync;
+            closedParenAsync = parens.back().isAsync;
+            parens.pop_back();
+          }
+          prev = PrevTok::CloseParen;
+        } else if (c == '}' && !st.empty() && (st.back() == Brace || st.back() == TmplHole)) {
+          st.pop_back();
+          while (!fnStack.empty() && fnStack.back().depth > st.size()) fnStack.pop_back();
+          popArrowExprs((u32)st.size());
+          methodStart = (!st.empty() && st.back() == Brace) || st.empty();
+          prev = PrevTok::Other;
+        } else {
+          if (!st.empty() && st.back() == want) st.pop_back();
+          prev = PrevTok::Other;
+        }
         regexOk = false;
         i++;
         continue;
       }
       u32 idEnd = 0;
       if (scanJsIdent(jsCode, i, idEnd)) {
-        regexOk = isRegexKeyword(jsCode.substr(i, idEnd - i));
+        std::string_view w = jsCode.substr(i, idEnd - i);
+        if (!fnStack.empty() && fnStack.back().arrowExpr && st.size() == fnStack.back().depth &&
+            (w == "const" || w == "let" || w == "var" || w == "function" || w == "class" ||
+             w == "return" || w == "if" || w == "for" || w == "while" || w == "switch" ||
+             w == "try" || w == "throw" || w == "export" || w == "import")) {
+          popArrowExprs((u32)st.size());
+        }
+        pushArrowIfPending(false);
+        const bool wasDot = (prev == PrevTok::Dot);
+        const bool wasAsync = (prev == PrevTok::Async);
+        const bool keepMethodStart = methodStart || prev == PrevTok::MethodStart || wasAsync;
+        closedFnHeader = false;
+        closedFnAsync = false;
+        closedParenAsync = false;
+        if (!wasDot && w == "function") {
+          inFnSig = true;
+          inFnSigAsync = wasAsync;
+          methodStart = false;
+          prevWasAsyncIdent = false;
+          prev = PrevTok::Function;
+        } else if (!wasDot && w == "async") {
+          inFnSig = false;
+          methodStart = keepMethodStart;
+          prevWasAsyncIdent = false;
+          prev = PrevTok::Async;
+        } else if (!wasDot && (w == "static" || w == "get" || w == "set")) {
+          inFnSig = false;
+          methodStart = keepMethodStart;
+          prevWasAsyncIdent = false;
+          prev = PrevTok::MethodStart;
+        } else if (!wasDot && (w == "if" || w == "for" || w == "while" || w == "switch" || w == "with" ||
+                               w == "catch" || w == "return" || w == "throw" || w == "typeof" || w == "await" ||
+                               w == "void" || w == "delete" || w == "yield" || w == "new" || w == "else" ||
+                               w == "do" || w == "case" || w == "of" || w == "in" || w == "instanceof")) {
+          inFnSig = false;
+          methodStart = false;
+          prevWasAsyncIdent = false;
+          prev = PrevTok::ControlKw;
+        } else if (inFnSig) {
+          // optional generator function name between `function` and `(`
+          prevWasAsyncIdent = false;
+          prev = PrevTok::Function;
+        } else {
+          methodStart = !wasDot && keepMethodStart;
+          prevWasAsyncIdent = !wasDot && wasAsync;
+          prev = PrevTok::Ident;
+        }
+        regexOk = isRegexKeyword(w);
         i = idEnd;
         continue;
       }
       if (c >= '0' && c <= '9') {
+        pushArrowIfPending(false);
+        clearAfterToken();
+        prev = PrevTok::Other;
         while (i < n && (isIdentContChar(jsCode[i]) || jsCode[i] == '.')) i++;
         regexOk = false;
         continue;
       }
+      if (c == '*' && (inFnSig || methodStart)) {
+        pushArrowIfPending(false);
+        regexOk = true;
+        if (!inFnSig) prev = PrevTok::MethodStart;
+        i++;
+        continue;
+      }
+      if (c == ',' || c == ';') popArrowExprs((u32)st.size());
+      pushArrowIfPending(false);
+      clearAfterToken();
+      if (c == '.') prev = PrevTok::Dot;
+      else if (c == ',' || c == ';') { methodStart = true; prev = PrevTok::Other; }
+      else prev = PrevTok::Other;
       if (isRegexPunct(c) || c == '/') regexOk = true;
       else if (c == '.') regexOk = false;
       i++;
@@ -1723,7 +1916,38 @@ Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs,
     b.e = n->span.end;
     b.pc = (u32)w.body.size();
     b.holeLo = (u32)g.holes.size();
-    if (!opts.safe && n->kind == AstKind::Stmt && !side<StmtP>(n).content) {
+    if (!opts.safe && n->kind == AstKind::Stmt && side<StmtP>(n).exp) {
+      std::string_view inner = strs.get(side<StmtP>(n).js);
+      bool aw = false;
+      std::string expJs = g.appendJsWithContent(inner, n->span.start + 7, true, n->span, aw);
+      size_t k = 0;
+      while (k < expJs.size()) {
+        if (expJs[k] == ' ' || expJs[k] == '\t' || expJs[k] == '\n' || expJs[k] == '\r') k++;
+        else if (k + 1 < expJs.size() && expJs[k] == '/' && expJs[k + 1] == '/') {
+          k += 2;
+          while (k < expJs.size() && expJs[k] != '\n') k++;
+        } else if (k + 1 < expJs.size() && expJs[k] == '/' && expJs[k + 1] == '*') {
+          k += 2;
+          while (k + 1 < expJs.size() && !(expJs[k] == '*' && expJs[k + 1] == '/')) k++;
+          k = (k + 1 < expJs.size()) ? k + 2 : expJs.size();
+        } else break;
+      }
+      if (expJs.compare(k, 8, "template") == 0 &&
+          (k + 8 >= expJs.size() || !jslex_detail::isIdentContChar(expJs[k + 8]))) {
+        expJs.replace(k, 8, "__rt.defineTemplate");
+      } else if (expJs.compare(k, 7, "package") == 0 &&
+                 (k + 7 >= expJs.size() || !jslex_detail::isIdentContChar(expJs[k + 7]))) {
+        expJs.replace(k, 7, "__rt.definePackage");
+      }
+      aw = aw || jsMentions(expJs, "await");
+      const u32 h = g.newHole();
+      g.holes[h] = (aw ? "async () => { __rt.export(\n" : "() => { __rt.export(\n") + expJs + "\n); }";
+      b.kind = LBlock::Stmt;
+      b.flags = kBlockUser | kBlockFramed | (aw ? kBlockAsync : 0);
+      size_t at = w.op(Lop::STMT);
+      if (aw) w.markAsync(at);
+      w.u(h);
+    } else if (!opts.safe && n->kind == AstKind::Stmt && !side<StmtP>(n).content) {
       std::string_view inner = strs.get(side<StmtP>(n).js);
       bool aw = jsMentions(inner, "await");
       std::string verb;
@@ -1741,10 +1965,10 @@ Lowered codegen(const AstNode* doc, const SourceText& src, const Interner& strs,
         verb = g.appendJsWithContent(inner, n->span.start + 2, true, n->span, unused);
       }
       if (isHole) {
-        b.kind = LBlock::Stmt;
-        b.flags = kBlockUser | kBlockFramed | (aw ? kBlockAsync : 0);
         const u32 h = g.newHole();
         g.holes[h] = g.stmtHole(inner, side<StmtP>(n).let, aw, n->span);
+        b.kind = LBlock::Stmt;
+        b.flags = kBlockUser | kBlockFramed | (aw ? kBlockAsync : 0);
         size_t at = w.op(Lop::STMT);
         if (aw) w.markAsync(at);
         w.u(h);

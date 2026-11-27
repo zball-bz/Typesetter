@@ -7,7 +7,8 @@
 // {"emit": [node…]}, node = "text" | {"text", "span"} | {"kind", "args",
 // "kids", "span"} — encoded with the runtime's own OpBuf.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execute } from '../runtime/src/worker/executor.mjs';
@@ -47,6 +48,19 @@ function* walk(dir) {
   }
 }
 
+const compileTemplateWithTsrc = (sourceText) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tsr-tpl-'));
+  try {
+    const file = join(dir, 'template.tsm');
+    writeFileSync(file, String(sourceText), 'utf8');
+    const program = new Uint8Array(execFileSync(tsrc, ['--stage=program', file]));
+    const js = execFileSync(tsrc, ['--stage=js', file], { encoding: 'utf8' });
+    return { program, js, frontMatter: '' };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 const resources = new ResourceHost();
 let stale = 0, wrote = 0, nondeterministic = 0;
 for (const tsm of walk(fixtures)) {
@@ -61,17 +75,21 @@ for (const tsm of walk(fixtures)) {
     const execOpts = {
       allowRawHtml: fxData?.settings?.render?.allowRawHtml === true,
       trust: fxData?.settings?.exec?.trust,
+      compileTemplate: compileTemplateWithTsrc,
     };
     const program = new Uint8Array(execFileSync(tsrc, ['--stage=program', ...withFx, tsm]));
     const js = () => execFileSync(tsrc, ['--stage=js', ...withFx, tsm], { encoding: 'utf8' });
+    const frontMatter = fxData?.settings?.source?.frontMatter
+      ? execFileSync(tsrc, ['--stage=frontmatter', ...withFx, tsm], { encoding: 'utf8' })
+      : '';
     // (plan P3-21) its loads through a resource host: the fixture's folder
     // as its base, the repository as its root
     const job = resources.job({ bases: { doc: resolve(dirname(tsm)) }, root: resolve(root), trust: execOpts.trust });
-    ops = Buffer.from(await execute({ program, js }, { host: job, parse, ...execOpts }));
+    ops = Buffer.from(await execute({ program, js, frontMatter }, { host: job, parse, ...execOpts }));
     // (plan P3-31; D-I08) the determinism check: a second execution in the
     // same process — modules (#use) and the cache warm — writes the same
     // bytes, or a module kept state across executions
-    const again = Buffer.from(await execute({ program, js }, {
+    const again = Buffer.from(await execute({ program, js, frontMatter }, {
       host: resources.job({ bases: { doc: resolve(dirname(tsm)) }, root: resolve(root), trust: execOpts.trust }), parse, ...execOpts }));
     if (!again.equals(ops)) {
       console.error(`NONDETERMINISTIC ${tsm}: a second execution wrote other ops`);

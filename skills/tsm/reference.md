@@ -58,7 +58,7 @@ Leading arguments bind to the parameters while they fit, then one options object
 | `counterUpdate(counter)` | `counter` | any (passed to the implementation) |
 | `node(kind)` | `kind` | any (passed to the implementation) |
 
-Functions: `val`, `m`, `plain`, `use` (`use` returns a promise; a splice of it awaits).
+Functions: `val`, `m`, `plain`, `use`, `template` (`use`, `template` returns a promise; a splice of it awaits).
 
 ## Style keys
 

@@ -1,5 +1,5 @@
 "use strict";
-const {fill} = __rt.std;
+const {fill, template} = __rt.std;
 return (async () => {
 const __h = [
 () => {

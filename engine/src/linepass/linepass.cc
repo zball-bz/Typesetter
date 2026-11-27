@@ -32,6 +32,9 @@ bool starts(std::string_view s, std::string_view p) { return s.substr(0, p.size(
 bool isLet(std::string_view r) {
   return starts(r, "#let") && (r.size() == 4 || r[4] == ' ' || r[4] == '\t');
 }
+bool isExport(std::string_view r) {
+  return starts(r, "#export") && (r.size() == 7 || r[7] == ' ' || r[7] == '\t');
+}
 
 struct LinePass {
   const SourceText& src;
@@ -818,7 +821,8 @@ struct LinePass {
   // structurally and scanned in growing windows, so a statement costs time in
   // proportion to its own length. A broken statement is an Error block, never
   // pasted JS.
-  u32 statement(u32 ln, u32 pos, u32 le, bool let) {
+  u32 statement(u32 ln, u32 pos, u32 le, SkelKind kind) {
+    const bool let = kind == SkelKind::CodeLet;
     closeLeaf();
     std::vector<Span> slices{{pos, le}};
     std::vector<u32> sliceLine{ln};
@@ -881,15 +885,18 @@ struct LinePass {
           }
         }
       }
-      JsScan s = scanJs(view.text(), let ? 4 : 1, !let);
+      const u32 prefix = let ? 4 : kind == SkelKind::CodeExport ? 7 : 1;
+      JsScan s = scanJs(view.text(), prefix, kind == SkelKind::CodeBlock);
       if (!s.ok) {
         bool ranOut = s.err && std::string_view(s.err) == "unterminated";
         if (ranOut && !exhausted) continue;
         u32 last = recoverStatement(ln);
         for (u32 l = ln + 1; l <= last; l++) extend(lineEnd(l));
-        errorBlock({pos, lineEnd(last)}, "statement-unclosed",
-                   let ? "unterminated #let: dropped up to the next blank line"
-                       : "unterminated #{ block: dropped up to the next blank line");
+        const char* msg = let ? "unterminated #let: dropped up to the next blank line"
+                              : kind == SkelKind::CodeExport
+                                    ? "unterminated #export: dropped up to the next blank line"
+                                    : "unterminated #{ block: dropped up to the next blank line";
+        errorBlock({pos, lineEnd(last)}, "statement-unclosed", msg);
         return last + 1;
       }
       // the slice holding the end
@@ -899,10 +906,10 @@ struct LinePass {
         if (s.end < at) break;
       }
       const u32 end = view.raw(s.end);
-      SkelNode* c = mk(let ? SkelKind::CodeLet : SkelKind::CodeBlock);
+      SkelNode* c = mk(kind);
       c->span = {pos, end};
-      if (let) c->inner = {pos + 4, s.hitSemicolon ? view.raw(s.end - 1) : end};
-      else c->inner = {pos + 2, view.raw(s.end - 1)};
+      if (kind == SkelKind::CodeBlock) c->inner = {pos + 2, view.raw(s.end - 1)};
+      else c->inner = {pos + prefix, s.hitSemicolon ? view.raw(s.end - 1) : end};
       // its lines, container prefixes stripped (a statement in a quote)
       for (const Span& sl2 : slices)
         if (sl2.end >= c->inner.start && sl2.start <= c->inner.end) {
@@ -923,8 +930,9 @@ struct LinePass {
     if (isBlank(p, le)) return ln + 1;
     std::string_view rest = all.substr(p, le - p);
     if (starts(rest, "%--")) return blockComment(ln, p, le);
-    if (isLet(rest)) return statement(ln, p, le, true);
-    if (starts(rest, "#{")) return statement(ln, p, le, false);
+    if (isLet(rest)) return statement(ln, p, le, SkelKind::CodeLet);
+    if (isExport(rest)) return statement(ln, p, le, SkelKind::CodeExport);
+    if (starts(rest, "#{")) return statement(ln, p, le, SkelKind::CodeBlock);
     addParaLine(ln, p, c, le);
     return ln + 1;
   }
@@ -1032,8 +1040,9 @@ struct LinePass {
                  "closer '#" + std::string(name) + "!' has no open region '#!" + std::string(name) + "'");
       return ln + 1;
     }
-    if (isLet(rest)) return statement(ln, pos, le, true);
-    if (starts(rest, "#{")) return statement(ln, pos, le, false);
+    if (isLet(rest)) return statement(ln, pos, le, SkelKind::CodeLet);
+    if (isExport(rest)) return statement(ln, pos, le, SkelKind::CodeExport);
+    if (starts(rest, "#{")) return statement(ln, pos, le, SkelKind::CodeBlock);
     addParaLine(ln, pos, col, le);
     return ln + 1;
   }
@@ -1163,7 +1172,11 @@ static void dumpNode(std::string& out, const SkelNode* n, const SourceText& src,
     case SkelKind::Rule: appendf(out, "rule @[%u,%u)\n", n->span.start, n->span.end); break;
     case SkelKind::CodeLet:
     case SkelKind::CodeBlock:
-      appendf(out, "%s @[%u,%u) js=\"", n->kind == SkelKind::CodeLet ? "code-let" : "code-block",
+    case SkelKind::CodeExport:
+      appendf(out, "%s @[%u,%u) js=\"",
+              n->kind == SkelKind::CodeLet ? "code-let"
+              : n->kind == SkelKind::CodeExport ? "code-export"
+                                                : "code-block",
               n->span.start, n->span.end);
       appendEscaped(out, src.slice(n->inner));
       out += "\"\n";

@@ -85,6 +85,14 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
       "Emit"
     ]
   },
+  "doc.autoNotes": {
+    "dom": "bool",
+    "def": true,
+    "prec": "HostDefault",
+    "affects": [
+      "Resolve"
+    ]
+  },
   "fonts.body": {
     "dom": "font",
     "def": "\"Crimson Text\", Georgia, serif",
@@ -431,6 +439,30 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
       "Paginate"
     ]
   },
+  "page.size": {
+    "dom": "str",
+    "def": "A4",
+    "prec": "HostDefault",
+    "affects": [
+      "Paginate"
+    ]
+  },
+  "page.header": {
+    "dom": "json",
+    "def": {},
+    "prec": "HostDefault",
+    "affects": [
+      "Paginate"
+    ]
+  },
+  "page.footer": {
+    "dom": "json",
+    "def": {},
+    "prec": "HostDefault",
+    "affects": [
+      "Paginate"
+    ]
+  },
   "semantics.elements": {
     "dom": "json",
     "def": {},
@@ -588,7 +620,8 @@ export const SETTINGS_DEFAULTS = Object.freeze({
     "baseSize": 18,
     "leading": 1.5,
     "parGap": 1.2,
-    "cjkJustify": 0.6
+    "cjkJustify": 0.6,
+    "autoNotes": true
   },
   "fonts": {
     "body": "\"Crimson Text\", Georgia, serif",
@@ -661,7 +694,10 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   "page": {
     "height": 995,
     "width": 666,
-    "margin": 64
+    "margin": 64,
+    "size": "A4",
+    "header": {},
+    "footer": {}
   },
   "semantics": {
     "elements": {},

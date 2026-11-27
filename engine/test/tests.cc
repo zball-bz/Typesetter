@@ -4014,12 +4014,11 @@ static void unitPhase1C(const fs::path& root) {
   }
 }
 
-static void unitPhase2A() {
-  struct OpBuilder2A {
-    std::vector<std::string> strs;
-    std::unordered_map<std::string, u64> strMap;
-    std::string ops;
-    u64 nOps = 0, nextId = 0;
+struct OpBuilder2A {
+  std::vector<std::string> strs;
+  std::unordered_map<std::string, u64> strMap;
+  std::string ops;
+  u64 nOps = 0, nextId = 0;
 
     static void varint(std::string& dst, u64 x) {
       while (x > 127) {
@@ -4198,7 +4197,9 @@ static void unitPhase2A() {
       out += ops;
       return out;
     }
-  };
+};
+
+static void unitPhase2A() {
   auto declType = [](std::string_view name) -> u16 {
     for (u16 i = 1; i < DECL_COUNT; i++)
       if (kDecls[i].name && kDecls[i].name == name) return i;
@@ -5163,6 +5164,141 @@ static void unitPhase2A() {
   }
 }
 
+static void unitPhase2B(const fs::path& root) {
+  auto hasDiag = [](const DiagSink& ds, std::string_view code) {
+    for (const Diag& d : ds.items)
+      if (code == d.code) return true;
+    return false;
+  };
+  using Arg = OpBuilder2A::Arg;
+
+  // 1. #export parsing, codegen (sync/async arrow #[...], package/template rewrite), and export-not-top
+  {
+    Doc expDoc;
+    expDoc.compile(R"(#export template({
+  name: "my-paper",
+  layout: (body, ctx, opts) => #[
+    = #(opts.title)
+    #body
+  ],
+})
+)");
+    CHECK(!hasDiag(expDoc.diags, "export-not-top"));
+    CHECK(!hasDiag(expDoc.diags, "statement-unclosed"));
+    const std::string& js = expDoc.js.js;
+    CHECK(js.find("__rt.export(") != std::string::npos);
+    CHECK(js.find("__rt.defineTemplate(") != std::string::npos);
+    CHECK(js.find("__rt.content(") != std::string::npos);
+    CHECK(js.find("await __rt.content(") == std::string::npos);  // sync concise arrow must not emit bare await
+
+    Doc pkgDoc;
+    pkgDoc.compile(R"(#export package({ name: "pkg-x", setup() {} }))");
+    CHECK(pkgDoc.js.js.find("__rt.definePackage(") != std::string::npos);
+    CHECK(pkgDoc.js.js.find("__rt.export(") != std::string::npos);
+
+    Doc badTop;
+    badTop.compile("> #export template({ name: \"nested\" })\n");
+    CHECK(hasDiag(badTop.diags, "export-not-top"));
+
+    Doc safeExp;
+    safeExp.configure(R"({"exec":{"trust":"safe"}})");
+    safeExp.compile("#export template({ name: \"safe-blocked\" })\n");
+    CHECK(safeExp.js.program.find("statements are not allowed") != std::string::npos ||
+          hasDiag(safeExp.diags, "unsafe-script") ||
+          dumpLowerProgram(safeExp.js.program).find("unsafe") != std::string::npos);
+  }
+
+  // 2. frontmatter product extraction gated by source.frontMatter
+  {
+    std::string src = "---\ntitle: Spec Two\ntemplate: tsm:article\n---\n\nHello.\n";
+    Doc onDoc;
+    onDoc.configure(R"({"source":{"frontMatter":true}})");
+    onDoc.compile(src);
+    CHECK(onDoc.product("frontmatter") == "title: Spec Two\ntemplate: tsm:article");
+
+    Doc offDoc;
+    offDoc.compile(src);
+    CHECK(offDoc.product("frontmatter").empty());
+  }
+
+  // 3. Op::SOURCE cross-source span containment (template callSite + host body spans preserved)
+  {
+    OpBuilder2A B;
+    u64 tplHeadTxt = B.text("TemplateTitle");
+    B.span(tplHeadTxt, 2, 15);
+    u64 tplHead = B.node(Kind::heading, {Arg::N(ArgK::level, 1.0)}, {tplHeadTxt});
+    B.span(tplHead, 0, 17);
+    B.source(tplHead, 3, "my-tpl.tsm", 10, 42);
+    B.source(tplHeadTxt, 3, "my-tpl.tsm", 10, 42);
+
+    u64 hostTxt = B.text("HostBody");
+    B.span(hostTxt, 200, 208);
+    u64 hostPara = B.node(Kind::para, {}, {hostTxt});
+    B.span(hostPara, 200, 208);
+
+    u64 wrapSeq = B.node(Kind::group, {Arg::S(ArgK::role, "tpl-wrap")}, {tplHead, hostPara});
+    B.span(wrapSeq, 0, 50);
+    B.source(wrapSeq, 3, "my-tpl.tsm", 10, 42);
+    B.emit(wrapSeq);
+
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const ContentNode* wrap = doc.tree.root->kids[0];
+    const ContentNode* liveHead = wrap->kids[0];
+    const ContentNode* liveHostPara = wrap->kids[1];
+    CHECK(liveHead->span.start == 10 && liveHead->span.end == 42);
+    CHECK(liveHostPara->span.start == 200 && liveHostPara->span.end == 208);  // host span preserved under tpl wrap
+    auto it = doc.tree.nodeSources.find(liveHead);
+    CHECK(it != doc.tree.nodeSources.end() && it->second.sourceId == 3 &&
+          it->second.origSpan.start == 0 && it->second.origSpan.end == 17);
+  }
+
+  // 4. doc.autoNotes (before first citeable collector vs disabled)
+  {
+    OpBuilder2A B;
+    B.emit(B.node(Kind::para, {},
+                  {B.text("Cite "), B.node(Kind::ref, {Arg::S(ArgK::target, "k1")}, {}),
+                   B.node(Kind::note, {Arg::S(ArgK::role, "note")},
+                          {B.node(Kind::para, {}, {B.text("MyNote")})})}));
+    B.emit(B.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "k1")},
+                  {B.text("EntryOne")}));
+    B.emit(B.node(Kind::collect, {Arg::S(ArgK::what, "bibliography")}, {}));
+    std::string ops = B.finish();
+
+    Doc onDoc;
+    CHECK(onDoc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(onDoc));
+    const std::string semOn = onDoc.product("semantic");
+    const size_t nPos = semOn.find("data-role=\"notes\"");
+    const size_t bPos = semOn.find("data-role=\"bibliography\"");
+    CHECK(nPos != std::string::npos && bPos != std::string::npos && nPos < bPos);
+
+    Doc offDoc;
+    offDoc.configure(R"({"doc":{"autoNotes":false}})");
+    CHECK(offDoc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(offDoc));
+    CHECK(offDoc.product("semantic").find("data-role=\"notes\"") == std::string::npos);
+  }
+
+  // 5. Doc::forkInto with extraInputs (mathFonts hot-reload without re-executing JS)
+  if (!root.empty()) {
+    std::string eulerBytes;
+    if (readFile(root / "engine" / "data" / "math" / "euler.tsmf", eulerBytes) && !eulerBytes.empty()) {
+      OpBuilder2A B;
+      B.emit(B.node(Kind::para, {},
+                    {B.node(Kind::math, {Arg::B(ArgK::display, true)},
+                            {B.node(Kind::mathsrc, {Arg::S(ArgK::src, "x^2 + 1")}, {})})}));
+      std::string ops = B.finish();
+      Doc base;
+      CHECK(base.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(base));
+      Doc reloaded;
+      std::unordered_map<std::string, std::string> extra{{"mathFonts", eulerBytes}};
+      CHECK(base.forkInto(reloaded, "{}", &extra) && typesetWithMock(reloaded));
+      CHECK(reloaded.inputs.count("mathFonts") && reloaded.inputs.at("mathFonts").size() == eulerBytes.size());
+      CHECK(reloaded.product("html").find("tsr-math") != std::string::npos);
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -5185,6 +5321,7 @@ int main(int argc, char** argv) {
   unitPhase1B();
   unitPhase1C(fs::path(root));
   unitPhase2A();
+  unitPhase2B(fs::path(root));
   unitGrid();
   unitFragment();
   unitImageSrc();

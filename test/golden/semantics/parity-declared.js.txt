@@ -1,5 +1,5 @@
 "use strict";
-const {node, ref, slot, strong, term} = __rt.std;
+const {node, ref, slot, strong, template, term} = __rt.std;
 return (async () => {
 const __h = [
 () => {

@@ -303,8 +303,8 @@
       "bibliography": {"kind": "collect", "params": ["attr:src:str"], "options": "raw", "async": true},
       "counterUpdate": {"kind": "event", "params": ["attr:counter:ident"], "options": "raw"},
       "node": {"params": ["attr:kind:ident"], "options": "raw", "sealed": true}},
-    "functions": ["val", "m", "plain", "use"],
-    "asyncFunctions": ["use"]},
+    "functions": ["val", "m", "plain", "use", "template"],
+    "asyncFunctions": ["use", "template"]},
   "domains": {
     "$comment": [
       "Textual value domains (plan P1-02): a byte-level regular expression (whole-string match) and a",
@@ -644,6 +644,16 @@
       "prec": "HostDefault",
       "affects": [
         "Emit"
+      ]
+    },
+    "doc.autoNotes": {
+      "$comment": "Auto-place unplaced end-of-doc flow collectors before the first citeable collector or at document end (v2 Spec 02 §2.3).",
+      "field": "autoNotes",
+      "dom": "bool",
+      "def": true,
+      "prec": "HostDefault",
+      "affects": [
+        "Resolve"
       ]
     },
     "fonts.body": {
@@ -1065,6 +1075,36 @@
       "field": "pageMarginPx",
       "dom": "num:0:10000",
       "def": 64,
+      "prec": "HostDefault",
+      "affects": [
+        "Paginate"
+      ]
+    },
+    "page.size": {
+      "$comment": "Named paper size preset or custom dimensions (paged media only).",
+      "field": "pageSize",
+      "dom": "str",
+      "def": "A4",
+      "prec": "HostDefault",
+      "affects": [
+        "Paginate"
+      ]
+    },
+    "page.header": {
+      "$comment": "Paged running header spec (ignored on screen).",
+      "field": "pageHeader",
+      "dom": "json",
+      "def": {},
+      "prec": "HostDefault",
+      "affects": [
+        "Paginate"
+      ]
+    },
+    "page.footer": {
+      "$comment": "Paged running footer spec (ignored on screen).",
+      "field": "pageFooter",
+      "dom": "json",
+      "def": {},
       "prec": "HostDefault",
       "affects": [
         "Paginate"

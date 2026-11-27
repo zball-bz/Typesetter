@@ -130,7 +130,8 @@ struct Doc {
   static constexpr int kApplied = 0, kRebuild = 4, kReexecute = 5;
   void rebuildConfig();
   int configure(std::string_view json);
-  bool forkInto(Doc& f, std::string_view patch) const;
+  bool forkInto(Doc& f, std::string_view patch,
+                const std::unordered_map<std::string, std::string>* extraInputs = nullptr) const;
 
   void compile(std::string source);
   bool ingest(const u8* buf, size_t len);

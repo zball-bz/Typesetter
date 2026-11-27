@@ -236,7 +236,9 @@ static const char* execDiagCode(std::string_view code) {
                                        "ctor-arg", "ctor-error", "hook-recursion", "row-spans-markup",
                                        "style-in-value", "fragment-splice", "fragment-parse", "table-cells",
                                        "labels-import", "use-module", "exec-nondeterministic",
-                                       "style-underflow", "use-cycle", "unsafe-script"};
+                                       "style-underflow", "use-cycle", "unsafe-script",
+                                       "duplicate-body", "template-position", "template-invalid",
+                                       "template-load", "template-host", "token-invalid"};
   for (const char* c : kCodes)
     if (code == c) return c;
   return "script-diag";

@@ -9,7 +9,7 @@
 namespace tsr {
 
 enum class SkelKind : u8 {
-  Doc, Para, Heading, List, Item, Quote, Fence, Rule, CodeLet, CodeBlock, Comment,
+  Doc, Para, Heading, List, Item, Quote, Fence, Rule, CodeLet, CodeBlock, CodeExport, Comment,
   Region,  // #!name(args) … #name! (v2 §4.1); langSpan=name, inner=args
   Error    // block-granular parse error (plan P0-05): errCode, errMsg
 };

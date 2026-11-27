@@ -232,12 +232,15 @@ int Doc::configure(std::string_view json) {
   return kApplied;
 }
 
-bool Doc::forkInto(Doc& f, std::string_view patch) const {
+bool Doc::forkInto(Doc& f, std::string_view patch,
+                   const std::unordered_map<std::string, std::string>* extraInputs) const {
   if (!done(Stage::Ingest)) return false;
   f.registryBase = registryBase;
   f.hostCfg_ = hostCfg_;
   f.hostMask_ = hostMask_;
   f.inputs = inputs;  // (plan P3-31: its declared inputs are its identity)
+  if (extraInputs)
+    for (const auto& [k, v] : *extraInputs) f.inputs[k] = v;
   f.diags.begin(DiagOrigin::Settings);
   SettingsPatch p = applySettings(f.hostCfg_, patch, f.diags, SettingTier::Host);
   f.hostMask_.merge(p.touched);
@@ -248,7 +251,8 @@ bool Doc::forkInto(Doc& f, std::string_view patch) const {
   for (StrRef r = 1; r < (StrRef)strs.count(); r++) f.strs.intern(strs.get(r));
   f.styles = styles;
   f.attach(session_);  // the fork shares its source's Session (plan P1-21)
-  if (!(p.affects & stageBit(Stage::Measure))) {  // faces and answers stay valid
+  const bool mathChanged = extraInputs && extraInputs->count("mathFonts");
+  if (!(p.affects & stageBit(Stage::Measure)) && !mathChanged) {  // faces and answers stay valid
     f.faces = faces;
     f.faces.bind(f.cfg, &f.styles, &f.strs);
     f.metrics = metrics;
@@ -1139,6 +1143,12 @@ std::string Doc::product(std::string_view name) {
   if (name == "program") return js.program;
   if (name == "tokens") return dumpTokens(syntaxTokens(ast, src, strs), src);
   if (name == "outline") return outlineJson(ast, src, strs, diags) + "\n";
+  if (name == "frontmatter") {
+    if (ast && ast->nkids && ast->kids()[0]->kind == AstKind::Comment &&
+        side<CommentP>(ast->kids()[0]).front)
+      return std::string(strs.get(ast->kids()[0]->str));
+    return {};
+  }
   if (name == "codelangs") return codeLangsJson() + "\n";
   if (name == "astjson") return astJson(ast, src, strs) + "\n";
   if (name == "ops") return dumpOps(raw);

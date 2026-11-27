@@ -346,9 +346,14 @@ struct Norm {
     if (kp == Pos::Blocks && emptyPara(k, strs)) return;  // N3
     if (depth < 256) {
       // N3: a sequence of blocks takes its place among its siblings; a
-      // paragraph that is only such a sequence is those blocks
+      // paragraph that is only such a sequence (or multiple block/blank kids)
+      // is those blocks
       if (blockSeq(k)) {
-        for (ContentNode* c : k->kids) processChild(cur, kp, insideCls, c, out, depth + 1);
+        const bool skipBlank = (kp == Pos::Blocks && !hasInlineContent(k));
+        for (ContentNode* c : k->kids) {
+          if (skipBlank && (emptyContent(c, strs) || (c->kind == Kind::text && blankText(strs.get(c->str))))) continue;
+          processChild(cur, kp, insideCls, c, out, depth + 1);
+        }
         return;
       }
       if (k->kind == Kind::para && k->kids.size() == 1 && blockSeq(k->kids[0]) &&
@@ -362,6 +367,31 @@ struct Norm {
           }
         }
         return;
+      }
+      if (kp == Pos::Blocks && k->kind == Kind::para && !k->kids.empty()) {
+        bool hasBlockSeq = false;
+        bool allBlockOrBlank = true;
+        for (const ContentNode* c : k->kids) {
+          if (hasInlineContent(c)) {
+            allBlockOrBlank = false;
+            break;
+          }
+          if (blockSeq(c)) hasBlockSeq = true;
+        }
+        if (hasBlockSeq && allBlockOrBlank) {
+          const size_t before = out.size();
+          for (ContentNode* c : k->kids) {
+            if (emptyContent(c, strs) || (c->kind == Kind::text && blankText(strs.get(c->str)))) continue;
+            processChild(cur, kp, insideCls, c, out, depth + 1);
+          }
+          for (size_t i = before; i < out.size(); i++) {
+            if (levelOf(out[i]->kind) != Level::Trivia) {
+              transferFirstAttrs(k, out[i], insideCls);
+              break;
+            }
+          }
+          return;
+        }
       }
     }
     if (k->kind == Kind::para && k->kids.size() == 1 && !isInlineLevel(k->kids[0]->kind) &&

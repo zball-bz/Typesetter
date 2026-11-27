@@ -382,6 +382,17 @@ export function createEngine(opts = {}) {
   };
   worker.onmessage = (ev) => {
     const { id, type } = ev.data;
+    if (type === 'fonts') { ensureFontFaces(ev.data.fonts); return; }
+    if (type === 'reframe') {
+      for (const s of sessions.values()) {
+        if (!s.disposed && s.docId === ev.data.docId) {
+          docLang(s.container, ev.data.lang);
+          commitTo(s, ev.data).catch(() => {});
+          break;
+        }
+      }
+      return;
+    }
     if (type === 'need-hl') { startHighlighter(); return; }
     if (type === 'cap?') { answerCapability(ev.data); return; }
     const p = pending.get(id);
@@ -617,7 +628,8 @@ export function createEngine(opts = {}) {
       let semanticHtml = null;
       const res = await request(
         { type: 'typeset', id, source, settings: settingsAt(width), progressive,
-          fontFaces: fonts, baseUrl: s.baseUrl, inputs: opts.inputs },
+          fontFaces: fonts, baseUrl: s.baseUrl, inputs: opts.inputs,
+          allowFrontMatterTemplate: opts.allowFrontMatterTemplate },
         (html, info) => {
           if (s.disposed) return;
           semanticHtml = html;
@@ -667,7 +679,8 @@ export function createEngine(opts = {}) {
           const held = heldKeys(view);
           const r = await request({ type: 'update', id: rid, docId: id,
             source: newSource, settings: settingsAt(width), progressive: false,
-            fontFaces: fonts, baseUrl: s.baseUrl, held, inputs: opts.inputs }, undefined, [held.buffer]);
+            fontFaces: fonts, baseUrl: s.baseUrl, held, inputs: opts.inputs,
+            allowFrontMatterTemplate: opts.allowFrontMatterTemplate }, undefined, [held.buffer]);
           if (s.disposed) throw superseded('update');
           docLang(container, r.lang);  // (an edit may change it: $.doc, or detection)
           // rects only for a listener (an edit's commit reads no layout)

@@ -1,5 +1,5 @@
-lower v2 abi c879abf3 docEnd 527 holes 1 module 50d0253f4fe17310
-piece 0 hole 0 js [93,375)
+lower v2 abi c879abf3 docEnd 527 holes 1 module 7e1a935be00c556e
+piece 0 hole 0 js [103,385)
 block 0 content [0,30)
   CALL para [0,30)
     TEXT "A memo before its declaration:" [0,30)

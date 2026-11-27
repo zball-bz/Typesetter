@@ -23,6 +23,17 @@ function cssSafeFont(f, fallback = '') {
   }
   return (!inSingle && !inDouble) ? s.replace(/"/g, "'") : fallback;
 }
+const SAFE_FONT_WEIGHT_RE = /^(?:normal|bold|[1-9]\d{2}(?:\s+[1-9]\d{2})?)$/;
+const SAFE_FONT_STYLE_RE = /^(?:normal|italic|oblique(?:\s+-?\d+(?:\.\d+)?deg)?)$/;
+const safeFontWeight = (v) => {
+  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
+  return SAFE_FONT_WEIGHT_RE.test(s) ? s : 'normal';
+};
+const safeFontStyle = (v) => {
+  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
+  return SAFE_FONT_STYLE_RE.test(s) ? s : 'normal';
+};
+
 const cssSafeUrl = (u) => {
   const s = String(u ?? '').trim();
   if (!s || /[<>{};\\"'\x00-\x1f\x7f]/.test(s) || s.includes('/*') || s.includes('*/')) return '';
@@ -123,15 +134,19 @@ export async function exportStatic(bundle, {
   const monoCssFont = cssSafeFont(monoFont, 'monospace');
   const monoCjkCssFont = cssSafeFont(monoCjkFont, '');
   const mathUrl = cssSafeUrl(`${safeAssets}/${MATH_FONT.file}`);
-  const mathFace = math
-    ? (mathUrl ? `@font-face { font-family: ${JSON.stringify(MATH_FONT.family)}; src: url(${JSON.stringify(mathUrl)}); }\n` : '') +
-      (bundle.fonts ?? []).filter((f) => f.role === 'math')
-        .map((f) => {
-          const fam = cssSafeFont(f.family, '');
-          const u = cssSafeUrl(f.src);
-          return fam && u ? `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${JSON.stringify(u)}); }\n` : '';
-        }).join('')
-    : '';
+  const declaredFaces = (bundle.fonts ?? [])
+    .filter((f) => f && f.family && f.src && (f.role !== 'math' || math))
+    .map((f) => {
+      const fam = cssSafeFont(f.family, '');
+      const u = cssSafeUrl(f.src);
+      if (!fam || !u) return '';
+      const weight = safeFontWeight(f.weight);
+      const style = safeFontStyle(f.style);
+      return `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${JSON.stringify(u)}); font-weight: ${weight}; font-style: ${style}; font-display: block; }\n`;
+    }).join('');
+  const mathFace = (math && mathUrl
+    ? `@font-face { font-family: ${JSON.stringify(MATH_FONT.family)}; src: url(${JSON.stringify(mathUrl)}); }\n`
+    : '') + declaredFaces;
   const head = `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${attr(pageTitle)}</title>

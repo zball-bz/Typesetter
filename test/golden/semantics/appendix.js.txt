@@ -1,5 +1,5 @@
 "use strict";
-const {counterUpdate, slot, term} = __rt.std;
+const {counterUpdate, slot, template, term} = __rt.std;
 return (async () => {
 let appendix;
 const __h = [

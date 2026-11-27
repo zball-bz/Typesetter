@@ -1,0 +1,75 @@
+doc @[0,118) [base]
+  group @[0,118) [base] role="title-block"
+    heading @[0,118) [BOLDx1.60] level=1 label="h-1"
+      text @[0,118) [BOLDx1.60] str="Parity Paper"
+    group @[0,118) [base] role="abstract"
+      para @[0,118) [base]
+        text @[0,118) [base] str="A bilingual parity paper."
+  group @[0,118) [base] role="toc"
+    list @[0,118) [base] ordered=false
+      item @[0,118) [base]
+        para @[0,118) [base]
+          link @[0,118) [base] target="h-1"
+            text @[0,118) [base] str="1 "
+            text @[0,118) [base] str="Parity Paper"
+        list @[0,118) [base] ordered=false
+          item @[0,118) [base]
+            para @[0,118) [base]
+              link @[0,118) [base] target="h-1.1"
+                text @[0,118) [base] str="1.1 "
+                text @[0,118) [base] str="引言"
+          item @[0,118) [base]
+            para @[0,118) [base]
+              link @[0,118) [base] target="h-1.2"
+                text @[0,118) [base] str="1.2 "
+                text @[0,118) [base] str="数学推导"
+  heading @[120,129) [BOLDx1.35] level=2 label="h-1.1"
+    text @[123,129) [BOLDx1.35] str="引言"
+  para @[131,246) [base]
+    text @[131,164) [base] str="第一段正文包含行内公式 " raw=0:0,34:33
+    mathinline @[165,182) [base]
+      mathsrc @[166,181) [base] src="a^2 + b^2 = c^2"
+    text @[183,192) [base] str=" 与脚注" raw=0:0,1:0
+    ref @[192,243) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
+      text @[192,243) [SUPx0.70] str="1"
+    text @[243,246) [base] str="。"
+  group @[248,353) [base] role="theorem" label="thm-pyth"
+    para @[277,343) [base]
+      text @[277,343) [BOLD] str="定理 1.1."
+      text @[277,343) [base] str=" "
+      text @[277,343) [base] str="对于直角三角形，斜边平方等于两直角边平方和。"
+  heading @[355,370) [BOLDx1.35] level=2 label="h-1.2"
+    text @[358,370) [BOLDx1.35] str="数学推导"
+  para @[372,418) [base]
+    text @[372,378) [base] str="参考 " raw=0:0,7:6
+    ref @[379,388) [base] target="thm-pyth"
+      text @[379,388) [base] str="定理1.1"
+    text @[388,418) [base] str="，展示块级求积公式："
+  mathblock @[420,467) [base] label="eq-sum"
+    mathsrc @[422,456) [base] src="sum_(k=1)^n k = frac(n (n + 1), 2)"
+    seq @[420,467) [base] slot="tag" syn="eqno" copy="omit"
+      text @[420,467) [base] str="(1)"
+  para @[469,486) [base]
+    text @[469,475) [base] str="参见 " raw=0:0,7:6
+    ref @[476,483) [base] target="eq-sum"
+      text @[476,483) [base] str="式 (1)"
+    text @[483,486) [base] str="。"
+  group @[192,243) [base] role="notes"
+    rule @[192,243) [base]
+    list @[192,243) [base] ordered=true
+      item @[192,243) [base]
+        para @[192,243) [base] label="fn-1"
+          styled @[192,243) [basex0.85] role="note-body"
+            text @[194,242) [basex0.85] str="这是文末脚注，应出现在正文结尾。"
+            text @[192,243) [basex0.85] str=" "
+            ref @[192,243) [basex0.85] target="fnref-1" syn="backlink" copy="omit"
+              text @[192,243) [basex0.85] str="↩"
+decl counter name="theorem" flow=0 @[63,1096) ext.row="{\"within\":{\"counter\":\"heading\"}}"
+decl element name="theorem" flow=0 @[63,1096) ext.row="{\"counter\":\"theorem\",\"numbering\":\"always\",\"supplement\":{\"zh-Hans\":\"定理\",\"en\":\"Theorem\"},\"sites\":[{\"where\":\"prepend\",\"at\":\"first-para\",\"template\":{\"$t\":0}}]}"
+  seq @[0,118) [base]
+    styled @[0,118) [BOLD]
+      slot @[0,118) [BOLD] name="supplement"
+      text @[0,118) [BOLD] str=" "
+      slot @[0,118) [BOLD] name="number"
+      text @[0,118) [BOLD] str="."
+    text @[0,118) [base] str=" "

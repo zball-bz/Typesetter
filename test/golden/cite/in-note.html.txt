@@ -7,7 +7,12 @@
 <div class="tsr-line" data-s="44" data-e="139" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:2.4px"><span class="tsr-r" data-s="44">text.</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="105"> Knuth and Plass </span><span class="tsr-r" data-s="121">[</span><a class="tsr-r" href="#tsr-bib-kp81" data-s="121">3</a><span class="tsr-r" data-s="121">]</span><span class="tsr-r" data-s="127"> follow after</span></div>
 <div class="tsr-line" data-s="140" data-e="149" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="140">the note.</span></div>
 </div>
-<div class="tsr-para" data-role="bibliography" data-pid="2" data-s0="173" style="position:relative;height:369.609px;margin-bottom:19.203px">
+<div class="tsr-para" data-role="notes" data-pid="2" data-s0="71" style="position:relative;height:91.203px;margin-bottom:19.203px">
+<div class="tsr-rule" data-s="0" data-e="55" style="top:12px;left:0px;width:300px"></div>
+<div class="tsr-line" id="tsr-fn-1" data-s="2" data-e="48" data-join="space" style="top:43.203px;left:24px;width:276px;word-spacing:3px"><span class="tsr-marker tsr-r" data-syn="marker">1.</span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="2">The TeXbook </span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="14">[</span><a class="tsr-r tsr-s-b626fe9245cd3e23" href="#tsr-bib-knuth84" data-s="14">2</a><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="14">]</span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="23"> is cited only inside this</span></div>
+<div class="tsr-line" data-s="49" data-e="55" style="top:67.203px;left:24px;width:276px"><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="49">note. </span><a class="tsr-r tsr-s-b626fe9245cd3e23" href="#tsr-fnref-1" data-syn="backlink">↩</a></div>
+</div>
+<div class="tsr-para" data-role="bibliography" data-pid="3" data-s0="173" style="position:relative;height:369.609px">
 <div class="tsr-rule" data-s="0" data-e="46" style="top:12px;left:0px;width:300px"></div>
 <div class="tsr-line" id="tsr-bib-liang83" data-s="0" data-e="46" data-join="none" style="top:43.203px;left:0px;width:300px;word-spacing:11.2px"><span class="tsr-r" data-s="0">[1] Franklin Mark Liang. </span><span class="tsr-r tsr-i" data-s="0">Word Hy-</span></div>
 <div class="tsr-line" data-s="0" data-e="46" data-join="space" style="top:67.203px;left:0px;width:300px;word-spacing:10.667px"><span class="tsr-r tsr-i" data-s="0">phen-a-tion by Com-put-er</span><span class="tsr-r" data-s="0">. Stanford</span></div>
@@ -21,10 +26,5 @@
 <div class="tsr-line" data-s="0" data-e="46" data-join="space" style="top:297.609px;left:0px;width:300px;word-spacing:-1px"><span class="tsr-r tsr-i" data-s="0">Lines</span><span class="tsr-r" data-s="0">. Software: Practice and Experience</span></div>
 <div class="tsr-line" data-s="0" data-e="46" data-join="none" style="top:321.609px;left:0px;width:300px;word-spacing:8px"><span class="tsr-r" data-s="0">11(11), 1119-1184. 1981. </span><a class="tsr-r" href="https://doi.org/10.1002/spe.4380111102" data-s="0">doi:10.1002</a></div>
 <div class="tsr-line" data-s="0" data-e="46" style="top:345.609px;left:0px;width:300px"><a class="tsr-r" href="https://doi.org/10.1002/spe.4380111102" data-s="0">/spe.4380111102</a></div>
-</div>
-<div class="tsr-para" data-role="notes" data-pid="3" data-s0="71" style="position:relative;height:91.203px">
-<div class="tsr-rule" data-s="0" data-e="55" style="top:12px;left:0px;width:300px"></div>
-<div class="tsr-line" id="tsr-fn-1" data-s="2" data-e="48" data-join="space" style="top:43.203px;left:24px;width:276px;word-spacing:3px"><span class="tsr-marker tsr-r" data-syn="marker">1.</span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="2">The TeXbook </span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="14">[</span><a class="tsr-r tsr-s-b626fe9245cd3e23" href="#tsr-bib-knuth84" data-s="14">2</a><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="14">]</span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="23"> is cited only inside this</span></div>
-<div class="tsr-line" data-s="49" data-e="55" style="top:67.203px;left:24px;width:276px"><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="49">note. </span><a class="tsr-r tsr-s-b626fe9245cd3e23" href="#tsr-fnref-1" data-syn="backlink">↩</a></div>
 </div>
 </div>

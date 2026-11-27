@@ -33,6 +33,7 @@ From `engine/src/syntax/syntax.def`, syntax version 6. Behaviour for each body m
 | `heading` | `Leaf` | `={1,6} TEXT <label>?` | `Always` | `None` | `heading` |
 | `rule` | `Leaf` | `---` | `Always` | `None` | `rule` |
 | `let` | `Stmt` | `#let` | `Always` | `Container` | `-` |
+| `export` | `Stmt` | `#export` | `Always` | `Container` | `-` |
 | `stmt` | `Stmt` | `#{` | `Always` | `Container` | `-` |
 | `para` | `Leaf` | `DEFAULT` | `-` | `None` | `para` |
 

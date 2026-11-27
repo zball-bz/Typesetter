@@ -1,0 +1,29 @@
+doc @[0,487)
+  para @[0,118)
+    splice @[0,118) expr="template(\"../../templates/my-paper.mjs\", { title: \"Parity Paper\", abstract: \"A bilingual parity paper.\", toc: true })"
+  heading @[120,129) level=2
+    text @[123,129) str="引言"
+  para @[131,246)
+    text @[131,164) str="第一段正文包含行内公式 "
+    math @[165,182) display=0 src="a^2 + b^2 = c^2"
+      text @[166,181) str="a^2 + b^2 = c^2"
+    text @[183,192) str=" 与脚注"
+    note @[192,243)
+      text @[194,242) str="这是文末脚注，应出现在正文结尾。"
+    text @[243,246) str="。"
+  region @[248,353) name="theorem"
+    para @[277,343)
+      text @[277,343) str="对于直角三角形，斜边平方等于两直角边平方和。"
+  heading @[355,370) level=2
+    text @[358,370) str="数学推导"
+  para @[372,418)
+    text @[372,378) str="参考 "
+    ref @[379,388) target="thm-pyth"
+    text @[388,418) str="，展示块级求积公式："
+  para @[420,467)
+    math @[420,467) display=1 src="sum_(k=1)^n k = frac(n (n + 1), 2)" label="eq-sum"
+      text @[422,456) str="sum_(k=1)^n k = frac(n (n + 1), 2)"
+  para @[469,486)
+    text @[469,475) str="参见 "
+    ref @[476,483) target="eq-sum"
+    text @[483,486) str="。"

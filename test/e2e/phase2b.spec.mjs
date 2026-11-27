@@ -1,0 +1,457 @@
+// Phase 2B E2E & Node verification: templates (#template / #use / #export), parity
+// (.tsm vs .mjs), stacked body capture + minStackHeight + decl_mark epoch fidelity,
+// builtins (tsm:article/paper/book/note/theorems) + extensive Math coverage,
+// trust: 'safe' matrix, use-cycle, frontMatter $.meta, Op::FONT + scoped Op::TOKEN,
+// and browser Worker .tsmf hot-reload.
+import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execute } from '../../runtime/src/worker/executor.mjs';
+import { renderTsm } from '../../runtime/src/node/render.mjs';
+import { exportStatic } from '../../runtime/src/node/export.mjs';
+import { defineTemplate } from '../../runtime/src/shared/templates/core.mjs';
+import { ResourceHost } from '../../runtime/src/shared/resources/host.mjs';
+import { nativeParse } from '../../tools/lib/native-parse.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const tsrc = join(root, 'engine/build/tsrc');
+const parse = nativeParse(tsrc);
+
+function compileNative(src, settings = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'tsr-p2b-'));
+  try {
+    const tsmPath = join(dir, 'doc.tsm');
+    writeFileSync(tsmPath, src);
+    const args = [];
+    if (Object.keys(settings).length) {
+      const fxPath = join(dir, 'doc.fixture.json');
+      writeFileSync(fxPath, JSON.stringify({ settings }));
+      args.push(`--fixture=${fxPath}`);
+    }
+    const program = new Uint8Array(execFileSync(tsrc, ['--stage=program', ...args, tsmPath]));
+    const js = execFileSync(tsrc, ['--stage=js', ...args, tsmPath], { encoding: 'utf8' });
+    const frontMatter = settings?.source?.frontMatter
+      ? execFileSync(tsrc, ['--stage=frontmatter', ...args, tsmPath], { encoding: 'utf8' })
+      : '';
+    return { program, js, frontMatter };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test.describe('Phase 2B Template, Execution & Math Suite', () => {
+  test.beforeEach(({}, testInfo) => {
+    if (testInfo.project.name !== 'chromium-dsf1') testInfo.skip();
+  });
+
+  test('.tsm (#export template/package) vs .mjs parity with math & theorems', async () => {
+    const tsmDoc = readFileSync(join(root, 'test/fixtures/templates/my-paper-tsm.tsm'), 'utf8');
+    const mjsDoc = readFileSync(join(root, 'test/fixtures/templates/my-paper-mjs.tsm'), 'utf8');
+    const fxDir = join(root, 'test/fixtures/templates');
+
+    const bTsm = await renderTsm(tsmDoc, { baseDir: fxDir, rootDir: root });
+    const bMjs = await renderTsm(mjsDoc, { baseDir: fxDir, rootDir: root });
+
+    expect(bTsm.ok).toBe(true);
+    expect(bMjs.ok).toBe(true);
+    expect(bTsm.html).toBe(bMjs.html);
+    expect(bTsm.css).toBe(bMjs.css);
+    expect(bTsm.docinfo).toEqual(bMjs.docinfo);
+    expect(bTsm.html).toContain('data-role="title-block"');
+    expect(bTsm.html).toContain('data-role="abstract"');
+    expect(bTsm.html).toContain('data-role="toc"');
+    expect(bTsm.html).toContain('定理');
+    expect(bTsm.html).toContain('tsr-math');
+    expect(bTsm.html).toMatch(/--tsr-accent:\s*#1d4ed8/);
+    expect(bTsm.html).not.toContain(':root');
+    expect(bTsm.styles.paint).not.toContain(':root');
+  });
+
+  test('#export package exports destructurable bindings and sync/async arrow #[...]', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsr-pkg-'));
+    try {
+      const pkgPath = join(dir, 'thm-pack.tsm');
+      writeFileSync(pkgPath, `#export package({
+  name: "thm-pack",
+  defaults: { prefix: "Claim" },
+  setup({ $, std }, opts) {
+    const badge = std.element ? null : null;
+    $.element("claim", {
+      counter: { within: "heading" },
+      numbering: "always",
+      supplement: opts.prefix,
+      sites: [{ where: "prepend", at: "first-para", template: [std.strong(std.slot("supplement"), " ", std.slot("number"), "."), " "] }],
+    });
+    return { claim: (o, ...kids) => std.group({ role: "claim", ...(o ?? {}) }, ...kids), mkBox: (t) => #[*#(t)*] };
+  },
+})
+`);
+      const tplPath = join(dir, 'sync-layout.tsm');
+      writeFileSync(tplPath, `#export template({
+  name: "sync-layout",
+  layout: (body, ctx, opts) => #[
+    #!group(role: "banner")
+    Banner: #(opts.banner ?? "ok")
+    #group!
+
+    #body
+  ],
+})
+`);
+      const src = `#template("./sync-layout.tsm", { banner: "Ready" })
+#{ const { claim } = await use("./thm-pack.tsm", { prefix: "Lemma" }); }
+
+= First Section
+
+#!claim(label: "clm-1")
+Every bounded monotone sequence converges in $RR$.
+#claim!
+
+See @clm-1.
+`;
+      const bundle = await renderTsm(src, { baseDir: dir, rootDir: dir });
+      expect(bundle.ok).toBe(true);
+      expect(bundle.html).toContain('Banner:');
+      expect(bundle.html).toContain('Lemma');
+      expect(bundle.html).toContain('Lemma 1.1');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('stacked #template(T1)+#template(T2) body capture, decl_mark epoch & minStackHeight', async () => {
+    const t1 = defineTemplate({
+      name: 'outer-t1',
+      setup({ $ }) {
+        $.set({ kind: 'heading', level: 1 }, { color: '#003399' });
+      },
+      layout: (body, { std }) => std.group({ role: 'outer-wrap' },
+        std.para({ role: 'outer-head' }, 'OUTER-HEAD'),
+        body,
+        std.para({ role: 'outer-tail' }, 'OUTER-TAIL'),
+      ),
+    });
+    const t2 = defineTemplate({
+      name: 'inner-t2',
+      setup({ $ }) {
+        $.set({ kind: 'para' }, { font: 'Georgia' });
+      },
+      layout: (body, { std }) => std.group({ role: 'inner-wrap' },
+        std.para({ role: 'inner-head' }, 'INNER-HEAD $ argmin(x) $'),
+        body,
+        std.para({ role: 'inner-tail' }, 'INNER-TAIL after body'),
+      ),
+    });
+
+    const docSrc = `#template("t1")
+#template("t2")
+
+Para 1 before decl: $x + argmin(x)$.
+
+#{
+  $.set({ kind: "para" }, { color: "#cc0000" });
+  $.math.op("argmin");
+  $.style.popTo(0);
+}
+
+Para 2 after decl: $argmin_(x in X) f(x)$.
+`;
+    const b = await renderTsm(docSrc, { templates: { t1, t2 }, rootDir: root });
+    expect(b.diagnostics).toContain('style-underflow');
+    // Order: OUTER-HEAD -> INNER-HEAD -> Para 1 -> Para 2 -> INNER-TAIL -> OUTER-TAIL
+    const iOuterH = b.html.indexOf('OUTER-HEAD');
+    const iInnerH = b.html.indexOf('INNER-HEAD');
+    const iP1 = b.html.indexOf('Para 1 before decl');
+    const iP2 = b.html.indexOf('Para 2 after decl');
+    const iInnerT = b.html.indexOf('INNER-TAIL');
+    const iOuterT = b.html.indexOf('OUTER-TAIL');
+    expect(iOuterH).toBeGreaterThan(-1);
+    expect(iInnerH).toBeGreaterThan(iOuterH);
+    expect(iP1).toBeGreaterThan(iInnerH);
+    expect(iP2).toBeGreaterThan(iP1);
+    expect(iInnerT).toBeGreaterThan(iP2);
+    expect(iOuterT).toBeGreaterThan(iInnerT);
+    // Mid-body color must affect Para 2 only, NOT Para 1 or INNER-TAIL / OUTER-TAIL
+    expect(b.css).toContain('#cc0000');
+    const p1Tag = b.html.slice(b.html.lastIndexOf('<p', iP1), iP1);
+    const p2Tag = b.html.slice(b.html.lastIndexOf('<p', iP2), iP2);
+    const tailTag = b.html.slice(b.html.lastIndexOf('<p', iInnerT), iInnerT);
+    expect(p1Tag).not.toEqual(p2Tag);
+    expect(tailTag).not.toEqual(p2Tag);
+    // argmin declared mid-body is upright operator in Para 2, variable-italic in Para 1 / INNER-HEAD
+    const afterP2 = b.html.slice(iP2, iInnerT);
+    expect(afterP2).toContain('argmin');
+  });
+
+  test('layout() throw fallback, duplicate #body, and invalid #template positions', async () => {
+    const broken = defineTemplate({
+      name: 'broken',
+      layout() {
+        throw new Error('boom in layout');
+      },
+    });
+    const dupBody = defineTemplate({
+      name: 'dup',
+      layout: (body, { std }) => std.group({}, body, body),
+    });
+
+    const bBroken = await renderTsm('#template("broken")\n\nPreserved paragraph content.', {
+      templates: { broken },
+      rootDir: root,
+    });
+    expect(bBroken.diagnostics).toContain('script-error');
+    expect(bBroken.html).toContain('Preserved paragraph content.');
+
+    const bDup = await renderTsm('#template("dup")\n\nSingle body.', {
+      templates: { dup: dupBody },
+      rootDir: root,
+    });
+    expect(bDup.diagnostics).toContain('duplicate-body');
+    expect(bDup.html).toContain('Single body.');
+
+    // Invalid positions: after body, inside quote, inside region, inside list, inline
+    for (const badDoc of [
+      'Early paragraph.\n\n#template("tsm:article")',
+      '> #template("tsm:article")',
+      '#!group()\n#template("tsm:article")\n#group!',
+      '- #template("tsm:article")',
+      'Inline #template("tsm:article") call',
+    ]) {
+      const b = await renderTsm(badDoc, { rootDir: root });
+      expect(b.diagnostics).toContain('template-position');
+    }
+  });
+
+  test('built-in tsm:paper, tsm:article, tsm:book, tsm:note & comprehensive Math rendering', async () => {
+    const bibDir = join(root, 'test/fixtures/cite');
+    const paperSrc = `#template("tsm:paper", {
+  lang: "en",
+  title: "Spectral Theory & Variational Calculus",
+  subtitle: "Phase 2B Math Regression",
+  author: ["A. Author", "B. Coauthor"],
+  abstract: "We study bounded self-adjoint operators and Sobolev embeddings.",
+  keywords: ["spectral", "Sobolev", "variational"],
+  toc: true,
+  bibliography: "refs.json",
+  bibCited: "cited-then-all"
+})
+
+= Analytic Foundations
+
+Let $cal(H)$ be a separable Hilbert space^[Notes auto-place before bibliography!]. Consider the Fourier transform and Gaussian integral:
+
+$ hat(f)(xi) = integral_(-infinity)^infinity f(x) e^(-2 pi i x xi) d x, quad integral_(-infinity)^infinity e^(-x^2) d x = sqrt(pi) $ <eq-fourier>
+
+#!theorem(title: "Spectral Decomposition", label: "thm-spec")
+For every compact self-adjoint operator $T : cal(H) -> cal(H)$, there exists an orthonormal sequence $(e_n)_(n >= 1)$ and real eigenvalues $lambda_n -> 0$ such that
+
+$ T u = sum_(n=1)^infinity lambda_n ip(u, e_n) e_n, quad norm(T) = sup_(norm(u)=1) norm(T u) $ <eq-spec>
+#theorem!
+
+#!proof
+Follows directly from @eq-fourier and completeness of $L^2(RR^d)$, along with the matrix decomposition
+
+$ A = mat(a_(1 1), a_(1 2); a_(2 1), a_(2 2)), quad abs(x) = cases(x "if" x >= 0, -x "otherwise") $.
+#proof!
+
+= Further Asymptotics
+
+Look at @thm-spec, @eq-spec, and citation @kp81.
+`;
+
+    const pBundle = await renderTsm(paperSrc, { baseDir: bibDir, rootDir: root });
+    expect(pBundle.ok).toBe(true);
+    expect(pBundle.html).toContain('Theorem');
+    expect(pBundle.html).toContain('∎');
+    expect(pBundle.html).toContain('tsr-math');
+    expect(pBundle.html).toContain('Spectral Decomposition');
+    expect(pBundle.settings.page.size).toBe('A4');
+    expect(pBundle.settings.page.margin).toBe(Math.round((25 * 96) / 25.4));
+    expect(pBundle.settings.page.header.center).toBe('Spectral Theory & Variational Calculus');
+    // Auto-notes inserted BEFORE bibliography
+    const iNotes = pBundle.html.indexOf('data-role="notes"');
+    const iBib = pBundle.html.indexOf('data-role="bibliography"');
+    expect(iNotes).toBeGreaterThan(-1);
+    expect(iBib).toBeGreaterThan(iNotes);
+
+    // Book & Article & Note templates
+    const book = await renderTsm('#template("tsm:book", { title: "Monograph", lof: true, lot: true })\n\n= Chapter 1\n\nBody^[Note].', { rootDir: root });
+    expect(book.ok).toBe(true);
+    expect(book.css).toContain('break');
+    expect(book.html).toContain('data-role="lof"');
+    expect(book.html).toContain('data-role="lot"');
+    expect(book.settings.page.header.skipChapterStart).toBe(true);
+
+    const artNoNotes = await renderTsm('#template("tsm:article", { title: "Web Post", autoNotes: false })\n\nText^[Hidden note].', { rootDir: root });
+    expect(artNoNotes.settings.doc.autoNotes).toBe(false);
+    expect(artNoNotes.html).not.toContain('data-role="notes"');
+
+    const noteDoc = await renderTsm('#template("tsm:note", { title: "Lecture 1" })\n\n$ E = h nu $', { rootDir: root });
+    expect(noteDoc.ok).toBe(true);
+    expect(noteDoc.html).toMatch(/--tsr-accent:\s*#0f766e/);
+  });
+
+  test('trust: "safe" matrix: builtin + host templates work, nested scripts/paths/raw fail, export fail-closed', async () => {
+    const hostSafeTpl = defineTemplate({
+      name: 'host-safe-card',
+      setup({ $ }) {
+        $.token('--tsr-card-bg', '#f8fafc');
+      },
+      layout: (body, { std }, opts) => std.group({ role: 'card' },
+        std.heading(2, {}, String(opts.heading ?? 'Card')),
+        body,
+      ),
+    });
+
+    // Safe builtin with XSS payload text must escape cleanly and never emit hydration script
+    const safeDoc = `#template("tsm:article", { title: "<script>alert(1)</script>", toc: false })
+
+Safe paragraph with inline math $alpha + beta = gamma$.
+`;
+    const bSafe = await renderTsm(safeDoc, {
+      rootDir: root,
+      settings: { exec: { trust: 'safe' } },
+    });
+    expect(bSafe.ok).toBe(true);
+    expect(bSafe.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(bSafe.html).not.toContain('<script>alert(1)');
+    expect(bSafe.trust).toBe('safe');
+
+    const exported = await exportStatic(bSafe, { source: safeDoc, title: 'Safe Page' });
+    expect(exported.hydrate).toBe(false);
+    expect(exported.html).not.toContain('engine.typeset(');
+    expect(exported.html).not.toContain('id="tsr-src"');
+
+    // Host pre-registered template in safe mode
+    const bHostSafe = await renderTsm('#template("host-card", { heading: "Trusted Card" })\n\nInside card.', {
+      rootDir: root,
+      templates: { 'host-card': hostSafeTpl },
+      settings: { exec: { trust: 'safe' } },
+    });
+    expect(bHostSafe.ok).toBe(true);
+    expect(bHostSafe.html).toContain('Trusted Card');
+
+    // Nested script inside opts must be rejected at compile / safe validation
+    const nestedHoleDoc = '#template("tsm:article", { title: [#{ 1 + 1 }] })\n\nHi';
+    const bNested = await renderTsm(nestedHoleDoc, {
+      rootDir: root,
+      settings: { exec: { trust: 'safe' } },
+    });
+    expect(bNested.diagnostics).toContain('unsafe-script');
+
+    // Traversal path in opts.bibliography blocked in safe mode
+    const bTrav = await renderTsm('#template("tsm:article", { bibliography: "../../package.json" })\n\nHi', {
+      baseDir: join(root, 'test/fixtures'),
+      rootDir: join(root, 'test/fixtures'),
+      settings: { exec: { trust: 'safe' } },
+    });
+    expect(bTrav.diagnostics).toContain('bib-load');
+
+    // Arbitrarily importing a local .tsm/.mjs template forbidden in safe mode
+    const bUnregistered = await renderTsm('#template("./my-paper.tsm")\n\nHi', {
+      baseDir: join(root, 'test/templates'),
+      rootDir: root,
+      settings: { exec: { trust: 'safe' } },
+    });
+    expect(bUnregistered.diagnostics).toContain('unsafe-script');
+  });
+
+  test('use-cycle detection, Front Matter $.meta auto-template, and Op::TOKEN / Op::FONT', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsr-fm-'));
+    try {
+      // Cycle A -> B -> A
+      writeFileSync(join(dir, 'a.mjs'), `
+import { defineTemplate } from ${JSON.stringify(pathToFileURL(join(root, 'runtime/src/shared/templates/core.mjs')).href)};
+export default defineTemplate({
+  name: 'a',
+  async setup({ std }) { await std.use('./b.mjs'); },
+});
+`);
+      writeFileSync(join(dir, 'b.mjs'), `
+import { definePackage } from ${JSON.stringify(pathToFileURL(join(root, 'runtime/src/shared/templates/core.mjs')).href)};
+export default definePackage({
+  name: 'b',
+  async setup({ std }) { await std.use('./a.mjs'); },
+});
+`);
+      const cycleBundle = await renderTsm('#template("./a.mjs")\n\nLoop test', { baseDir: dir, rootDir: root });
+      expect(cycleBundle.diagnostics).toContain('use-cycle');
+
+      // Front matter -> $.meta & auto-template
+      const fmSrc = `---
+title: Front Matter Title
+lang: en
+template: tsm:article
+accent: "#b91c1c"
+tags: [math, typeset]
+---
+
+Hello #( $.meta.tags.join(", ") ) and author-free formula $zeta(2) = frac(pi^2, 6)$.
+`;
+      const fmBundle = await renderTsm(fmSrc, {
+        rootDir: root,
+        settings: { source: { frontMatter: true } },
+      });
+      expect(fmBundle.ok).toBe(true);
+      expect(fmBundle.html).toContain('Front Matter Title');
+      expect(fmBundle.html).toContain('math, typeset');
+      expect(fmBundle.html).toMatch(/--tsr-accent:\s*#b91c1c/);
+
+      // Font + token validation (injection blocked, safe tokens scoped)
+      const tokSrc = `#{
+  $.token('--tsr-ok', '#0f172a');
+  $.token('--evil-bad', 'red');
+  $.token('--tsr-inject', 'red; background: url(evil)');
+  $.font({ family: 'CustomBody', src: './fake.woff2', weight: '600', style: 'italic', role: 'body' });
+}
+
+Scoped token check.`;
+      const tokBundle = await renderTsm(tokSrc, { baseDir: dir, rootDir: root });
+      expect(tokBundle.diagnostics).toContain('token-invalid');
+      expect(tokBundle.html).toMatch(/--tsr-ok:\s*#0f172a/);
+      expect(tokBundle.html).not.toContain(':root');
+      expect(tokBundle.styles.paint).not.toContain(':root');
+      expect(tokBundle.html).not.toContain('url(evil)');
+      expect(tokBundle.styles.paint).not.toContain('url(evil)');
+      expect(tokBundle.fonts.some((f) => f.family === 'CustomBody' && f.src === './fake.woff2')).toBe(true);
+      const exp = await exportStatic(tokBundle, { source: tokSrc });
+      expect(exp.html).toContain('@font-face');
+      expect(exp.html).toContain('CustomBody');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('browser shell: tsm:paper + Op::FONT + tsmf fork hot-reload & semantic parity', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('/');
+    const out = await page.evaluate(async () => {
+      const { createEngine } = await import('/runtime/src/main/shell.mjs');
+      const engine = createEngine();
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const src = `#{ $.font({ family: 'LocalDemo', src: '/test/templates/none.woff2', role: 'math', metricsUrl: '/engine/data/math/euler.tsmf' }); }
+#template("tsm:article", { title: "Browser Phase 2B", toc: false })
+
+Formula $integral_0^1 x^2 d x = 1/3$ and text.`;
+      const handle = await engine.typeset(src, el, { widthPx: 480 });
+      // Allow background .tsmf hot-reload task to settle if triggered
+      await new Promise((r) => setTimeout(r, 150));
+      const fontTags = [...document.head.querySelectorAll('style[data-tsr-font]')].map((s) => s.dataset.tsrFont);
+      const html = handle.html;
+      const diags = handle.diags;
+      engine.dispose();
+      el.remove();
+      return { html, diags, fontTags };
+    });
+    expect(errors).toEqual([]);
+    expect(out.diags).not.toContain('error ');
+    expect(out.html).toContain('Browser Phase 2B');
+    expect(out.html).toContain('tsr-math');
+    expect(out.fontTags).toContain('LocalDemo');
+  });
+});

@@ -1,7 +1,7 @@
-lower v2 abi c879abf3 docEnd 1006 holes 3 module c2694107ab610d8c
-piece 0 hole 0 js [140,459)
-piece 1 hole 1 js [461,720)
-piece 2 hole 2 js [722,740)
+lower v2 abi c879abf3 docEnd 1006 holes 3 module 250ef9e877b3676e
+piece 0 hole 0 js [150,469)
+piece 1 hole 1 js [471,730)
+piece 2 hole 2 js [732,750)
 block 0 stmt [0,312) user framed holes 0..1
   STMT 0
 block 1 stmt [313,563) user framed holes 1..2

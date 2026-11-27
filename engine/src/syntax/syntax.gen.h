@@ -60,6 +60,7 @@ struct StmtP {
   bool let = 0;
   StrRef js = 0;
   bool content = 0;
+  bool exp = 0;
 };
 struct ErrorP {
   StrRef message = 0;

@@ -161,6 +161,7 @@ export class Lowering {
       this.state = {
         fragRefs: 0,
         contentDepth: 0,
+        nestedDepth: 0,
         valueDepth: 0,
         dv: new DataView(prog.body.buffer, prog.body.byteOffset, prog.body.byteLength),
         C,
@@ -181,6 +182,10 @@ export class Lowering {
     c.p = pc;
     c.h = h ?? [];
     return c;
+  }
+
+  isNested() {
+    return this.state.nestedDepth > 0;
   }
 
   strRef() {
@@ -367,15 +372,22 @@ export class Lowering {
       throw new Error('LowerProgram: constant nesting');
     }
     this.state.contentDepth++;
+    this.state.nestedDepth++;
     const child = this.childCursor(row.pc, args);
     if (row.flags & BFLAG.Async) {
       return (async () => {
         try { return await child.va(); }
-        finally { this.state.contentDepth--; }
+        finally {
+          this.state.nestedDepth--;
+          this.state.contentDepth--;
+        }
       })();
     }
     try { return child.v(); }
-    finally { this.state.contentDepth--; }
+    finally {
+      this.state.nestedDepth--;
+      this.state.contentDepth--;
+    }
   }
 
   resolveStdPath(path) {
@@ -474,10 +486,24 @@ export class Lowering {
           const attrs = this.attrs();
           const fresh = env.ob.nextId;
           const nk = this.count();
+          const topPara = f === 'para' && this.state.valueDepth === 1;
           const kids = [];
-          for (let n = nk; n > 0; n--) {
-            const x = this.v();
-            if (x !== undefined) kids.push(x);
+          let pushedNested = false;
+          if (!topPara) {
+            this.state.nestedDepth++;
+            pushedNested = true;
+          }
+          try {
+            for (let n = nk; n > 0; n--) {
+              if (topPara && !pushedNested && kids.some((k) => !(env.isBlankContent?.(k) ?? false))) {
+                this.state.nestedDepth++;
+                pushedNested = true;
+              }
+              const x = this.v();
+              if (x !== undefined) kids.push(x);
+            }
+          } finally {
+            if (pushedNested) this.state.nestedDepth--;
           }
           const node = env.call(f, attrs, this.withRules(kids));
           return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
@@ -499,12 +525,22 @@ export class Lowering {
           const fresh = env.ob.nextId;
           try {
             const args = new Array(na);
-            for (let i = 0; i < na; i++) args[i] = this.k(0);
+            this.state.nestedDepth++;
+            try {
+              for (let i = 0; i < na; i++) args[i] = this.k(0);
+            } finally {
+              this.state.nestedDepth--;
+            }
             const nk = this.count();
             const rawKids = [];
-            for (let i = 0; i < nk; i++) {
-              const x = this.v();
-              if (x !== undefined) rawKids.push(x);
+            this.state.nestedDepth++;
+            try {
+              for (let i = 0; i < nk; i++) {
+                const x = this.v();
+                if (x !== undefined) rawKids.push(x);
+              }
+            } finally {
+              this.state.nestedDepth--;
             }
             const kids = this.withRules(rawKids);
             const resolved = this.resolveStdPath(path);
@@ -544,6 +580,7 @@ export class Lowering {
           const { here } = env, ps = here.s, pe = here.e;
           here.s = s;
           here.e = e;
+          this.state.nestedDepth++;
           try {
             return this.v();
           } catch (err) {
@@ -551,6 +588,7 @@ export class Lowering {
             this.skipValue();
             return env.fail(err, h0, s, e);
           } finally {
+            this.state.nestedDepth--;
             here.s = ps;
             here.e = pe;
           }
@@ -567,14 +605,19 @@ export class Lowering {
         }
         case LOP.IF: {
           let r, taken = false;
-          for (let n = this.count(); n > 0; n--) {
-            const c = this.u();
-            if (!taken && (c === 0 || this.hole(c - 1)())) {
-              taken = true;
-              r = this.v();
-            } else {
-              this.skipValue();
+          this.state.nestedDepth++;
+          try {
+            for (let n = this.count(); n > 0; n--) {
+              const c = this.u();
+              if (!taken && (c === 0 || this.hole(c - 1)())) {
+                taken = true;
+                r = this.v();
+              } else {
+                this.skipValue();
+              }
             }
+          } finally {
+            this.state.nestedDepth--;
           }
           return r;
         }
@@ -582,20 +625,30 @@ export class Lowering {
           const f = this.hole(this.u());
           this.u();
           const pc = this.p;
-          const r = f((table) => this.scoped(table, pc));
-          this.p = pc;
-          this.skipValue();
-          return r;
+          this.state.nestedDepth++;
+          try {
+            const r = f((table) => this.scoped(table, pc));
+            this.p = pc;
+            this.skipValue();
+            return r;
+          } finally {
+            this.state.nestedDepth--;
+          }
         }
         case LOP.LOOP: {
           const f = this.hole(this.u());
           this.u();
           const s = this.u(), e = this.u();
           const pc = this.p, fresh = env.ob.nextId;
-          const r = f((table) => this.scoped(table, pc));
-          this.p = pc;
-          this.skipValue();
-          return env.at(env.loop(r), s, e, fresh);
+          this.state.nestedDepth++;
+          try {
+            const r = f((table) => this.scoped(table, pc));
+            this.p = pc;
+            this.skipValue();
+            return env.at(env.loop(r), s, e, fresh);
+          } finally {
+            this.state.nestedDepth--;
+          }
         }
       }
       throw new Error(`LowerProgram: op ${op} at ${this.p - 1}`);
@@ -629,10 +682,25 @@ export class Lowering {
           if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
           const attrs = this.attrs();
           const fresh = env.ob.nextId;
+          const nk = this.count();
+          const topPara = f === 'para' && this.state.valueDepth === 1;
           const kids = [];
-          for (let n = this.count(); n > 0; n--) {
-            const x = await this.va();
-            if (x !== undefined) kids.push(x);
+          let pushedNested = false;
+          if (!topPara) {
+            this.state.nestedDepth++;
+            pushedNested = true;
+          }
+          try {
+            for (let n = nk; n > 0; n--) {
+              if (topPara && !pushedNested && kids.some((k) => !(env.isBlankContent?.(k) ?? false))) {
+                this.state.nestedDepth++;
+                pushedNested = true;
+              }
+              const x = await this.va();
+              if (x !== undefined) kids.push(x);
+            }
+          } finally {
+            if (pushedNested) this.state.nestedDepth--;
           }
           const node = env.call(f, attrs, this.withRules(kids));
           return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
@@ -654,12 +722,22 @@ export class Lowering {
           const fresh = env.ob.nextId;
           try {
             const args = new Array(na);
-            for (let i = 0; i < na; i++) args[i] = await this.ka(0);
+            this.state.nestedDepth++;
+            try {
+              for (let i = 0; i < na; i++) args[i] = await this.ka(0);
+            } finally {
+              this.state.nestedDepth--;
+            }
             const nk = this.count();
             const rawKids = [];
-            for (let i = 0; i < nk; i++) {
-              const x = await this.va();
-              if (x !== undefined) rawKids.push(x);
+            this.state.nestedDepth++;
+            try {
+              for (let i = 0; i < nk; i++) {
+                const x = await this.va();
+                if (x !== undefined) rawKids.push(x);
+              }
+            } finally {
+              this.state.nestedDepth--;
             }
             const kids = this.withRules(rawKids);
             const resolved = this.resolveStdPath(path);
@@ -699,6 +777,7 @@ export class Lowering {
           const { here } = env, ps = here.s, pe = here.e;
           here.s = s;
           here.e = e;
+          this.state.nestedDepth++;
           try {
             return await this.va();
           } catch (err) {
@@ -706,6 +785,7 @@ export class Lowering {
             this.skipValue();
             return env.fail(err, h0, s, e);
           } finally {
+            this.state.nestedDepth--;
             here.s = ps;
             here.e = pe;
           }
@@ -726,7 +806,12 @@ export class Lowering {
           const lines = await this.ka(0), s = this.u(), e = this.u();
           const fresh = env.ob.nextId;
           if (label) args = Object.assign(Object.create(null), { label }, args);
-          return env.at(env.val(await env.fence(lang, args, body, off, lines, end, info)), s, e, fresh);
+          this.state.nestedDepth++;
+          try {
+            return env.at(env.val(await env.fence(lang, args, body, off, lines, end, info)), s, e, fresh);
+          } finally {
+            this.state.nestedDepth--;
+          }
         }
         case LOP.REGION: {
           const name = this.strRef(), a = this.u();
@@ -743,11 +828,16 @@ export class Lowering {
           const fresh = env.ob.nextId;
           if (label) args = Object.assign(Object.create(null), { label }, args);
           const items = [];
-          for (let n = this.count(); n > 0; n--) {
-            const x = await this.va();
-            if (x !== undefined) items.push(x);
+          this.state.nestedDepth++;
+          try {
+            for (let n = this.count(); n > 0; n--) {
+              const x = await this.va();
+              if (x !== undefined) items.push(x);
+            }
+            return env.at(await this.region(name, args, this.withRules(items), s, e), s, e, fresh);
+          } finally {
+            this.state.nestedDepth--;
           }
-          return env.at(await this.region(name, args, this.withRules(items), s, e), s, e, fresh);
         }
         case LOP.STMT: {
           const h0 = env.height();
@@ -761,14 +851,19 @@ export class Lowering {
         }
         case LOP.IF: {
           let r, taken = false;
-          for (let n = this.count(); n > 0; n--) {
-            const c = this.u();
-            if (!taken && (c === 0 || await this.hole(c - 1)())) {
-              taken = true;
-              r = await this.va();
-            } else {
-              this.skipValue();
+          this.state.nestedDepth++;
+          try {
+            for (let n = this.count(); n > 0; n--) {
+              const c = this.u();
+              if (!taken && (c === 0 || await this.hole(c - 1)())) {
+                taken = true;
+                r = await this.va();
+              } else {
+                this.skipValue();
+              }
             }
+          } finally {
+            this.state.nestedDepth--;
           }
           return r;
         }
@@ -776,20 +871,30 @@ export class Lowering {
           const f = this.hole(this.u());
           this.u();
           const pc = this.p;
-          const r = await f((table) => this.scopedAsync(table, pc));
-          this.p = pc;
-          this.skipValue();
-          return r;
+          this.state.nestedDepth++;
+          try {
+            const r = await f((table) => this.scopedAsync(table, pc));
+            this.p = pc;
+            this.skipValue();
+            return r;
+          } finally {
+            this.state.nestedDepth--;
+          }
         }
         case LOP.LOOP: {
           const f = this.hole(this.u());
           this.u();
           const s = this.u(), e = this.u();
           const pc = this.p, fresh = env.ob.nextId;
-          const r = await f((table) => this.scopedAsync(table, pc));
-          this.p = pc;
-          this.skipValue();
-          return env.at(env.loop(r), s, e, fresh);
+          this.state.nestedDepth++;
+          try {
+            const r = await f((table) => this.scopedAsync(table, pc));
+            this.p = pc;
+            this.skipValue();
+            return env.at(env.loop(r), s, e, fresh);
+          } finally {
+            this.state.nestedDepth--;
+          }
         }
       }
       throw new Error(`LowerProgram: op ${op} at ${this.p - 1}`);
@@ -817,7 +922,14 @@ export class Lowering {
     let got, live = true;
     const k = () => {
       if (!live) throw new Error('content arguments are evaluated during their call only');
-      if (got === undefined) got = this.childCursor(kp, this.h).kids(nk);
+      if (got === undefined) {
+        this.state.nestedDepth++;
+        try {
+          got = this.childCursor(kp, this.h).kids(nk);
+        } finally {
+          this.state.nestedDepth--;
+        }
+      }
       return got;
     };
     const finish = () => {

@@ -78,6 +78,21 @@ TSR_EXPORT WasmDoc* tsr2_doc_fork(WasmDoc* d, const char* patchJson) {
   return f;
 }
 
+TSR_EXPORT WasmDoc* tsr2_doc_fork_input(WasmDoc* d, const char* patchJson, const char* inputName,
+                                        const u8* bytes, u32 len) {
+  if (!d) return nullptr;
+  std::unordered_map<std::string, std::string> extra;
+  if (inputName && *inputName)
+    extra.emplace(inputName, bytes && len > 0 ? std::string((const char*)bytes, len) : std::string());
+  WasmDoc* f = new WasmDoc();
+  if (!d->doc.forkInto(f->doc, patchJson ? std::string_view(patchJson) : std::string_view("{}"),
+                       extra.empty() ? nullptr : &extra)) {
+    delete f;
+    return nullptr;
+  }
+  return f;
+}
+
 // --- deprecated per-knob setters (MD-06): wrappers over tsr2_set_config ----
 namespace {
 int configure1(WasmDoc* d, const char* section, const char* key, const std::string& jsonValue) {

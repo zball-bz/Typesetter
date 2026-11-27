@@ -140,15 +140,24 @@ async function loadFonts(fonts, baseUrl) {
 }
 
 const mathMetrics = new Map();
-async function mathFontsOf(fonts, baseUrl) {
-  const urls = (fonts ?? []).filter((f) => f?.role === 'math' && f?.metrics)
-    .map((f) => new URL(String(f.metrics), baseUrl ?? self.location.href).href);
-  if (!urls.length) return null;
-  for (const u of urls)
-    if (!mathMetrics.has(u))
-      mathMetrics.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && new Uint8Array(b))
-        .catch(() => null));
-  const blobs = (await Promise.all(urls.map((u) => mathMetrics.get(u)))).filter(Boolean);
+const mathMetricsBytes = new Map();
+const resolveMetricUrls = (fonts, baseUrl) => (fonts ?? [])
+  .filter((f) => f?.role === 'math' && (f?.metrics || f?.metricsUrl))
+  .map((f) => new URL(String(f.metricsUrl ?? f.metrics), baseUrl ?? self.location.href).href);
+
+function cachedMathFontsOf(fonts, baseUrl) {
+  const urls = resolveMetricUrls(fonts, baseUrl);
+  const blobs = [];
+  const missing = [];
+  for (const u of urls) {
+    const b = mathMetricsBytes.get(u);
+    if (b) blobs.push(b);
+    else missing.push(u);
+  }
+  return { cached: blobs.length ? concatBytes(blobs) : null, missing };
+}
+
+function concatBytes(blobs) {
   const out = new Uint8Array(blobs.reduce((n, b) => n + b.length, 0));
   let at = 0;
   for (const b of blobs) {
@@ -156,6 +165,22 @@ async function mathFontsOf(fonts, baseUrl) {
     at += b.length;
   }
   return out;
+}
+
+async function mathFontsOf(fonts, baseUrl) {
+  const urls = resolveMetricUrls(fonts, baseUrl);
+  if (!urls.length) return null;
+  for (const u of urls)
+    if (!mathMetrics.has(u))
+      mathMetrics.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((b) => {
+          const bytes = b ? new Uint8Array(b) : null;
+          if (bytes) mathMetricsBytes.set(u, bytes);
+          return bytes;
+        })
+        .catch(() => null));
+  const blobs = (await Promise.all(urls.map((u) => mathMetrics.get(u)))).filter(Boolean);
+  return blobs.length ? concatBytes(blobs) : null;
 }
 
 const capCalls = new Map(); // rid → { resolve, reject, timer }
@@ -343,7 +368,7 @@ function enqueue(key, job) {
   let s = sessions.get(key);
   if (!s) {
     if (job.kind === 'dispose') return;
-    sessions.set(key, (s = { key, queue: [], running: null, pumping: false, disposed: false, gen: 0, doc: undefined }));
+    sessions.set(key, (s = { key, queue: [], running: null, pumping: false, disposed: false, gen: 0, docVersion: 0, doc: undefined }));
   }
   if (s.disposed) {
     if (job.ids?.length) postError(job.ids, `${job.kind}: doc disposed`);
@@ -409,7 +434,7 @@ async function runTypeset(s, { ids, msg }, stale) {
   const tm = {};
   const mark = (k, t0) => { tm[k] = performance.now() - t0; };
   const tCold0 = performance.now();
-  const needsMath = !inputs?.mathFonts && (fontFaces ?? []).some((f) => f?.role === 'math' && f?.metrics);
+  const needsMath = !inputs?.mathFonts && (fontFaces ?? []).some((f) => f?.role === 'math' && (f?.metrics || f?.metricsUrl));
   const fontsP = loadFonts(fontFaces, baseUrl);
   const mathP = needsMath ? mathFontsOf(fontFaces, baseUrl) : Promise.resolve(null);
   const M = await getMod();
@@ -444,24 +469,54 @@ async function runTypeset(s, { ids, msg }, stale) {
     const effectiveCfg = JSON.parse(productOf(M, doc, 'settings') || '{}');
     const trust = effectiveCfg?.exec?.trust ?? settings?.exec?.trust ?? 'trusted';
     const allowRawHtml = effectiveCfg?.render?.allowRawHtml ?? settings?.render?.allowRawHtml ?? false;
+    const compileTemplate = (tplSource) => {
+      const cdoc = M._tsr_doc_new();
+      M._tsr2_doc_attach(cdoc, sessionOf(M));
+      const tCfg = M.stringToNewUTF8(JSON.stringify({ exec: { trust: 'trusted' } }));
+      if (tCfg) {
+        try { M._tsr2_set_config(cdoc, tCfg); } finally { M._free(tCfg); }
+      }
+      const p = M.stringToNewUTF8(String(tplSource));
+      if (!p) throw new Error('wasm allocation failed for template');
+      try {
+        M._tsr_compile(cdoc, p);
+        return compiledOf(M, cdoc, { eager: true });
+      } finally {
+        M._free(p);
+        tryFreeDoc(M, cdoc);
+      }
+    };
 
     t0 = performance.now();
     const job = jobOf(baseUrl, trust);
     const imported = {};
+    const declaredFonts = [];
     const ops = await execute(compiledOf(M, doc), {
       host: job,
       parse: fragmentsOf(M),
       inputs: imported,
       trust,
       allowRawHtml,
+      templates: msg.templates,
+      allowFrontMatterTemplate: msg.allowFrontMatterTemplate,
+      compileTemplate,
+      fontsOut: declaredFonts,
       check: policy.checkExecution ? () => jobOf(baseUrl, trust) : null,
     });
     mark('executeMs', t0);
+    if (declaredFonts.length) {
+      loadFonts(declaredFonts, baseUrl);
+      postMessage({ type: 'fonts', fonts: declaredFonts });
+    }
+    const { cached: cachedDeclMath, missing: missingDeclMath } = cachedMathFontsOf(declaredFonts, baseUrl);
     const preloadedMath = await mathP;
     await yieldTurn();
     if (stale() || s.disposed) { tryFreeDoc(M, doc); return false; }
     const declared = mergeInputs(inputs, imported);
-    if (!declared.mathFonts && preloadedMath?.length) declared.mathFonts = preloadedMath;
+    const initBlobs = [declared.mathFonts, preloadedMath, cachedDeclMath].filter((b) => b?.length);
+    if (initBlobs.length) {
+      declared.mathFonts = initBlobs.length === 1 ? initBlobs[0] : concatBytes(initBlobs);
+    }
     setInputs(M, doc, declared);
     t0 = performance.now();
     const ok = withMalloc(M, ops, (opsPtr, len) => M._tsr_ingest(doc, opsPtr, len) === 0);
@@ -492,13 +547,69 @@ async function runTypeset(s, { ids, msg }, stale) {
     const built = buildResult(M, doc, tm, msg.held);
     const oldDoc = s.doc;
     s.doc = doc;
+    s.docId = msg.docId ?? ids[0];
     doc = undefined;
+    const myVersion = ++s.docVersion;
     tryFreeDoc(M, oldDoc);
     postBuiltResult(ids, built);
+
+    if (missingDeclMath.length && !s.disposed) {
+      const mathDeclFonts = declaredFonts.filter((f) => f?.role === 'math' && (f?.metricsUrl || f?.metrics));
+      mathFontsOf(mathDeclFonts, baseUrl).then((fetched) => {
+        if (s.disposed || s.docVersion !== myVersion || !fetched?.length) return;
+        const all = [inputs?.mathFonts, preloadedMath, fetched].filter((b) => b?.length);
+        const merged = all.length === 1 ? all[0] : concatBytes(all);
+        enqueue(s.key, {
+          kind: 'hotMathFonts',
+          ids: [],
+          msg: { version: myVersion, mathFonts: merged, baseUrl, held: msg.held },
+        });
+      }).catch(() => {});
+    }
     return true;
   } catch (e) {
     if (doc !== undefined) tryFreeDoc(M, doc);
     throw e;
+  }
+}
+
+function forkDocInput(M, doc, patch, name, bytes) {
+  const p = M.stringToNewUTF8(JSON.stringify(patch ?? {}));
+  const n = M.stringToNewUTF8(String(name));
+  if (!p || !n) {
+    if (p) M._free(p);
+    if (n) M._free(n);
+    return undefined;
+  }
+  try {
+    return withMalloc(M, bytes, (bp, blen) => M._tsr2_doc_fork_input(doc, p, n, bp, blen)) || undefined;
+  } finally {
+    M._free(p);
+    M._free(n);
+  }
+}
+
+async function runHotMathFonts(s, { msg }, stale) {
+  const M = await getMod();
+  if (s.disposed || s.doc === undefined || s.docVersion !== msg.version) return true;
+  let doc = forkDocInput(M, s.doc, {}, 'mathFonts', msg.mathFonts);
+  if (doc === undefined) return true;
+  try {
+    if (!(await measureLoop(M, doc, { baseUrl: msg.baseUrl, stale, scope: s.key }))) return false;
+    const built = buildResult(M, doc, undefined, msg.held);
+    const oldDoc = s.doc;
+    s.doc = doc;
+    doc = undefined;
+    tryFreeDoc(M, oldDoc);
+    if (built.headGen !== null) maxGenSeen = Math.max(maxGenSeen, genOffset + built.headGen);
+    const { frame, html, diags, diagnostics, heightPx, timings, lang } = built;
+    postMessage({
+      type: 'reframe', docId: s.docId, frame, html, diags, diagnostics, heightPx, timings, lang,
+      generationOffset: genOffset, instanceEpoch,
+    }, [frame]);
+    return true;
+  } finally {
+    if (doc !== undefined) tryFreeDoc(M, doc);
   }
 }
 
@@ -584,7 +695,7 @@ async function runDispose(s) {
 }
 
 const RUN = { update: runTypeset, paginate: runPaginate, relayout: runRelayout,
-              render: runRender, fragment: runFragment, dispose: runDispose };
+              hotMathFonts: runHotMathFonts, render: runRender, fragment: runFragment, dispose: runDispose };
 
 let providersReady = Promise.resolve();
 onmessage = (ev) => {

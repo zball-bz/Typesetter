@@ -38,11 +38,21 @@ export function checkAbi(M) {
 // A compiled document as the executor takes it (plan P2-02): the
 // LowerProgram's bytes, copied out in one crossing, and the hole module as a
 // getter — the executor reads it only when the module is not cached.
-export function compiledOf(M, doc) {
+export function compiledOf(M, doc, { eager = false } = {}) {
   const p = M._tsr2_program(doc);
   const len = new DataView(M.HEAPU8.buffer).getUint32(p, true);
   const program = M.HEAPU8.slice(p + 4, p + 4 + len);
-  return { program, js: () => M.UTF8ToString(M._tsr_get_js(doc)) };
+  const fmName = M.stringToNewUTF8('frontmatter');
+  let frontMatter = '';
+  if (fmName) {
+    try {
+      frontMatter = M.UTF8ToString(M._tsr2_product(doc, fmName));
+    } finally {
+      M._free(fmName);
+    }
+  }
+  const js = eager ? M.UTF8ToString(M._tsr_get_js(doc)) : () => M.UTF8ToString(M._tsr_get_js(doc));
+  return { program, js, frontMatter };
 }
 
 // The fragment parser a host gives the executor (plan P2-13: opts.parse):
