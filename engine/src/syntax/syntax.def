@@ -107,5 +107,5 @@ NODE(Comment, "front:bool?",                                "comment body=\"{$st
 NODE(Keyword, "",                                           "keyword {$str}")
 // a branch of a keyword form: its head JS (a condition, a for/while head;
 // empty: else) and, as kids, its body
-NODE(Branch, "head:src",                                    "branch head=\"{head}\"")
+NODE(Branch, "head:src headText:str?",                      "branch head=\"{head}\"")
 NODE(Doc,    "",                                            "doc")

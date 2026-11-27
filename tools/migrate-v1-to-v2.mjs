@@ -64,6 +64,7 @@ function runV1Ast(bin, filePath) {
 
 export function migrateSource(filePath, rawBuf, ast, { fixEmphasis = false } = {}) {
   const lineStarts = buildLineStarts(rawBuf);
+  const eol = rawBuf.includes(Buffer.from('\r\n')) ? '\r\n' : '\n';
   const edits = []; // { start, end, text, reason }
   const warnings = []; // { file, line, col, code, message }
 
@@ -180,8 +181,8 @@ export function migrateSource(filePath, rawBuf, ast, { fixEmphasis = false } = {
               while (post < e && isBlankByte(rawBuf[post])) post++;
               const hasBefore = pre > s;
               const hasAfter = post < e;
-              if (hasBefore) addEdit(pre, ms, '\n\n', 'split-display-math-before');
-              if (hasAfter) addEdit(me, post, '\n\n', 'split-display-math-after');
+              if (hasBefore) addEdit(pre, ms, eol + eol, 'split-display-math-before');
+              if (hasAfter) addEdit(me, post, eol + eol, 'split-display-math-after');
             }
           }
         }
@@ -190,14 +191,34 @@ export function migrateSource(filePath, rawBuf, ast, { fixEmphasis = false } = {
 
     // Row 2: inline math immediately followed by ASCII digit (`$x$2` -> `#math("x")2`;
     // prefix `%----%` if preceded by SpliceCont like `4$xx$4` so `PrevIdent` does not suppress `#`).
-    if (n.kind === 'call' && n.sugar === 'math' && !n.display && e < rawBuf.length && isAsciiDigit(rawBuf[e])) {
-      if (!hasMathHoles(n)) {
-        const prevIdent = s > 0 && (isAsciiAlnum(rawBuf[s - 1]) || rawBuf[s - 1] === 0x5f /* '_' */);
-        const prefix = prevIdent ? '%----%' : '';
-        addEdit(s, e, `${prefix}#math(${JSON.stringify(n.str ?? '')})`, 'math-before-digit');
-      } else {
-        warn(s, 'math-before-digit-holes',
-          'inline math with splice holes followed by an ASCII digit requires manual rewrite (v2 currency guard)');
+    // Also check v1 inline math with leading/trailing whitespace (`$x $` or `$ x$`) which fails v2 §3.1.3 guards.
+    if (n.kind === 'call' && n.sugar === 'math' && !n.display && s + 2 <= e) {
+      const nextIsDigit = e < rawBuf.length && isAsciiDigit(rawBuf[e]);
+      const innerFirst = rawBuf[s + 1];
+      const innerLast = rawBuf[e - 2];
+      const hasEdgeWs = isBlankByte(innerFirst) || innerFirst === 0x0a || isBlankByte(innerLast) || innerLast === 0x0a;
+      if (nextIsDigit) {
+        if (!hasMathHoles(n)) {
+          const prevIdent = s > 0 && (isAsciiAlnum(rawBuf[s - 1]) || rawBuf[s - 1] === 0x5f /* '_' */);
+          const prefix = prevIdent ? '%----%' : '';
+          addEdit(s, e, `${prefix}#math(${JSON.stringify((n.str ?? '').trim())})`, 'math-before-digit');
+        } else {
+          warn(s, 'math-before-digit-holes',
+            'inline math with splice holes followed by an ASCII digit requires manual rewrite (v2 currency guard)');
+        }
+      } else if (hasEdgeWs) {
+        if (!hasMathHoles(n)) {
+          const trimmed = rawBuf.subarray(s + 1, e - 1).toString('utf8').trim();
+          if (trimmed.length > 0 && !trimmed.startsWith('$')) {
+            addEdit(s + 1, e - 1, trimmed, 'math-trim-edge-ws');
+          } else {
+            warn(s, 'math-edge-ws',
+              'inline math with leading/trailing whitespace will degrade to prose in v2; review manually');
+          }
+        } else {
+          warn(s, 'math-edge-ws',
+            'inline math with splice holes and leading/trailing whitespace will degrade to prose in v2; trim whitespace');
+        }
       }
     }
 
@@ -233,7 +254,10 @@ export function migrateSource(filePath, rawBuf, ast, { fixEmphasis = false } = {
       const hadSemi = rawBuf[e - 1] === 0x3b /* ';' */;
       if (hadSemi) {
         const nxt = e < rawBuf.length ? rawBuf[e] : 0;
-        if (isAsciiAlnum(nxt) || nxt === 0x28 /* '(' */ || nxt === 0x5b /* '[' */ || nxt === 0x2e /* '.' */) {
+        if (nxt === 0x5c /* '\\' */ && e + 1 < rawBuf.length && isAsciiAlnum(rawBuf[e + 1])) {
+          // `#n;\kg` rendered `5\kg` in v1; dropping `;` would yield `#n\kg` -> `5kg` in v2, so emit `#n\\kg`.
+          addEdit(e - 1, e, '\\', 'splice-semi-before-backslash-alnum');
+        } else if (isAsciiAlnum(nxt) || nxt === 0x28 /* '(' */ || nxt === 0x5b /* '[' */ || nxt === 0x2e /* '.' */) {
           addEdit(e - 1, e, '\\', 'splice-semi-to-backslash');
         } else if (nxt === 0x5f /* '_' */) {
           if (!(n.kids?.length) && !(n.expr ?? '').startsWith('(')) {

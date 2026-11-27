@@ -133,9 +133,9 @@ bool lexSplice(std::string_view t, u32 hash, SpliceLex& out) {
     while (p < n && isSpliceCont(t[p])) p++;
   }
   for (;;) {
-    if (p + 1 < n && t[p] == '.' && (isSpliceHead(t[p + 1]) || t[p + 1] == '$')) {
+    if (p + 1 < n && t[p] == '.' && isSpliceHead(t[p + 1])) {
       p += 2;
-      while (p < n && (isSpliceCont(t[p]) || t[p] == '$')) p++;
+      while (p < n && isSpliceCont(t[p])) p++;
       out.lastCall = 0;
       continue;
     }

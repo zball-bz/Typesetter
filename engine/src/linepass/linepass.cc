@@ -492,6 +492,7 @@ struct LinePass {
           left = {e, false, false, false, false, true};
           return kNone;
         }
+        left.chain = true;
         return e;
       }
     };
@@ -643,6 +644,23 @@ struct LinePass {
       Left left;
       u32 end = constructEnd(t, i, rawOf, left, false, false, &bm);
       if (end != kNone) {
+        if (left.chain && endsLine(t, end) && ln + 1 < nlines) {
+          u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
+          const bool nblank = isBlank(nls, nle);
+          if (!nblank && matchContainers(nle, np, nc, nblank) == open.size()) {
+            skipBlanks(nle, np, nc);
+            const std::string_view nrest = all.substr(np, nle - np);
+            if (nrest.size() >= 4 && nrest.substr(0, 4) == "else" &&
+                (nrest.size() == 4 || !isSpliceCont(nrest[4]))) {
+              chainNext = true;
+              pendingChain = true;
+              if (chainIndent == kNone) {
+                for (size_t li = 0; li < leafLines.size(); li++)
+                  if (leafLines[li] == ln) chainIndent = leafCols[li];
+              }
+            }
+          }
+        }
         i = std::max(end, i + 1);
         continue;
       }
@@ -678,18 +696,39 @@ struct LinePass {
         }
         u32 ls = lineStart(next), le = lineEnd(next), p = ls, c = 0;
         bool blank = isBlank(ls, le);
-        if (matchContainers(le, p, c, blank) < open.size() || (blank && !left.container)) {
+        if (matchContainers(le, p, c, blank) < open.size()) {
           bound = true;
           break;
         }
-        if (!blank) {
+        const bool contentBlank = blank || isBlank(p, le);
+        if (contentBlank && !left.container) {
+          bound = true;
+          break;
+        }
+        if (!contentBlank) {
           skipBlanks(le, p, c);
           if (left.isMath && startsBlock(p, le)) {
             bound = true;
             break;
           }
-          slices.push_back({p, trimEnd(p, le)});
+          const u32 te = trimEnd(p, le);
+          slices.push_back({p, te});
           sliceLine.push_back(next);
+          // Spec 01 §3.1.3: inline math aborts at the first unescaped '$' closer candidate.
+          // Never grow the lookahead window past a line that already contains an unescaped '$'.
+          if (left.isMath) {
+            bool sawDollar = false;
+            for (u32 q = p; q < te;) {
+              if (all[q] == '\\' && q + 1 < te) { q += 2; continue; }
+              if (all[q] == '$') { sawDollar = true; break; }
+              q++;
+            }
+            if (sawDollar) {
+              next++;
+              bound = true;
+              break;
+            }
+          }
         }
         next++;
       }
@@ -885,7 +924,7 @@ struct LinePass {
     for (u32 l = ln + 1; l < nlines; l++) {
       u32 ls = lineStart(l), le2 = lineEnd(l), p = ls, c = 0;
       bool blank = isBlank(ls, le2);
-      if (blank || matchContainers(le2, p, c, blank) < open.size()) return kNone;
+      if (blank || matchContainers(le2, p, c, blank) < open.size() || isBlank(p, le2)) return kNone;
       skipBlanks(le2, p, c);
       const u32 e2 = trimEnd(p, le2);
       u32 dp = kNone;
@@ -907,12 +946,17 @@ struct LinePass {
           if (lp > after && lexLabel(all, lp, e2) == e2) validClose = true;
         }
         if (!validClose) return kNone;
-        closeLeaf();
-        SkelNode* pm = mk(SkelKind::Para);
-        pm->span = {pos, e2};
-        for (const Span& sp : mlines) pm->lineSpans.push_back(sp);
-        pm->lineSpans.push_back({p, e2});
-        parent()->kids.push_back(pm);
+        if (leaf && !leafIsDisplayMath) closeLeaf();
+        if (!leaf) {
+          leaf = mk(SkelKind::Para);
+          leaf->span = {pos, e2};
+          parent()->kids.push_back(leaf);
+          leafLines.clear();
+          leafCols.clear();
+        }
+        for (size_t mi = 0; mi < mlines.size(); mi++) pushLeafLine(ln + (u32)mi, mlines[mi], 0);
+        pushLeafLine(l, {p, e2}, c);
+        leafIsDisplayMath = true;
         for (u32 el = ln + 1; el <= l; el++) extend(lineEnd(el));
         return l + 1;
       }
@@ -1138,12 +1182,20 @@ struct LinePass {
     }
     if (isStandaloneDisplayMathLine(pos, le)) {
       if (leaf && !leafIsDisplayMath) closeLeaf();
-      addParaLine(ln, pos, col, le);
+      const u32 e = trimEnd(pos, le);
+      if (!leaf) {
+        leaf = mk(SkelKind::Para);
+        leaf->span = {pos, e};
+        parent()->kids.push_back(leaf);
+        leafLines.clear();
+        leafCols.clear();
+      }
+      pushLeafLine(ln, {pos, e}, col);
       leafIsDisplayMath = true;
       return ln + 1;
     }
-    if (leaf && leafIsDisplayMath) closeLeaf();
     if (u32 mNext = tryMultilineDisplayMath(ln, pos, le); mNext != kNone) return mNext;
+    if (leaf && leafIsDisplayMath) closeLeaf();
     if (starts(rest, "%--")) {
       // a comment line inside a paragraph is part of it: an inline comment,
       // which owns the following lines until its closer

@@ -41,9 +41,13 @@ test.describe('Phase 4 Syntax v2, Verbatim->Parse Macros & Migration Suite', () 
 > Second line *beta*
 > \`\`\`
 
-\`\`\`synth
-ignored verbatim body
-\`\`\`
+> Before fence.
+>
+> \`\`\`synth
+> ignored verbatim body
+> \`\`\`
+>
+> After fence.
 
 \`\`\`js(lineNo: 1) <code1>
 const x = 42;
@@ -93,7 +97,7 @@ const x = 42;
     const alphaOff = Buffer.from(source.slice(0, source.indexOf('alpha')), 'utf8').length;
     const betaOff = Buffer.from(source.slice(0, source.indexOf('beta')), 'utf8').length;
     const synthFenceStart = Buffer.from(source.slice(0, source.indexOf('```synth')), 'utf8').length;
-    const synthFenceEnd = Buffer.from(source.slice(0, source.indexOf('ignored verbatim body') + 'ignored verbatim body\n```'.length), 'utf8').length;
+    const synthFenceEnd = Buffer.from(source.slice(0, source.indexOf('> After fence.')), 'utf8').length;
 
     const alphaSpan = out.spans.find((x) => x.text.trim() === 'alpha');
     const betaSpan = out.spans.find((x) => x.text.trim() === 'beta');
@@ -102,11 +106,32 @@ const x = 42;
     expect(alphaSpan.s).toBe(alphaOff);
     expect(betaSpan.s).toBe(betaOff);
 
-    // Synthetic ctx.parse spans must be clamped inside the synth fence callSite (never pointing to offset 0!)
+    // Synthetic ctx.parse spans inside a quote with prose before/after MUST clamp to the fence span (not the outer quote!)
     const synthBold = out.spans.find((x) => x.text.trim() === 'bold');
     expect(synthBold).toBeTruthy();
     expect(synthBold.s).toBeGreaterThanOrEqual(synthFenceStart);
-    expect(synthBold.s).toBeLessThanOrEqual(synthFenceEnd);
+    expect(synthBold.s).toBeLessThan(synthFenceEnd);
+  });
+
+  test('ctx.parse remaps fragment-parse diagnostics through CRLF lineMap and preserves terminal rawmap breakpoint', async () => {
+    const crlfDoc = [
+      '#{',
+      '  $.macro("m", async (raw, ctx) => ctx.std.group({ role: "m" }, ...(await ctx.parse(raw))));',
+      '}',
+      '',
+      '- > ```m',
+      '  > one',
+      '  > $x$ <orphan>',
+      '  > \\*',
+      '  > ```',
+      '',
+    ].join('\r\n');
+    const r = await renderTsm(crlfDoc, { rootDir: ROOT });
+    const orphanOff = Buffer.from(crlfDoc.slice(0, crlfDoc.indexOf('<orphan>')), 'utf8').length;
+    // Diagnostic for `<orphan>` on line 2 must report its exact document byte offset, not slice offset!
+    expect(r.diagnostics).toContain(`@[${orphanOff},`);
+    expect(r.html).toContain('one');
+    expect(r.html).toContain('*');
   });
 
   test('trust: "safe" macro boundary: blocks untrusted registration, allows whitelisted macro with safe ctx.parse, falls back others to codeblock', async () => {
@@ -171,7 +196,9 @@ stays literal codeblock
         '',
         'Currency \\$5/mo or \\$50/yr and adjacent $a$$b$.',
         '',
-        'Splice backslash #n\\kg and #n\\\\ and semi #n;tail and #n;[lit] and #n;; and #n; next.',
+        'Splice backslash #n\\kg and #n;\\kg and #n\\\\ and semi #n;tail and #n;[lit] and #n;; and #n; next.',
+        '',
+        'Edge ws math plain $x $ and $y$.',
         '',
         'Dollar ident #n$x and tight **bold**.',
         '',
@@ -181,6 +208,11 @@ stays literal codeblock
         '',
       ].join('\n');
       writeFileSync(f, v1Doc, 'utf8');
+
+      // Capture frozen v1 baseline BEFORE overwriting `f`!
+      const v1Bin = getV1ReaderPath();
+      const v1AstBefore = JSON.parse(execFileSync(v1Bin, ['--stage=astjson', f], { encoding: 'utf8' }));
+      expect(v1AstBefore.kind).toBe('doc');
 
       const [res] = migrateFiles([f], { write: true });
       const v2Text = readFileSync(f, 'utf8');
@@ -195,8 +227,17 @@ stays literal codeblock
       // Literal `$$` -> `\$\$`; escaped currency & adjacent `$a$$b$` preserved
       expect(v2Text).toContain('Literal double dollar \\$\\$ in prose.');
       expect(v2Text).toContain('Currency \\$5/mo or \\$50/yr and adjacent $a$$b$.');
-      // `#n\kg` -> `#n\\kg`; `#n;tail` -> `#n\tail`; `#n;[lit]` -> `#n\[lit]`; `#n;;` -> `#n;`; `#n; next` -> `#n next`
-      expect(v2Text).toContain('Splice backslash #n\\\\kg and #n\\\\ and semi #n\\tail and #n\\[lit] and #n; and #n next.');
+      // `#n\kg` -> `#n\\kg`; `#n;\kg` -> `#n\\kg`; `#n;tail` -> `#n\tail`; `#n;[lit]` -> `#n\[lit]`; `#n;;` -> `#n;`; `#n; next` -> `#n next`
+      expect(v2Text).toContain('Splice backslash #n\\\\kg and #n\\\\kg and #n\\\\ and semi #n\\tail and #n\\[lit] and #n; and #n next.');
+      // V1 `$x $` trimmed to valid v2 `$x$`
+      expect(v2Text).toContain('Edge ws math plain $x$ and $y$.');
+
+      // CRLF preservation check on mid-paragraph display math split
+      const fCrlf = join(dir, 'crlf.tsm');
+      writeFileSync(fCrlf, 'Before $ a + b $ after.\r\n', 'utf8');
+      migrateFiles([fCrlf], { write: true });
+      const crlfOut = readFileSync(fCrlf, 'utf8');
+      expect(crlfOut).toBe('Before\r\n\r\n$ a + b $\r\n\r\nafter.\r\n');
 
       // Verify expected warnings for manual-review cases
       const codes = res.warnings.map((w) => w.code);
@@ -204,16 +245,17 @@ stays literal codeblock
       expect(codes).toContain('double-emphasis');
       expect(codes).toContain('v1-region-pipe');
 
-      // Verify v2 engine parses migrated file cleanly without unintended errors
+      // Verify v2 engine parses migrated file cleanly and preserves every math formula & quote from v1 baseline
       const tsrcV2 = join(ROOT, 'engine/build/tsrc');
       const v2Ast = JSON.parse(execFileSync(tsrcV2, ['--stage=astjson', f], { encoding: 'utf8' }));
-      const v1Bin = getV1ReaderPath();
-      const v1Ast = JSON.parse(execFileSync(v1Bin, ['--stage=astjson', f], { encoding: 'utf8' }));
       expect(v2Ast.kind).toBe('doc');
-      expect(v1Ast.kind).toBe('doc');
+      const countSugar = (n, sg) => (n.sugar === sg ? 1 : 0) + (n.kids ?? []).reduce((a, k) => a + countSugar(k, sg), 0);
+      expect(countSugar(v2Ast, 'quote')).toBe(countSugar(v1AstBefore, 'quote'));
+      // 2 math nodes (`$x$2`, `4$xx$4`) migrated to `#math(...)` splices; all other math nodes stay math!
+      expect(countSugar(v2Ast, 'math')).toBe(countSugar(v1AstBefore, 'math') - 2);
 
       // Spot-check v2 AST preserves: quote, display math with label, 2 consecutive display eqs,
-      // splice #math("xx") after 4, adjacent $a$$b$, and literal `$$`
+      // splice #math("xx") after 4, adjacent $a$$b$, trimmed $x$, and literal `$$`
       const dump = execFileSync(tsrcV2, ['--stage=ast', f], { encoding: 'utf8' });
       expect(dump).toContain('quote');
       expect(dump).toContain('display=1 src="a + b = c" label="eq1"');
@@ -225,6 +267,8 @@ stays literal codeblock
       expect(dump).toContain('Currency $5/mo or $50/yr and adjacent ');
       expect(dump).toContain('src="a"');
       expect(dump).toContain('src="b"');
+      expect(dump).toContain('src="x"');
+      expect(dump).toContain('src="y"');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

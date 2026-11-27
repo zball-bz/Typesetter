@@ -25,6 +25,15 @@ function gitStdout(args) {
   return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim();
 }
 
+function cmakeGenArgs() {
+  try {
+    execFileSync('ninja', ['--version'], { stdio: 'ignore' });
+    return ['-G', 'Ninja'];
+  } catch {
+    return ['-G', 'Unix Makefiles'];
+  }
+}
+
 export function freezeV1Reader({ ref = 'v1-frontend-freeze' } = {}) {
   mkdirSync(FREEZE_DIR, { recursive: true });
   const targetSha = gitStdout(['rev-parse', `${ref}^{commit}`]);
@@ -38,14 +47,14 @@ export function freezeV1Reader({ ref = 'v1-frontend-freeze' } = {}) {
       execFileSync('cmake', ['--build', join(ROOT, 'engine/build'), '-j', '--target', 'tsrc'], { stdio: 'inherit' });
       builtBin = join(ROOT, 'engine/build/tsrc');
     } else if (targetSha === headSha && !dirtyEngine) {
-      execFileSync('cmake', ['-S', join(ROOT, 'engine'), '-B', join(ROOT, 'engine/build'), '-G', 'Ninja'], { stdio: 'inherit' });
+      execFileSync('cmake', ['-S', join(ROOT, 'engine'), '-B', join(ROOT, 'engine/build'), ...cmakeGenArgs()], { stdio: 'inherit' });
       execFileSync('cmake', ['--build', join(ROOT, 'engine/build'), '-j', '--target', 'tsrc'], { stdio: 'inherit' });
       builtBin = join(ROOT, 'engine/build/tsrc');
     } else {
       tempWorktree = mkdtempSync(join(tmpdir(), 'tsrc-v1-'));
       execFileSync('git', ['-C', ROOT, 'worktree', 'add', '--detach', tempWorktree, targetSha], { stdio: 'inherit' });
       const buildDir = join(tempWorktree, 'engine/build-v1');
-      execFileSync('cmake', ['-S', join(tempWorktree, 'engine'), '-B', buildDir, '-G', 'Ninja'], { stdio: 'inherit' });
+      execFileSync('cmake', ['-S', join(tempWorktree, 'engine'), '-B', buildDir, ...cmakeGenArgs()], { stdio: 'inherit' });
       execFileSync('cmake', ['--build', buildDir, '-j', '--target', 'tsrc'], { stdio: 'inherit' });
       builtBin = join(buildDir, 'tsrc');
     }

@@ -807,7 +807,8 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     if (info.error) throw new Error(`m: ${info.error}`);
     for (const d of info.diags) {
       const own = d.code === 'fragment-splice';
-      ob.diag(d.sev, own ? d.code : 'fragment-parse', own ? d.msg : `${d.code}: ${d.msg}`, d.s, d.e);
+      const [ds, de] = o.mapSpan ? o.mapSpan(d.s, d.e) : [d.s, d.e];
+      ob.diag(d.sev, own ? d.code : 'fragment-parse', own ? d.msg : `${d.code}: ${d.msg}`, ds, de);
     }
     const vals = o.vals ?? [];
     const lookup = (path) => {

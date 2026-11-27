@@ -79,6 +79,7 @@ struct CommentP {
 };
 struct BranchP {
   Span head{};
+  StrRef headText = 0;
 };
 
 // inline rules (INLINE rows): precedence and body mode per rule

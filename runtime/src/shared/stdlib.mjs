@@ -543,7 +543,13 @@ export function createStd(host) {
             if (c === 0 || rel !== prev + 1) outMap.push(c, rel);
             prev = rel;
           }
-          if (tLen > 0 && outMap.length && !(outMap.length === 2 && outMap[0] === 0 && outMap[1] === 0 && tLen === me - ms)) {
+          const endRaw = me - ms;
+          if (tLen > 0 && outMap.length) {
+            const lc = outMap[outMap.length - 2];
+            const lr = outMap[outMap.length - 1];
+            if (lr + (tLen - lc) !== endRaw) outMap.push(tLen, Math.max(lr, endRaw));
+          }
+          if (tLen > 0 && outMap.length && !(outMap.length === 2 && outMap[0] === 0 && outMap[1] === 0 && tLen === endRaw)) {
             ob.rawmap({ opId: id }, outMap);
           }
         }
@@ -575,9 +581,24 @@ export function createStd(host) {
       const text = String(slice);
       const mode = parseOpts.mode === 'inline' ? 'inline' : 'blocks';
       const scope = host.safe ? Object.create(null) : parseOpts.scope;
-      let activeLineMap = Array.isArray(parseOpts.lineMap) ? parseOpts.lineMap : null;
-      let explicitBase = typeof parseOpts.offset === 'number' && Number.isFinite(parseOpts.offset)
-        ? parseOpts.offset : undefined;
+      const sanitizeLineMap = (rawLm) => {
+        if (!Array.isArray(rawLm) || !rawLm.length) return null;
+        const clean = [];
+        for (const seg of rawLm) {
+          if (!seg || typeof seg !== 'object') return null;
+          const so = Math.floor(Number(seg.sliceOffset));
+          const doff = Math.floor(Number(seg.docOffset));
+          const len = Math.floor(Number(seg.len));
+          if (!Number.isSafeInteger(so) || so < 0 || !Number.isSafeInteger(doff) || doff < 0 ||
+              !Number.isSafeInteger(len) || len < 0) return null;
+          clean.push({ sliceOffset: so, docOffset: doff, len });
+        }
+        clean.sort((a, b) => a.sliceOffset - b.sliceOffset);
+        return clean;
+      };
+      let activeLineMap = Array.isArray(parseOpts.lineMap) ? sanitizeLineMap(parseOpts.lineMap) : null;
+      let explicitBase = typeof parseOpts.offset === 'number' && Number.isFinite(parseOpts.offset) && parseOpts.offset >= 0
+        ? Math.floor(parseOpts.offset) : undefined;
       if (!activeLineMap && explicitBase === undefined) {
         if (text === body) {
           activeLineMap = lines ? lineMap : null;
@@ -602,7 +623,12 @@ export function createStd(host) {
       const startOp = ob.nextId;
       let parsed;
       if (activeLineMap) {
-        parsed = await host.fragments([text], { scope, bases: [0] })[0];
+        const mapSpan = (ds, de) => {
+          const ms = mapSliceOffset(ds, activeLineMap);
+          const me = mapSliceOffset(de, activeLineMap);
+          return ms !== null && me !== null && me >= ms ? [ms, me] : [callSiteS, callSiteE];
+        };
+        parsed = await host.fragments([text], { scope, bases: [0], mapSpan })[0];
         remapSpansWithLineMap(startOp, activeLineMap, callSiteS, callSiteE);
       } else if (explicitBase !== undefined) {
         parsed = await host.fragments([text], { scope, bases: [explicitBase] })[0];

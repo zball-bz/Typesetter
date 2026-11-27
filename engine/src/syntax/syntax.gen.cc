@@ -421,6 +421,10 @@ void jsonAstNode(std::string& out, const AstNode* n, const SourceText& src, cons
       const BranchP& p = side<BranchP>(n);
       out += ",\"head\":";
       jsonString(out, src.slice(p.head));
+      if (p.headText) {
+      out += ",\"headText\":";
+      jsonString(out, strs.get(p.headText));
+      }
       break;
     }
   }

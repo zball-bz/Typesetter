@@ -2,11 +2,13 @@
 #include "tree_sitter/parser.h"
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 enum TokenType {
   MATH_SPAN,
   ESCAPED_DOLLAR,
   FENCE_OPEN,
+  FENCE_CLOSE,
   CODE_SPAN,
   STRONG_SPAN,
   EM_SPAN,
@@ -14,10 +16,26 @@ enum TokenType {
   QUOTE_MARKER,
 };
 
-void *tree_sitter_tsm_external_scanner_create(void) { return NULL; }
-void tree_sitter_tsm_external_scanner_destroy(void *p) { (void)p; }
-unsigned tree_sitter_tsm_external_scanner_serialize(void *p, char *b) { (void)p; (void)b; return 0; }
-void tree_sitter_tsm_external_scanner_deserialize(void *p, const char *b, unsigned n) { (void)p; (void)b; (void)n; }
+typedef struct {
+  uint8_t fence_ticks;
+} ScannerState;
+
+void *tree_sitter_tsm_external_scanner_create(void) {
+  return calloc(1, sizeof(ScannerState));
+}
+void tree_sitter_tsm_external_scanner_destroy(void *p) {
+  free(p);
+}
+unsigned tree_sitter_tsm_external_scanner_serialize(void *p, char *b) {
+  ScannerState *s = (ScannerState *)p;
+  b[0] = (char)(s ? s->fence_ticks : 0);
+  return 1;
+}
+void tree_sitter_tsm_external_scanner_deserialize(void *p, const char *b, unsigned n) {
+  ScannerState *s = (ScannerState *)p;
+  if (!s) return;
+  s->fence_ticks = (n >= 1) ? (uint8_t)b[0] : 0;
+}
 
 static inline bool is_ws(int32_t c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 static inline bool is_blank(int32_t c) { return c == ' ' || c == '\t'; }
@@ -37,10 +55,31 @@ static inline bool is_label_char(int32_t c) {
   return !is_unicode_white(c);
 }
 static inline bool is_underscore_guard(int32_t c) {
-  return is_alnum(c) || c == '<' || c == '>' || c == '+' || c == '#' || c == '-' || c == '.' || c == '/';
+  return is_alnum(c) || c == '<' || c == '>' || c == '*' || c == '+' || c == '#' || c == '-' || c == '.' || c == '/';
 }
 
-static bool scan_math_or_dollar(TSLexer *lexer, bool want_math, bool want_escaped) {
+/* Verify rest of line after closing display '$' is only blanks + optional <label> + EOL/EOF. */
+static bool valid_display_math_tail(TSLexer *lexer) {
+  bool saw_blank = false;
+  while (!lexer->eof(lexer) && is_blank(lexer->lookahead)) {
+    saw_blank = true;
+    lexer->advance(lexer, false);
+  }
+  if (lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r') return true;
+  if (!saw_blank || lexer->lookahead != '<') return false;
+  lexer->advance(lexer, false);
+  unsigned count = 0;
+  while (!lexer->eof(lexer) && is_label_char(lexer->lookahead)) {
+    lexer->advance(lexer, false);
+    count++;
+  }
+  if (count == 0 || lexer->lookahead != '>') return false;
+  lexer->advance(lexer, false);
+  while (!lexer->eof(lexer) && is_blank(lexer->lookahead)) lexer->advance(lexer, false);
+  return lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r';
+}
+
+static bool scan_math_or_dollar(TSLexer *lexer, bool at_line_start, bool want_math, bool want_escaped) {
   if (lexer->lookahead != '$') return false;
   lexer->advance(lexer, false);
   if (lexer->eof(lexer)) return false;
@@ -52,14 +91,29 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool want_math, bool want_escape
     return true;
   }
   if (!want_math) return false;
-  bool open_ws = is_blank(lexer->lookahead);
+  bool open_ws = is_ws(lexer->lookahead);
   if (open_ws) {
-    /* Display math candidate ($ ... $): requires blank after open '$', blank before close '$', >=1 non-ws inside. */
+    /* Display math ($ ... $ or multiline $\n...\n$): MUST start a line and end at EOL/optional <label>. */
+    if (!at_line_start) return false;
     bool has_non_ws = false;
     int32_t prev = lexer->lookahead;
-    while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
+    bool line_blank = false;
+    while (!lexer->eof(lexer)) {
       int32_t c = lexer->lookahead;
+      if (c == '\r') {
+        prev = c;
+        lexer->advance(lexer, false);
+        continue;
+      }
+      if (c == '\n') {
+        if (line_blank) return false; /* blank line aborts multiline display math */
+        prev = c;
+        line_blank = true;
+        lexer->advance(lexer, false);
+        continue;
+      }
       if (c == '\\') {
+        line_blank = false;
         lexer->advance(lexer, false);
         if (!lexer->eof(lexer) && lexer->lookahead != '\n') {
           prev = lexer->lookahead;
@@ -69,19 +123,22 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool want_math, bool want_escape
         continue;
       }
       if (c == '$') {
-        if (!is_blank(prev) || !has_non_ws) return false;
+        if (!is_ws(prev) || !has_non_ws) return false;
         lexer->advance(lexer, false);
         lexer->mark_end(lexer);
+        if (!valid_display_math_tail(lexer)) return false;
         lexer->result_symbol = MATH_SPAN;
         return true;
       }
-      if (!is_blank(c)) has_non_ws = true;
+      if (!is_blank(c)) {
+        has_non_ws = true;
+        line_blank = false;
+      }
       prev = c;
       lexer->advance(lexer, false);
     }
     return false;
   }
-  if (lexer->lookahead == '\n' || lexer->lookahead == '\r') return false;
   /* Inline math candidate ($expr$): Spec 01 §3.1.3 currency guard + abort on first invalid closer. */
   int32_t prev = 0;
   while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
@@ -108,13 +165,23 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool want_math, bool want_escape
   return false;
 }
 
-static bool scan_backticks(TSLexer *lexer, bool want_fence, bool want_code) {
+static bool scan_backticks(ScannerState *s, TSLexer *lexer, bool want_close, bool want_fence, bool want_code) {
   unsigned ticks = 0;
   while (lexer->lookahead == '`') {
     lexer->advance(lexer, false);
     ticks++;
   }
   if (ticks == 0) return false;
+  if (want_close && s && s->fence_ticks >= 3 && ticks >= s->fence_ticks) {
+    while (!lexer->eof(lexer) && is_blank(lexer->lookahead)) lexer->advance(lexer, false);
+    if (lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r') {
+      s->fence_ticks = 0;
+      lexer->mark_end(lexer);
+      lexer->result_symbol = FENCE_CLOSE;
+      return true;
+    }
+    return false;
+  }
   bool any_tick = false;
   while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
     if (lexer->lookahead != '`') {
@@ -134,6 +201,7 @@ static bool scan_backticks(TSLexer *lexer, bool want_fence, bool want_code) {
     }
   }
   if (want_fence && ticks >= 3 && !any_tick) {
+    if (s) s->fence_ticks = (uint8_t)(ticks > 255 ? 255 : ticks);
     lexer->mark_end(lexer);
     lexer->result_symbol = FENCE_OPEN;
     return true;
@@ -141,7 +209,8 @@ static bool scan_backticks(TSLexer *lexer, bool want_fence, bool want_code) {
   return false;
 }
 
-static bool scan_leading_space_block(TSLexer *lexer, bool want_fence, bool want_quote) {
+static bool scan_leading_space_block(ScannerState *s, TSLexer *lexer, bool want_close, bool want_fence,
+                                     bool want_quote, bool want_math, bool want_escaped) {
   unsigned spaces = 0;
   bool only_spaces = true;
   while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
@@ -149,8 +218,10 @@ static bool scan_leading_space_block(TSLexer *lexer, bool want_fence, bool want_
     else only_spaces = false;
     lexer->advance(lexer, false);
   }
-  if (want_fence && only_spaces && spaces <= 3 && lexer->lookahead == '`') {
-    return scan_backticks(lexer, true, false);
+  if (only_spaces && spaces <= 3 && lexer->lookahead == '`') {
+    if (want_close || want_fence) {
+      return scan_backticks(s, lexer, want_close, want_fence, false);
+    }
   }
   if (want_quote && lexer->lookahead == '>') {
     lexer->advance(lexer, false);
@@ -162,6 +233,9 @@ static bool scan_leading_space_block(TSLexer *lexer, bool want_fence, bool want_
     lexer->mark_end(lexer);
     lexer->result_symbol = QUOTE_MARKER;
     return true;
+  }
+  if ((want_math || want_escaped) && lexer->lookahead == '$') {
+    return scan_math_or_dollar(lexer, true, want_math, want_escaped);
   }
   return false;
 }
@@ -240,18 +314,22 @@ static bool scan_quote_marker(TSLexer *lexer) {
 }
 
 bool tree_sitter_tsm_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
-  (void)payload;
+  ScannerState *s = (ScannerState *)payload;
   const uint32_t col = lexer->get_column(lexer);
+  const bool want_close = valid_symbols[FENCE_CLOSE] && col <= 3 && s && s->fence_ticks >= 3;
   if (lexer->lookahead == '`') {
-    bool want_fence = valid_symbols[FENCE_OPEN] && col <= 3;
-    if (want_fence || valid_symbols[CODE_SPAN]) {
-      return scan_backticks(lexer, want_fence, valid_symbols[CODE_SPAN]);
+    bool want_fence = valid_symbols[FENCE_OPEN] && col <= 3 && !want_close;
+    if (want_close || want_fence || valid_symbols[CODE_SPAN]) {
+      return scan_backticks(s, lexer, want_close, want_fence, valid_symbols[CODE_SPAN]);
     }
     return false;
   }
   if (col == 0 && (lexer->lookahead == ' ' || lexer->lookahead == '\t')) {
-    if (valid_symbols[FENCE_OPEN] || valid_symbols[QUOTE_MARKER]) {
-      return scan_leading_space_block(lexer, valid_symbols[FENCE_OPEN], valid_symbols[QUOTE_MARKER]);
+    if (want_close || valid_symbols[FENCE_OPEN] || valid_symbols[QUOTE_MARKER] ||
+        valid_symbols[MATH_SPAN] || valid_symbols[ESCAPED_DOLLAR]) {
+      return scan_leading_space_block(s, lexer, want_close, valid_symbols[FENCE_OPEN] && !want_close,
+                                      valid_symbols[QUOTE_MARKER], valid_symbols[MATH_SPAN],
+                                      valid_symbols[ESCAPED_DOLLAR]);
     }
     return false;
   }
@@ -259,7 +337,7 @@ bool tree_sitter_tsm_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return scan_quote_marker(lexer);
   }
   if ((valid_symbols[MATH_SPAN] || valid_symbols[ESCAPED_DOLLAR]) && lexer->lookahead == '$') {
-    return scan_math_or_dollar(lexer, valid_symbols[MATH_SPAN], valid_symbols[ESCAPED_DOLLAR]);
+    return scan_math_or_dollar(lexer, col == 0, valid_symbols[MATH_SPAN], valid_symbols[ESCAPED_DOLLAR]);
   }
   if (valid_symbols[STRONG_SPAN] && lexer->lookahead == '*') {
     return scan_pair(lexer, '*', STRONG_SPAN);

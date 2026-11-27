@@ -7274,6 +7274,18 @@ static void unitPhase4() {
     CHECK(ind->json.find("\"kind\":\"keyword\"") != std::string::npos);
     CHECK(ind->dump.find("\"yes\"") != std::string::npos);
     CHECK(ind->dump.find("\"no\"") != std::string::npos);
+
+    // Quoted multiline control flow: cooked condition strips `> ` prefixes so generated JS is valid
+    auto qkw = compileSrc("> #if (false) [a]\n> else if (\n>   true\n> ) [b]\n> else [c]\n");
+    CHECK(qkw->doc.diags.items.empty());
+    CHECK(qkw->doc.js.js.find(">   true") == std::string::npos);
+    CHECK(qkw->doc.js.js.find("true") != std::string::npos);
+
+    // Inline first branch in a list item + deeper-indented `else [` + nested `#f[...]` keeps nested arg
+    auto lch = compileSrc("- #if (false) [a]\n    else [\n      #f[\n        hi\n      ]\n  ]\n");
+    CHECK(lch->doc.diags.items.empty());
+    CHECK(lch->dump.find("expr=\"f\"") != std::string::npos);
+    CHECK(lch->dump.find("\"hi\"") != std::string::npos);
   }
 
   // §3.1 Math `$` / `$$` / `\$` / `$$$x$` / `$$$$` / `$x$$y$` / `$ $` / currency / abort-on-first-invalid-closer / `$x$2` / `<eq>`
@@ -7297,11 +7309,47 @@ static void unitPhase4() {
     CHECK(o3->dump.find("Mid $ x $ text.") != std::string::npos);
     CHECK(o3->dump.find("display=1 src=\"E = m c^2\" label=\"eq1\"") != std::string::npos);
 
-    // Consecutive standalone display math lines stay grouped in one equations para
+    // Consecutive standalone display math lines stay grouped in one equations para (including multiline rows)
     auto o4 = compileSrc("Before.\n$ a = 1 $ <e1>\n$ b = 2 $ <e2>\nAfter.\n");
     CHECK(o4->doc.ast->kids().size() == 3);
     CHECK(o4->dump.find("display=1 src=\"a = 1\" label=\"e1\"") != std::string::npos);
     CHECK(o4->dump.find("display=1 src=\"b = 2\" label=\"e2\"") != std::string::npos);
+
+    // Single-line + multiline display math stay in one equations para for shared `&` alignment
+    auto o5 = compileSrc("$ a&=1 $ <a>\n$\nb&=2\n$ <b>\n");
+    CHECK(o5->doc.ast->kids().size() == 1);
+    CHECK(o5->dump.find("display=1 src=\"a&=1\" label=\"a\"") != std::string::npos);
+    CHECK(o5->dump.find("display=1 src=\"b&=2\" label=\"b\"") != std::string::npos);
+
+    // Display math line containing `%--` must NOT swallow following prose line
+    auto o6 = compileSrc("$ a %-- b $\nAfter --% tail.\n");
+    CHECK(o6->doc.ast->kids().size() == 2);
+    CHECK(o6->dump.find("display=1 src=\"a %-- b\"") != std::string::npos);
+    CHECK(o6->dump.find("After --% tail.") != std::string::npos);
+
+    // Inline math inside a quote must NOT cross an empty quoted line `>`
+    auto o7 = compileSrc("> $a +\n>\n> b$\n");
+    CHECK(o7->dump.find("math @[") == std::string::npos);
+
+    // Linear O(N) scaling for unclosed `$a\n` and repeated `$ a $\n` (no quadratic lookahead/recheck)
+    {
+      std::string unclosedDollars, manyDisplay;
+      unclosedDollars.reserve(8000 * 3);
+      manyDisplay.reserve(8000 * 6);
+      for (int k = 0; k < 8000; k++) {
+        unclosedDollars += "$a\n";
+        manyDisplay += "$ a $\n";
+      }
+      auto t0 = std::chrono::steady_clock::now();
+      auto ou = compileSrc(unclosedDollars);
+      auto t1 = std::chrono::steady_clock::now();
+      auto od = compileSrc(manyDisplay);
+      auto t2 = std::chrono::steady_clock::now();
+      const auto msU = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+      const auto msD = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
+      CHECK(ou->doc.ast != nullptr && msU < 500);
+      CHECK(od->doc.ast != nullptr && msD < 500);
+    }
 
     // Regression: truncated `#if` / `#if (a)` / `]\nelse` / `#if (!ok) [#{\n...\n] else if \n\n` at EOF must terminate in O(N)
     for (const char* edge : {
@@ -7312,13 +7360,15 @@ static void unitPhase4() {
     }
   }
 
-  // §3.2 Splice `#$`, removed `$` from SpliceCont, freed `;`, and complete `\` terminator table + math exemption
+  // §3.2 Splice `#$`, removed `$` from SpliceCont (incl. member chains `#obj.val$x$`), freed `;`, and `\` terminator table
   {
-    auto o1 = compileSrc("Root #$ and #$.meta and #n$x$ and #n; next.\n\nBare #$x stays prose.\n");
+    auto o1 = compileSrc("Root #$ and #$.meta and #n$x$ and #obj.val$y$ and #n; next.\n\nBare #$x stays prose.\n");
     CHECK(o1->dump.find("expr=\"$\"") != std::string::npos);
     CHECK(o1->dump.find("expr=\"$.meta\"") != std::string::npos);
     CHECK(o1->dump.find("expr=\"n\"") != std::string::npos);
     CHECK(o1->dump.find("src=\"x\"") != std::string::npos);
+    CHECK(o1->dump.find("expr=\"obj.val\"") != std::string::npos);
+    CHECK(o1->dump.find("src=\"y\"") != std::string::npos);
     CHECK(o1->dump.find("\"; next.\"") != std::string::npos);
     CHECK(o1->dump.find("expr=\"$x\"") == std::string::npos);
     CHECK(o1->dump.find("Bare #$x stays prose.") != std::string::npos);
@@ -7342,10 +7392,10 @@ static void unitPhase4() {
     CHECK(o3->dump.find("\"\\\\in S\"") != std::string::npos);
   }
 
-  // §3.3 Extended intraword emphasis, `*_bold italic_*`, non-LIFO closing, double-emphasis warning
+  // §3.3 Extended intraword emphasis (`a_*b_` guarded), `*_bold italic_*`, non-LIFO closing, double-emphasis warning
   {
-    auto o1 = compileSrc("snake_case vec<T>_ptr 2*3*4 (a+b)*c 2*(a+b) *_bold italic_* *call _init()*.\n");
-    CHECK(o1->dump.find("snake_case vec<T>_ptr 2*3*4 (a+b)*c 2*(a+b)") != std::string::npos);
+    auto o1 = compileSrc("snake_case vec<T>_ptr a_*b_ 2*3*4 (a+b)*c 2*(a+b) *_bold italic_* *call _init()*.\n");
+    CHECK(o1->dump.find("snake_case vec<T>_ptr a_*b_ 2*3*4 (a+b)*c 2*(a+b)") != std::string::npos);
     CHECK(o1->dump.find("marker=*") != std::string::npos);
     CHECK(o1->dump.find("marker=_") != std::string::npos);
     CHECK(o1->dump.find("\"bold italic\"") != std::string::npos);
@@ -7355,20 +7405,22 @@ static void unitPhase4() {
     CHECK(hasDiagCode(o2->doc.diags, "double-emphasis"));
   }
 
-  // §3.4 `@[a\,b]` StrSlice targets, `@[bad space]` rejection, PrevIdent parity, trailingLabel backslash parity
+  // §3.4 `@[a\,b]` StrSlice targets, `@[bad space]`/`@[a\u00A0b]`/`@[bad;id]` rejection, PrevIdent, trailingLabel parity
   {
-    auto o1 = compileSrc("See @[a\\,b] and @[x, y] and @[bad space] and foo#bar$x.\n\n= Title \\\\ <id1>\n\n= Title \\ <id2>\n");
+    auto o1 = compileSrc("See @[a\\,b] and @[x, y] and @[bad space] and @[a\xC2\xA0" "b] and @[bad;id] and foo#bar$x.\n\n= Title \\\\ <id1>\n\n= Title \\ <id2>\n");
     CHECK(o1->json.find("\"targets\":[\"a,b\"]") != std::string::npos);
     CHECK(o1->json.find("\"targets\":[\"x\",\"y\"]") != std::string::npos);
     CHECK(o1->dump.find("@[bad space]") != std::string::npos);
+    CHECK(o1->dump.find("@[a\xC2\xA0" "b]") != std::string::npos);
+    CHECK(o1->dump.find("@[bad;id]") != std::string::npos);
     CHECK(o1->dump.find("foo#bar") != std::string::npos);
     CHECK(o1->json.find("\"level\":1,\"label\":\"id1\"") != std::string::npos);
     CHECK(o1->json.find("\"label\":\"id2\"") == std::string::npos);
   }
 
-  // §4.2 jsArgList pure shorthand/spread/mixed/comment-before-colon + jslex regex & `#[price $5]`
+  // §4.2 jsArgList pure shorthand (incl. trailing comment)/spread/mixed/comment-before-colon + jslex regex & `#[#g("]")]`
   {
-    auto o1 = compileSrc("#!figure(src)\nCap\n#figure!\n\n#!figure(...opts)\nCap\n#figure!\n");
+    auto o1 = compileSrc("#!figure(src /* comment */)\nCap\n#figure!\n\n#!figure(...opts)\nCap\n#figure!\n");
     CHECK(!hasDiagCode(o1->doc.diags, "header-positional"));
     CHECK(!hasDiagCode(o1->doc.diags, "mixed-args"));
 
@@ -7377,6 +7429,8 @@ static void unitPhase4() {
     CHECK(hasDiagCode(o2->doc.diags, "mixed-args"));
 
     CHECK(scanJs("(re.test(/\\)/) && /}/.test('}'))", 0, true).ok);
+    CHECK(scanJs("{ if (true) /}/.test(\"}\"); }", 0, true).ok);
+    CHECK(scanJs("(x: #[#g(\"]\") ok])", 0, true).ok);
     CHECK(scanJs("({ a: #[price $5], b: #[price $10] })", 0, true).ok);
   }
 

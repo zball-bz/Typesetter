@@ -70,7 +70,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^[ ]{0,3}(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -145,7 +145,7 @@
         },
         {
           "name": "string.other.math.tsm",
-          "match": "(?<=^|[ \\t])\\$[ \\t]+(?:\\\\\\$|[^$\\n])*[ \\t]+\\$(?=[ \\t]*(?:<[^\\s<>\\[\\]@,;\\\\]+>)?[ \\t]*$)"
+          "match": "^[ \\t]*\\$[ \\t]+(?=(?:\\\\\\$|[^$\\n \\t]))(?:\\\\\\$|[^$\\n])*[ \\t]+\\$(?=[ \\t]*(?:<[^\\s<>\\[\\]@,;\\\\]+>)?[ \\t]*$)"
         },
         {
           "name": "string.other.math.tsm",
@@ -157,7 +157,7 @@
         },
         {
           "name": "markup.italic.tsm",
-          "match": "(?<![A-Za-z0-9<>+#./-])_(?![ \\t_\\n])(?:\\\\.|[^_\\n])*?(?<![ \\t\\\\])_(?![A-Za-z0-9<>+#./-])"
+          "match": "(?<![A-Za-z0-9<>*+#./-])_(?![ \\t_\\n])(?:\\\\.|[^_\\n])*?(?<![ \\t\\\\])_(?![A-Za-z0-9<>*+#./-])"
         },
         {
           "match": "(\\[[^\\]\\n]*\\])(\\([^)\\n]*\\))",
@@ -197,7 +197,7 @@
       ]
     },
     "fence-cpp-literate": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(cpp-literate))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(cpp-literate))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -206,7 +206,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -220,7 +220,7 @@
       ]
     },
     "fence-json": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(json))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(json))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -229,7 +229,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -243,7 +243,7 @@
       ]
     },
     "fence-javascript": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(javascript|js|mjs))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(javascript|js|mjs))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -252,7 +252,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -266,7 +266,7 @@
       ]
     },
     "fence-typescript": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(typescript|ts))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(typescript|ts))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -275,7 +275,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -289,7 +289,7 @@
       ]
     },
     "fence-python": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(python|py))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(python|py))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -298,7 +298,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -312,7 +312,7 @@
       ]
     },
     "fence-cpp": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(cpp|c\\+\\+|cc|c))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(cpp|c\\+\\+|cc|c))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -321,7 +321,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -335,7 +335,7 @@
       ]
     },
     "fence-rust": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(rust|rs))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(rust|rs))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -344,7 +344,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -358,7 +358,7 @@
       ]
     },
     "fence-tsm": {
-      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(tsm))(?![\\w+#.-])[^\\n]*$",
+      "begin": "^([ ]{0,3}`{3,})\\s*(?i:(tsm))(?![\\w+#.-])[^`\\n]*$",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"
@@ -367,7 +367,7 @@
           "name": "fenced_code.block.language.tsm"
         }
       },
-      "end": "^(\\1)\\s*$",
+      "end": "^[ ]{0,3}(\\1`*)\\s*$",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.markdown.tsm"

@@ -382,8 +382,9 @@ class Printer {
     if (n.kind === 'keyword') {
       let out = '';
       (n.kids ?? []).forEach((br, k) => {
-        if (k === 0) out += `#${n.str} (${br.head}) `;
-        else out += br.head ? ` else if (${br.head}) ` : ' else ';
+        const hd = br.headText ?? br.head;
+        if (k === 0) out += `#${n.str} (${hd}) `;
+        else out += hd ? ` else if (${hd}) ` : ' else ';
         out += this.bracket(br.kids ?? [], true);
       });
       return out;

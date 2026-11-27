@@ -17,7 +17,11 @@ struct JsScan {
 };
 
 namespace jslex_detail {
-enum Frame : u8 { Paren, Bracket, Brace, TmplHole, TmplLit };
+enum Frame : u8 { Paren, StmtParen, Bracket, Brace, TmplHole, TmplLit };
+
+inline bool isStmtParenKw(std::string_view w) {
+  return w == "if" || w == "while" || w == "for" || w == "with";
+}
 
 inline bool isIdentStartChar(char c) {
   return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '$';
@@ -159,9 +163,9 @@ inline u32 scanJsRegex(std::string_view src, u32 slash) {
   return 0;
 }
 
-inline i32 scanContentBracketMode(std::string_view src, u32 open, bool islandAware) {
+inline i32 scanContentBracketMode(std::string_view src, u32 open, bool islandAware, int depthLimit = 0) {
   const u32 n = (u32)src.size();
-  if (open >= n || src[open] != '[') return -1;
+  if (open >= n || src[open] != '[' || depthLimit > 32) return -1;
   int depth = 1;
   u32 p = open + 1;
   while (p < n && depth > 0) {
@@ -212,6 +216,72 @@ inline i32 scanContentBracketMode(std::string_view src, u32 open, bool islandAwa
         }
         if (cd == 0) { p = q; continue; }
       }
+      // Skip JS calls inside inline splices (`#g("]")`, `#("]")`) so interior `]` stays inside JS.
+      if (c == '#' && p + 1 < n && (src[p + 1] == '(' || isIdentStartChar(src[p + 1]))) {
+        auto skipJsParen = [&](u32 lp) -> u32 {
+          int pd = 0;
+          u32 q = lp;
+          bool inTmpl = false;
+          while (q < n) {
+            char ch = src[q];
+            if (inTmpl) {
+              if (ch == '\\' && q + 1 < n) { q += 2; continue; }
+              if (ch == '`') { inTmpl = false; q++; continue; }
+              q++;
+              continue;
+            }
+            if (ch == '\'' || ch == '"') {
+              char qt = ch;
+              q++;
+              while (q < n && src[q] != qt && src[q] != '\n') q += (src[q] == '\\' && q + 1 < n) ? 2 : 1;
+              if (q < n) q++;
+              continue;
+            }
+            if (ch == '`') { inTmpl = true; q++; continue; }
+            if (ch == '/' && q + 1 < n && src[q + 1] == '/') { while (q < n && src[q] != '\n') q++; continue; }
+            if (ch == '/' && q + 1 < n && src[q + 1] == '*') {
+              q += 2;
+              while (q + 1 < n && !(src[q] == '*' && src[q + 1] == '/')) q++;
+              q = (q + 1 < n) ? q + 2 : n;
+              continue;
+            }
+            if (ch == '#' && q + 1 < n && src[q + 1] == '[') {
+              i32 cl = scanContentBracketMode(src, q + 1, true, depthLimit + 1);
+              if (cl < 0) return 0;
+              q = (u32)cl + 1;
+              continue;
+            }
+            if (ch == '(') { pd++; q++; continue; }
+            if (ch == ')') {
+              q++;
+              if (--pd == 0) return q;
+              continue;
+            }
+            q++;
+          }
+          return 0;
+        };
+        u32 q = p + 1;
+        if (src[q] == '(') {
+          if (u32 e = skipJsParen(q)) { p = e; continue; }
+        } else {
+          if (src[q] == '$') q++;
+          else while (q < n && isIdentContChar(src[q]) && src[q] != '$') q++;
+          bool advanced = false;
+          for (;;) {
+            if (q + 1 < n && src[q] == '.' && isIdentStartChar(src[q + 1]) && src[q + 1] != '$') {
+              q += 2;
+              while (q < n && isIdentContChar(src[q]) && src[q] != '$') q++;
+              continue;
+            }
+            if (q < n && src[q] == '(') {
+              if (u32 e = skipJsParen(q)) { q = e; advanced = true; continue; }
+            }
+            break;
+          }
+          if (advanced) { p = q; continue; }
+        }
+      }
     }
     if (c == '\\' && p + 1 < n && src[p + 1] != '\n') {
       p += 2;
@@ -246,14 +316,16 @@ inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode) {
     if (i >= n || !isOpen(src[i])) { r.err = "expected bracket"; return r; }
   }
   bool regexOk = true;
+  bool prevStmtKw = false;
   while (i < n) {
     char c = src[i];
     if (!st.empty() && st.back() == TmplLit) {
       if (c == '\\') { i = std::min(n, i + 2); continue; }
-      if (c == '`') { st.pop_back(); regexOk = false; i++; goto after; }
+      if (c == '`') { st.pop_back(); regexOk = false; prevStmtKw = false; i++; goto after; }
       if (c == '$' && i + 1 < n && src[i + 1] == '{') {
         st.push_back(TmplHole);
         regexOk = true;
+        prevStmtKw = false;
         i += 2;
         continue;
       }
@@ -265,6 +337,7 @@ inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode) {
       if (close < 0) { r.err = "unterminated"; r.end = n; return r; }
       i = (u32)close + 1;
       regexOk = false;
+      prevStmtKw = false;
       goto after;
     }
     if (c == '\'' || c == '"') {
@@ -277,9 +350,10 @@ inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode) {
         i++;
       }
       regexOk = false;
+      prevStmtKw = false;
       goto after;
     }
-    if (c == '`') { st.push_back(TmplLit); i++; continue; }
+    if (c == '`') { st.push_back(TmplLit); prevStmtKw = false; i++; continue; }
     if (c == '/' && i + 1 < n && src[i + 1] == '/') {
       while (i < n && src[i] != '\n') i++;
       continue;
@@ -294,18 +368,29 @@ inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode) {
       if (u32 reEnd = scanJsRegex(src, i)) {
         i = reEnd;
         regexOk = false;
+        prevStmtKw = false;
         goto after;
       }
     }
-    if (c == '(') { st.push_back(Paren); regexOk = true; i++; continue; }
-    if (c == '[') { st.push_back(Bracket); regexOk = true; i++; continue; }
-    if (c == '{') { st.push_back(Brace); regexOk = true; i++; continue; }
+    if (c == '(') { st.push_back(prevStmtKw ? StmtParen : Paren); regexOk = true; prevStmtKw = false; i++; continue; }
+    if (c == '[') { st.push_back(Bracket); regexOk = true; prevStmtKw = false; i++; continue; }
+    if (c == '{') { st.push_back(Brace); regexOk = true; prevStmtKw = false; i++; continue; }
     if (c == ')' || c == ']' || c == '}') {
-      u8 want = c == ')' ? Paren : c == ']' ? Bracket : Brace;
-      if (!st.empty() && st.back() == want) st.pop_back();
-      else if (!st.empty() && st.back() == TmplHole && c == '}') st.pop_back();
-      else { r.err = "unbalanced bracket"; r.end = i; return r; }
-      regexOk = false;
+      bool wasStmtParen = false;
+      if (c == ')' && !st.empty() && (st.back() == Paren || st.back() == StmtParen)) {
+        wasStmtParen = (st.back() == StmtParen);
+        st.pop_back();
+      } else if (c == ']' && !st.empty() && st.back() == Bracket) {
+        st.pop_back();
+      } else if (c == '}' && !st.empty() && (st.back() == Brace || st.back() == TmplHole)) {
+        st.pop_back();
+      } else {
+        r.err = "unbalanced bracket";
+        r.end = i;
+        return r;
+      }
+      regexOk = wasStmtParen;
+      prevStmtKw = false;
       i++;
       goto after;
     }
@@ -316,7 +401,9 @@ inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode) {
     {
       u32 idEnd = 0;
       if (scanJsIdent(src, i, idEnd)) {
-        regexOk = isRegexKeyword(src.substr(i, idEnd - i));
+        std::string_view w = src.substr(i, idEnd - i);
+        regexOk = isRegexKeyword(w);
+        prevStmtKw = isStmtParenKw(w);
         i = idEnd;
         continue;
       }
@@ -324,10 +411,12 @@ inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode) {
     if (c >= '0' && c <= '9') {
       while (i < n && (isIdentContChar(src[i]) || src[i] == '.')) i++;
       regexOk = false;
+      prevStmtKw = false;
       continue;
     }
-    if (isRegexPunct(c) || c == '/') regexOk = true;
-    else if (c == '.') regexOk = false;
+    if (isRegexPunct(c) || c == '/') { regexOk = true; prevStmtKw = false; }
+    else if (c == '.') { regexOk = false; prevStmtKw = false; }
+    else if (c != ' ' && c != '\t' && c != '\r' && c != '\n') prevStmtKw = false;
     i++;
     continue;
   after:
@@ -356,15 +445,17 @@ inline void jsTokens(std::string_view src, Fn&& fn) {
   u32 i = 0;
   const u32 n = (u32)src.size();
   bool regexOk = true;
+  bool prevStmtKw = false;
   while (i < n) {
     char c = src[i];
     if (!st.empty() && st.back() == TmplLit) {
       if (c == '\\') { i = std::min(n, i + 2); continue; }
-      if (c == '`') { st.pop_back(); regexOk = false; i++; continue; }
+      if (c == '`') { st.pop_back(); regexOk = false; prevStmtKw = false; i++; continue; }
       if (c == '$' && i + 1 < n && src[i + 1] == '{') {
         st.push_back(TmplHole);
         depth++;
         regexOk = true;
+        prevStmtKw = false;
         i += 2;
         continue;
       }
@@ -376,6 +467,7 @@ inline void jsTokens(std::string_view src, Fn&& fn) {
       if (close >= 0) {
         i = (u32)close + 1;
         regexOk = false;
+        prevStmtKw = false;
         continue;
       }
     }
@@ -385,9 +477,10 @@ inline void jsTokens(std::string_view src, Fn&& fn) {
       while (i < n && src[i] != q && src[i] != '\n') i += (src[i] == '\\' && i + 1 < n) ? 2 : 1;
       if (i < n) i++;
       regexOk = false;
+      prevStmtKw = false;
       continue;
     }
-    if (c == '`') { st.push_back(TmplLit); i++; continue; }
+    if (c == '`') { st.push_back(TmplLit); prevStmtKw = false; i++; continue; }
     if (c == '/' && i + 1 < n && src[i + 1] == '/') {
       while (i < n && src[i] != '\n') i++;
       continue;
@@ -402,24 +495,34 @@ inline void jsTokens(std::string_view src, Fn&& fn) {
       if (u32 reEnd = scanJsRegex(src, i)) {
         i = reEnd;
         regexOk = false;
+        prevStmtKw = false;
         continue;
       }
     }
-    if (c == '(') { st.push_back(Paren); depth++; regexOk = true; i++; continue; }
-    if (c == '[') { st.push_back(Bracket); depth++; regexOk = true; i++; continue; }
-    if (c == '{') { st.push_back(Brace); depth++; regexOk = true; i++; continue; }
+    if (c == '(') { st.push_back(prevStmtKw ? StmtParen : Paren); depth++; regexOk = true; prevStmtKw = false; i++; continue; }
+    if (c == '[') { st.push_back(Bracket); depth++; regexOk = true; prevStmtKw = false; i++; continue; }
+    if (c == '{') { st.push_back(Brace); depth++; regexOk = true; prevStmtKw = false; i++; continue; }
     if (c == ')' || c == ']' || c == '}') {
-      u8 want = c == ')' ? Paren : c == ']' ? Bracket : Brace;
-      if (!st.empty() && st.back() == want) st.pop_back();
-      else if (!st.empty() && st.back() == TmplHole && c == '}') st.pop_back();
+      bool wasStmtParen = false;
+      if (c == ')' && !st.empty() && (st.back() == Paren || st.back() == StmtParen)) {
+        wasStmtParen = (st.back() == StmtParen);
+        st.pop_back();
+      } else if (c == ']' && !st.empty() && st.back() == Bracket) {
+        st.pop_back();
+      } else if (c == '}' && !st.empty() && (st.back() == Brace || st.back() == TmplHole)) {
+        st.pop_back();
+      }
       depth--;
-      regexOk = false;
+      regexOk = wasStmtParen;
+      prevStmtKw = false;
       i++;
       continue;
     }
     u32 idEnd = 0;
     if (scanJsIdent(src, i, idEnd)) {
-      regexOk = isRegexKeyword(src.substr(i, idEnd - i));
+      std::string_view w = src.substr(i, idEnd - i);
+      regexOk = isRegexKeyword(w);
+      prevStmtKw = isStmtParenKw(w);
       fn('i', i, idEnd, depth);
       i = idEnd;
       continue;
@@ -427,11 +530,13 @@ inline void jsTokens(std::string_view src, Fn&& fn) {
     if (c >= '0' && c <= '9') {
       while (i < n && (isIdentContChar(src[i]) || src[i] == '.')) i++;
       regexOk = false;
+      prevStmtKw = false;
       continue;
     }
     if (c == ',' || c == '=' || c == ';' || c == '.') fn('p', i, i + 1, depth);
-    if (isRegexPunct(c) || c == '/') regexOk = true;
-    else if (c == '.') regexOk = false;
+    if (isRegexPunct(c) || c == '/') { regexOk = true; prevStmtKw = false; }
+    else if (c == '.') { regexOk = false; prevStmtKw = false; }
+    else if (c != ' ' && c != '\t' && c != '\r' && c != '\n') prevStmtKw = false;
     i++;
   }
 }
@@ -621,8 +726,9 @@ inline JsArgList jsArgList(std::string_view s) {
       u32 c = skip(q, e);
       if (q > p && c < e && s[c] == ':' && !(c + 1 < e && s[c + 1] == ':')) {
         it.k = JsArgItem::Named;
-      } else if (q == e && isIdentStart(s[p]) && !jsReservedWord(s.substr(p, e - p))) {
+      } else if (c == e && q > p && isIdentStart(s[p]) && !jsReservedWord(s.substr(p, q - p))) {
         it.k = JsArgItem::Shorthand;
+        it.end = q;
         r.hasShorthand = true;
       } else {
         it.k = JsArgItem::Positional;

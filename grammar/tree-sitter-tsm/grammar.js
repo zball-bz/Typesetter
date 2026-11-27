@@ -13,6 +13,7 @@ module.exports = grammar({
     $.math_span,
     $.escaped_dollar,
     $.fence_open,
+    $.fence_close,
     $.code_span,
     $.strong,
     $.emphasis,
@@ -57,15 +58,14 @@ module.exports = grammar({
     // #{ … } statement blocks (one token, as the engine colors them)
     code_block: () => token(prec(2, re(R.stmtBlock))),
 
-    // ``` fences: external scanner enforces CommonMark backtick info guard
+    // ``` fences: external scanner enforces CommonMark backtick info guard and matching close run >= open run
     fenced_block: ($) => seq(
       field('open', alias($.fence_open, $.fence_delim)),
       token(/\r?\n/),
       repeat(seq(optional($.fence_content), token(/\r?\n/))),
-      field('close', alias($.fence_close_delim, $.fence_delim)),
+      field('close', alias($.fence_close, $.fence_delim)),
     ),
-    fence_close_delim: () => token(prec(4, /[ ]{0,3}`{3,}[ \t]*/)),
-    fence_content: () => token(prec(1, /[^`\n][^\n]*|`[^`][^\n]*|`/)),
+    fence_content: () => token(prec(1, /[^\r\n]+/)),
 
     block_comment: () => token(prec(4, re(R.comment))),
 

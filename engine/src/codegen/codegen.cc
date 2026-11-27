@@ -86,8 +86,9 @@ void collectDocDecls(const AstNode* n, const SourceText& src, const Interner& st
       }
     }
   } else if (n->kind == AstKind::Branch) {
-    Span h = side<BranchP>(n).head;
-    if (!h.empty()) collectDeclNamesFromJs(src.slice(h), false, out);
+    const BranchP& bp = side<BranchP>(n);
+    std::string_view hs = bp.headText ? strs.get(bp.headText) : src.slice(bp.head);
+    if (!hs.empty()) collectDeclNamesFromJs(hs, false, out);
   }
   for (const AstNode* k : n->kids()) collectDocDecls(k, src, strs, out);
 }
@@ -1506,6 +1507,16 @@ struct Gen {
     return done(at, aw);
   }
 
+  std::string_view branchHeadText(const AstNode* br, bool* isCooked = nullptr) const {
+    const BranchP& bp = side<BranchP>(br);
+    if (bp.headText) {
+      if (isCooked) *isCooked = true;
+      return strs->get(bp.headText);
+    }
+    if (isCooked) *isCooked = false;
+    return src->slice(bp.head);
+  }
+
   bool keyword(const AstNode* n) {
     std::string_view kw = strs->get(n->str);
     if (!n->nkids) {
@@ -1521,10 +1532,11 @@ struct Gen {
       if (isElse(head)) {
         w.u(0);
       } else {
-        std::string_view c = src->slice(head);
+        bool cooked = false;
+        std::string_view c = branchHeadText(br, &cooked);
         bool aw = jsMentions(c, "await");
         const u32 h = newHole();
-        std::string expr = appendJsWithContent(c, head.start, !clamp, br->span, aw);
+        std::string expr = appendJsWithContent(c, head.start, !clamp && !cooked, br->span, aw);
         std::string t = aw ? "async () => (\n" : "() => (\n";
         t += expr;
         t += "\n)";
@@ -1550,9 +1562,11 @@ struct Gen {
     std::vector<std::string> inner = std::move(holes);
     holes = std::move(outer);
     const Span headSpan = side<BranchP>(br).head;
-    std::string_view head = kw.empty() ? std::string_view{} : src->slice(headSpan);
+    bool cooked = false;
+    std::string_view head = kw.empty() ? std::string_view{} : branchHeadText(br, &cooked);
     a |= jsMentions(head, "await");
-    std::string headExpanded = kw.empty() ? std::string{} : appendJsWithContent(head, headSpan.start, !clamp, form->span, a);
+    std::string headExpanded =
+        kw.empty() ? std::string{} : appendJsWithContent(head, headSpan.start, !clamp && !cooked, form->span, a);
     std::vector<std::string> names;
     scopeNames(br, names);
     std::string t = a ? "async (__b) => {\n" : "(__b) => {\n";

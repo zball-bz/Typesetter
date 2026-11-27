@@ -182,6 +182,14 @@ struct InlineParser {
 
   void flushText() {
     if (buf.empty()) return;
+    if (stack.size() == 1 && onlyDisplayMath) {
+      for (char ch : buf) {
+        if (ch != '\n' && ch != ' ' && ch != '\t') {
+          onlyDisplayMath = false;
+          break;
+        }
+      }
+    }
     const Span sp = span(bufStart, bufEnd);
     AstNode* n = A.node<TextP>(AstKind::Text, sp);
     n->str = strs.intern(buf);
@@ -231,6 +239,9 @@ struct InlineParser {
   }
 
   void pushItem(AstNode* n) {
+    if (stack.size() == 1 && !(n->kind == AstKind::Call && n->sugar == SugarId::math && side<MathP>(n).display)) {
+      onlyDisplayMath = false;
+    }
     stack.back().items.push_back(n);
     prevGlyph = true;
   }
@@ -239,6 +250,7 @@ struct InlineParser {
   u32 nest() const { return depth + (u32)stack.size(); }
   bool tooDeep() const { return nest() >= kMaxNesting; }
   bool nestSaid = false;
+  bool onlyDisplayMath = true;  // O(1) tracker for standalone display-math equations paragraphs (Spec 01 §3.1)
   // a body past kMaxNesting: one error node in its place, its text unread
   std::vector<AstNode*> nestCut(u32 a, u32 b) {
     const std::string msg = "content nests more than " + std::to_string(kMaxNesting) + " deep: this body is cut";
@@ -399,21 +411,9 @@ struct InlineParser {
       i += 2;
       return;
     }
-    auto onlyDisplayMathSoFar = [&]() -> bool {
-      if (!hints.standalonePara || stack.size() != 1 || !buf.empty()) return false;
-      for (const AstNode* it : stack.back().items) {
-        if (it->kind == AstKind::Call && it->sugar == SugarId::math && side<MathP>(it).display) continue;
-        if (it->kind == AstKind::Text) {
-          std::string_view sv = strs.get(it->str);
-          bool wsOnly = true;
-          for (char ch : sv) if (ch != '\n' && ch != ' ' && ch != '\t') { wsOnly = false; break; }
-          if (wsOnly) continue;
-        }
-        return false;
-      }
-      return stack.back().items.empty() ? (!pendingSpace && !pendingBreak) : (pendingBreak && !pendingSpace);
-    };
-    const bool atDisplayStart = onlyDisplayMathSoFar();
+    const bool atDisplayStart =
+        hints.standalonePara && onlyDisplayMath && stack.size() == 1 && buf.empty() &&
+        (stack.back().items.empty() ? (!pendingSpace && !pendingBreak) : (pendingBreak && !pendingSpace));
     u32 close = 0;
     bool display = false;
     bool ok = !reverted(i) && lexMath(t, i, close, atDisplayStart, &display);
@@ -534,14 +534,22 @@ struct InlineParser {
   void pair(char c) {
     auto alnum = [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'); };
     auto uGuard = [&](char ch) {
-      return alnum(ch) || ch == '<' || ch == '>' || ch == '+' || ch == '#' || ch == '-' || ch == '.' || ch == '/';
+      return alnum(ch) || ch == '<' || ch == '>' || ch == '*' || ch == '+' || ch == '#' || ch == '-' || ch == '.' ||
+             ch == '/';
     };
     if (i > 0 && i + 1 < to) {
       const char pr = t[i - 1], nx = t[i + 1];
       if (c == '_' && uGuard(pr) && uGuard(nx)) {
-        put(c, i);
-        i++;
-        return;
+        const bool afterStarOpen =
+            pr == '*' && stack.size() > 1 && stack.back().marker == '*' && stack.back().markerPos + 1 == i;
+        const bool beforeStarClose =
+            nx == '*' && prevGlyph && !pendingSpace && !pendingBreak && stack.size() > 2 &&
+            stack.back().marker == '_' && stack[stack.size() - 2].marker == '*';
+        if (!afterStarOpen && !beforeStarClose) {
+          put(c, i);
+          i++;
+          return;
+        }
       }
       if (c == '*') {
         const bool exprStar = (alnum(pr) && alnum(nx)) ||
@@ -581,6 +589,7 @@ struct InlineParser {
                     c == '*' ? "use single *...* for strong (or \\* to escape)"
                              : "use single _..._ for emphasis (or \\_ to escape)");
         }
+        if (stack.size() == 1) onlyDisplayMath = false;
         stack.back().items.push_back(n);
         prevGlyph = true;
         i++;
@@ -621,7 +630,14 @@ struct InlineParser {
         break;
       }
       AstNode* br = A.node<BranchP>(AstKind::Branch, span(from, (u32)close + 1));
-      side<BranchP>(br).head = hasHead ? span(hs, he) : Span{};
+      if (hasHead) {
+        const Span hsp = span(hs, he);
+        side<BranchP>(br).head = hsp;
+        const std::string_view cookedHead = t.substr(hs, he - hs);
+        if (cookedHead != src.slice(hsp)) side<BranchP>(br).headText = strs.intern(cookedHead);
+      } else {
+        side<BranchP>(br).head = Span{};
+      }
       std::vector<AstNode*> body = parseBody(open + 1, (u32)close);
       // a body that is inline content keeps its edge whitespace as text does
       // — a space, or a line break (a soft break) — so iterations do not run
@@ -810,27 +826,44 @@ struct InlineParser {
   // trimmed; returns individual unescaped ids (preserving `@[a\,b]` as one target, Spec 01 §3.4).
   bool idList(u32 p, std::string& target, std::vector<std::string>& outIds, u32& end) const {
     outIds.clear();
-    std::vector<std::string> ids(1);
+    struct Part {
+      std::string s;
+      std::vector<u8> esc;  // 1 if byte came from a backslash escape
+    };
+    std::vector<Part> ids(1);
     for (; p < to && t[p] != '\n'; p++) {
       char c = t[p];
       if (c == '\\' && p + 1 < to && t[p + 1] != '\n') {
-        ids.back() += t[++p];
+        ids.back().s += t[++p];
+        ids.back().esc.push_back(1);
         continue;
       }
       if (c == ']') break;
       if (c == ',') ids.emplace_back();
-      else ids.back() += c;
+      else {
+        ids.back().s += c;
+        ids.back().esc.push_back(0);
+      }
     }
     if (p >= to || t[p] != ']') return false;
-    for (std::string& id : ids) {
+    for (Part& part : ids) {
+      const std::string& id = part.s;
       size_t a = 0, b = id.size();
-      while (a < b && (id[a] == ' ' || id[a] == '\t')) a++;
-      while (b > a && (id[b - 1] == ' ' || id[b - 1] == '\t')) b--;
+      while (a < b && !part.esc[a] && (id[a] == ' ' || id[a] == '\t')) a++;
+      while (b > a && !part.esc[b - 1] && (id[b - 1] == ' ' || id[b - 1] == '\t')) b--;
       if (b == a) continue;
-      // Spec 01 §3.4: forbid whitespace or control characters inside an @[...] identifier.
-      for (size_t q = a; q < b; q++) {
-        const unsigned char uc = (unsigned char)id[q];
-        if (uc <= 0x20 || uc == 0x7f) return false;
+      // Spec 01 §3.4: validate every unescaped character against LabelChar + Unicode whitespace
+      // (rejecting NBSP, control bytes, ';', '<', '>', '[', ']', '@', etc., while allowing escaped `\,`).
+      for (size_t q = a; q < b;) {
+        if (part.esc[q]) {
+          const unsigned char uc = (unsigned char)id[q];
+          if (uc <= 0x20 || uc == 0x7f) return false;
+          q++;
+          continue;
+        }
+        const u32 clen = labelCharAt(id, (u32)q);
+        if (!clen) return false;
+        q += clen;
       }
       std::string clean = id.substr(a, b - a);
       if (!target.empty()) target += ", ";

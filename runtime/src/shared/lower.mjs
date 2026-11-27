@@ -819,11 +819,16 @@ export class Lowering {
           const lines = await this.ka(0), s = this.u(), e = this.u();
           const fresh = env.ob.nextId;
           if (label) args = Object.assign(Object.create(null), { label }, args);
+          const { here } = env, ps = here.s, pe = here.e;
+          here.s = s;
+          here.e = e;
           this.state.nestedDepth++;
           try {
             return env.at(env.val(await env.fence(lang, args, body, off, lines, end, info)), s, e, fresh);
           } finally {
             this.state.nestedDepth--;
+            here.s = ps;
+            here.e = pe;
           }
         }
         case LOP.REGION: {

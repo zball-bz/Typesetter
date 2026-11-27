@@ -39,7 +39,9 @@ for (const req of ['constant.character.escape.tsm', 'string.other.math.tsm', 'ma
 
 // Load web-tree-sitter WASM for tsm (same artifact shipped to browsers & VS Code)
 let tsParser = null;
+let tsQuery = null;
 const tsWasm = join(HL_DIR, 'tree-sitter-tsm.wasm');
+const tsScm = join(HL_DIR, 'tsm.scm');
 const wtsJs = join(HL_DIR, 'web-tree-sitter.js');
 if (existsSync(tsWasm) && existsSync(wtsJs)) {
   const mod = await import(pathToFileURL(wtsJs).href);
@@ -47,6 +49,7 @@ if (existsSync(tsWasm) && existsSync(wtsJs)) {
   const lang = await mod.Language.load(tsWasm);
   tsParser = new mod.Parser();
   tsParser.setLanguage(lang);
+  if (existsSync(tsScm)) tsQuery = new mod.Query(lang, readFileSync(tsScm, 'utf8'));
 }
 
 const TMP = mkdtempSync(join(tmpdir(), 'tsm-parity-'));
@@ -148,12 +151,47 @@ const CASES = [
     expectTm: (src) => tmTest(tmMatchOf('entity.name.label.tsm'), '<引言>') && !tmTest(tmMatchOf('constant.other.reference.tsm'), 'user@host.com'),
   },
   {
-    name: 'splice $ boundary (#n$x$) and freed semicolon (#n; text)',
-    src: 'Value #n$x$ and #n; next.\n',
+    name: 'splice $ boundary (#n$x$ and #obj.val$x$) and freed semicolon (#n; text)',
+    src: 'Value #n$x$ and #obj.val$x$ and #n; next.\n',
     expectEng: (t) => t.some((x) => x.tag === 'function' && x.s === 6 && x.e === 8) &&
-                      t.some((x) => x.tag === 'type' && x.s === 8 && x.e === 11),
+                      t.some((x) => x.tag === 'type' && x.s === 8 && x.e === 11) &&
+                      t.some((x) => x.tag === 'function' && x.s === 16 && x.e === 24) &&
+                      t.some((x) => x.tag === 'type' && x.s === 24 && x.e === 27),
     expectTs: (ns) => ns.some((x) => x.type === 'splice_head' && x.text === '#n') &&
-                      ns.some((x) => x.type === 'math_span' && x.text === '$x$'),
+                      ns.some((x) => x.type === 'splice_head' && x.text === '#obj.val') &&
+                      ns.filter((x) => x.type === 'math_span' && x.text === '$x$').length === 2,
+  },
+  {
+    name: 'mid-paragraph display math rejected & empty $  $ rejected (all 3 frontends)',
+    src: 'Mid $ x $ text.\n\n$  $\n',
+    expectEng: (t) => !t.some((x) => x.tag === 'type'),
+    expectTs: (ns) => !ns.some((x) => x.type === 'math_span'),
+    expectTm: (src) => {
+      const disp = tmInline.find((p) => p.name === 'string.other.math.tsm' && p.match.startsWith('^['));
+      const inl = tmInline.find((p) => p.name === 'string.other.math.tsm' && p.match.includes('(?![0-9])'));
+      return !tmTest(disp.match, src) && !tmTest(inl.match, src);
+    },
+  },
+  {
+    name: 'multiline display math ($\\nx\\n$)',
+    src: '$\nx + 1\n$\n',
+    expectEng: (t) => t.some((x) => x.tag === 'type' && x.s === 0 && x.e === 9),
+    expectTs: (ns) => ns.some((x) => x.type === 'math_span' && x.s === 0 && x.e === 9),
+  },
+  {
+    name: '4-backtick fence not closed by 3-backtick line (C++ + Tree-sitter + TextMate)',
+    src: '````txt\n```\ninside\n````\n',
+    expectEng: (t) => t.some((x) => x.tag === 'keyword' && x.s === 0 && x.e === 7) &&
+                      t.some((x) => x.tag === 'keyword' && x.s === 19 && x.e === 23),
+    expectTs: (ns) => ns.some((x) => x.type === 'fenced_block' && x.s === 0 && x.e === 23),
+    expectTm: () => tm.repository.fence.end.includes('(\\1`*)'),
+  },
+  {
+    name: 'intraword a_*b_ guarded in all 3 frontends',
+    src: 'Ident a_*b_ stays literal.\n',
+    expectEng: (t) => !t.some((x) => x.tag === 'attribute'),
+    expectTs: (ns) => !ns.some((x) => x.type === 'emphasis' || x.type === 'strong'),
+    expectTm: (src) => !tmTest(tmMatchOf('markup.italic.tsm'), src),
   },
 ];
 
@@ -210,7 +248,7 @@ for (const frag of INCOMPLETE) {
   }
 }
 
-// 3. Corpus-wide WASM Tree-sitter parse smoke + structural parity across all test/fixtures/*.tsm (Spec 01 §1.3)
+// 3. Corpus-wide C++ vs Tree-sitter WASM (`tsm.scm`) byte-level range parity + TextMate checks across all test/fixtures/*.tsm (Spec 01 §1.3)
 function* walkTsm(dir) {
   for (const name of readdirSync(dir).sort()) {
     const p = join(dir, name);
@@ -219,14 +257,50 @@ function* walkTsm(dir) {
   }
 }
 let corpusFiles = 0;
-if (tsParser) {
+let corpusMatchedBytes = 0;
+let corpusTotalBytes = 0;
+if (tsParser && tsQuery) {
+  const tmLabelRe = new RegExp(tmMatchOf('entity.name.label.tsm'), 'g');
   for (const file of walkTsm(join(ROOT, 'test/fixtures'))) {
     const src = readFileSync(file, 'utf8');
+    const buf = Buffer.from(src, 'utf8');
     const tree = tsParser.parse(src);
     check(tree && tree.rootNode && tree.rootNode.type === 'document', `[corpus] failed to parse ${file}`);
+    // Build byte-level tag map from C++ engine tokens and WASM Tree-sitter `tsm.scm` captures
+    const engTags = new Map();
+    const out = execFileSync(TSRC, ['--stage=tokens', file], { encoding: 'utf8' });
+    const engLabels = [];
+    for (const line of out.split('\n')) {
+      const m = /^\[(\d+),(\d+)\) (\w+) /.exec(line);
+      if (!m) continue;
+      const s = Number(m[1]), e = Number(m[2]), tag = m[3];
+      for (let b = s; b < e; b++) engTags.set(b, tag);
+      if (tag === 'label') engLabels.push(buf.subarray(s, e).toString('utf8'));
+    }
+    const tsTags = new Map();
+    for (const cap of tsQuery.captures(tree.rootNode)) {
+      const n = cap.node;
+      const sb = Buffer.byteLength(src.slice(0, n.startIndex), 'utf8');
+      const eb = Buffer.byteLength(src.slice(0, n.endIndex), 'utf8');
+      for (let b = sb; b < eb; b++) if (!tsTags.has(b)) tsTags.set(b, cap.name);
+    }
     tree.delete();
+    for (let b = 0; b < buf.length; b++) {
+      const ch = buf[b];
+      if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) continue;
+      corpusTotalBytes++;
+      if ((engTags.get(b) ?? '') === (tsTags.get(b) ?? '')) corpusMatchedBytes++;
+    }
+    // Verify TextMate label regex matches every C++ engine `<label>` across the corpus
+    for (const lbl of engLabels) {
+      tmLabelRe.lastIndex = 0;
+      check(tmLabelRe.test(lbl), `[corpus textmate] missed label ${lbl} in ${file}`);
+    }
     corpusFiles++;
   }
+  const pct = corpusTotalBytes ? (100 * corpusMatchedBytes / corpusTotalBytes) : 100;
+  check(pct >= 95.0, `[corpus] C++ vs WASM Tree-sitter byte agreement ${pct.toFixed(1)}% < 95.0%`);
+  console.log(`check-grammar-parity: corpus byte agreement ${pct.toFixed(1)}% across ${corpusFiles} fixtures (${corpusTotalBytes} non-blank bytes)`);
 }
 
 rmSync(TMP, { recursive: true, force: true });

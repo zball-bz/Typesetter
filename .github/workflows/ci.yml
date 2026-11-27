@@ -8,6 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: configure + build (Debug, ASan/UBSan)
         run: |
           cmake -S engine -B engine/build-debug -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug
@@ -25,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: libFuzzer smoke (every decoder target, 10 s each)
         run: tools/fuzz.sh --smoke
 
@@ -34,6 +38,8 @@ jobs:
       contents: write   # failure diagnostics ride on the rolling release
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,6 +68,10 @@ jobs:
         run: node tools/lint-arch.mjs
       - name: code highlighting assets
         run: node tools/codehl-assets.mjs
+      - name: cross-frontend grammar parity (C++ / Tree-sitter / TextMate)
+        run: node tools/check-grammar-parity.mjs
+      - name: provision frozen v1 frontend reader for migration tests
+        run: node tools/v1-reader.mjs --freeze
       - name: hyphenation pattern assets
         run: node tools/hyphc.mjs --assets
       - name: typst corpus smoke
@@ -114,6 +124,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -126,6 +138,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: code highlighting assets
         run: node tools/codehl-assets.mjs
+      - name: cross-frontend grammar parity (C++ / Tree-sitter / TextMate)
+        run: node tools/check-grammar-parity.mjs
+      - name: provision frozen v1 frontend reader for migration tests
+        run: node tools/v1-reader.mjs --freeze
       - name: hyphenation pattern assets
         run: node tools/hyphc.mjs --assets
       - name: pack
