@@ -89,12 +89,12 @@ inline pid=0 "lfloor x/2 rfloor"
 inline pid=0 "lr((, n^2, ))"
   run [0,13)
     call lr [0,13)
-      sym U+0028 ord [3,4)
+      sym U+0028 open [3,4)
       run [6,9)
         attach [6,9)
           base: sym U+006E ord [6,7)
           sup: num "2" [8,9)
-      sym U+0029 ord [11,12)
+      sym U+0029 close [11,12)
 display pid=1 "(sum_(i=1)^n x_i^2) = (n (n+1))/2"
   run [0,33)
     group U+0028 U+0029 [0,20)

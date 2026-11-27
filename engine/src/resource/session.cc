@@ -8,12 +8,6 @@
 
 namespace tsr {
 
-namespace {
-size_t mathBudgetOf(size_t total) {
-  return std::min<size_t>(total, std::max<size_t>(total / 8, std::min<size_t>(total, 256u << 10)));
-}
-}  // namespace
-
 const std::vector<Answerer>& answerers() {
   static const std::vector<Answerer> rows = {
       // the engine's own language (plan P1-09; code-design §2)
@@ -28,10 +22,9 @@ const std::vector<Answerer>& answerers() {
 }
 
 Session::Session(size_t budgetBytes) : enabled(answerers().size(), true), budget_(budgetBytes) {
-  breakMemo.setBudget(budgetBytes / 4);
-  const size_t mb = mathBudgetOf(budgetBytes);
-  mathFonts.setBudget(mb);
-  mathCache.setBudget(mb);
+  breakMemo.setBudget(budget_ / 4);
+  mathFonts.setBudget(budget_ / 8);
+  mathCache.setBudget(budget_ / 8);
 }
 
 bool Session::configure(std::string_view json) {
@@ -39,11 +32,10 @@ bool Session::configure(std::string_view json) {
   JsonReader rd;
   if (!rd.parse(json, v) || v.t != JsonValue::T::Obj) return false;
   if (const JsonValue* b = v.get("budgetBytes"); b && b->t == JsonValue::T::Num && std::isfinite(b->num) && b->num > 0) {
-    budget_ = (size_t)std::min<double>(b->num, (double)(1ull << 30));
+    budget_ = (size_t)std::clamp<double>(std::floor(b->num), 1.0, (double)(1ull << 30));
     breakMemo.setBudget(budget_ / 4);
-    const size_t mb = mathBudgetOf(budget_);
-    mathFonts.setBudget(mb);
-    mathCache.setBudget(mb);
+    mathFonts.setBudget(budget_ / 8);
+    mathCache.setBudget(budget_ / 8);
   }
   if (const JsonValue* a = v.get("answerers"); a && a->t == JsonValue::T::Obj)
     for (size_t i = 0; i < answerers().size(); i++)

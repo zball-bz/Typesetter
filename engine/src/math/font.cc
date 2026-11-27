@@ -282,13 +282,19 @@ void MathFontCache::evict() {
     index_.erase(tail.key);
     lru_.pop_back();
   }
+  if (lru_.empty() && bytes() > budgetBytes_) decltype(index_)().swap(index_);
 }
 
 std::shared_ptr<const OwnedMathFont> MathFontCache::load(std::string_view tsmf, std::string& err) {
   const Key128 key = hash128(tsmf);
-  if (auto it = index_.find(key); it != index_.end() && it->second->blobSize == tsmf.size()) {
-    lru_.splice(lru_.begin(), lru_, it->second);
-    return it->second->font;
+  if (auto it = index_.find(key); it != index_.end()) {
+    if (it->second->blobSize == tsmf.size()) {
+      lru_.splice(lru_.begin(), lru_, it->second);
+      return it->second->font;
+    }
+    bytes_ = bytes_ >= it->second->bytes ? bytes_ - it->second->bytes : 0;
+    lru_.erase(it->second);
+    index_.erase(it);
   }
   auto o = std::make_shared<OwnedMathFont>();
   if (!MathFontRegistry::decode(tsmf, *o, err)) return nullptr;

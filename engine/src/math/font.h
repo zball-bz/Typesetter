@@ -150,7 +150,7 @@ class MathFontCache {
     budgetBytes_ = bytes;
     evict();
   }
-  size_t bytes() const { return bytes_ + index_.bucket_count() * sizeof(void*); }
+  size_t bytes() const { return bytes_ + (index_.bucket_count() <= 1 ? 0 : index_.bucket_count() * sizeof(void*)); }
   size_t size() const { return lru_.size(); }
   void clear();
   std::shared_ptr<const OwnedMathFont> load(std::string_view tsmf, std::string& err);

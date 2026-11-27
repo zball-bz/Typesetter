@@ -1,6 +1,7 @@
 #include "ir.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstdio>
 #include <functional>
 
@@ -225,7 +226,7 @@ struct Parser {
 
   bool budgetExceeded() const { return nodeCount >= kMaxMathNodes; }
   bool takeNode(u32 lo, u32 hi) {
-    if (++nodeCount >= kMaxMathNodes) {
+    if (budgetExceeded() || ++nodeCount >= kMaxMathNodes) {
       noteLimit(lo, hi);
       return false;
     }
@@ -294,19 +295,33 @@ struct Parser {
     sub.depth = depth;
     sub.nodeCount = nodeCount;
     sub.limitWarned = limitWarned;
+    sub.limitErr = limitErr;
     sub.advance();
     MNode* run = sub.parseRun();
-    while (sub.tok.k != Tok::End && !sub.budgetExceeded()) {
+    while (sub.tok.k != Tok::End && !sub.budgetExceeded() && run != sub.limitErr) {
       const u32 at = sub.tok.pos;
       sub.err(at, at + 1, "unexpected closing bracket");
-      run->kids.push_back(sub.error(at, at + 1));
+      MNode* errLeaf = sub.error(at, at + 1);
+      if (errLeaf == sub.limitErr) {
+        run = sub.limitErr;
+        break;
+      }
+      run->kids.push_back(errLeaf);
       sub.advance();
       MNode* more = sub.parseRun();
-      if (more != sub.limitErr)
-        for (MNode* k : more->kids) run->kids.push_back(k);
+      if (more == sub.limitErr || sub.budgetExceeded()) {
+        run = sub.limitErr;
+        break;
+      }
+      for (MNode* k : more->kids) run->kids.push_back(k);
     }
     nodeCount = sub.nodeCount;
-    if (sub.limitWarned) noteLimit(a, b);
+    if (!limitErr) limitErr = sub.limitErr;
+    if (sub.limitWarned) {
+      limitWarned = true;
+      while (tok.k != Tok::End) advance();
+    }
+    if (run == limitErr || budgetExceeded()) return limitLeaf(a, b);
     run->lo = a;
     run->hi = b;
     return run;
@@ -317,28 +332,7 @@ struct Parser {
     if (diags && !limitWarned) diags->push_back({sev, code, lo, hi, std::move(msg)});
   }
   MNode* mk(MNode::K k, u32 lo = 0, u32 hi = 0) {
-    if (budgetExceeded()) return limitLeaf(lo, hi);
-    if (++nodeCount >= kMaxMathNodes) {
-      noteLimit(lo, hi);
-      if (!limitErr) {
-        limitErr = arena.make<MNode>();
-        limitErr->k = MNode::Error;
-        limitErr->lo = lo;
-        limitErr->hi = hi;
-        limitErr->cls = kOrd;
-        limitErr->txt = "formula too complex";
-        limitErr->textFont = true;
-      }
-      if (k == MNode::Run || k == MNode::Rows || k == MNode::Call || k == MNode::Frac || k == MNode::Group ||
-          k == MNode::Attach) {
-        MNode* n = arena.make<MNode>();
-        n->k = k;
-        n->lo = lo;
-        n->hi = hi;
-        return n;
-      }
-      return limitErr;
-    }
+    if (!takeNode(lo, hi)) return limitLeaf(lo, hi);
     MNode* n = arena.make<MNode>();
     n->k = k;
     n->lo = lo;
@@ -347,6 +341,7 @@ struct Parser {
   }
   MNode* atom(u32 cp, u8 cls, u8 flags, u32 lo, u32 hi) {
     MNode* n = mk(MNode::Sym, lo, hi);
+    if (n == limitErr) return n;
     n->cp = cp;
     n->cls = cls;
     n->flags = flags;
@@ -355,6 +350,7 @@ struct Parser {
   // an Error leaf: the source slice [lo, hi), set as text
   MNode* error(u32 lo, u32 hi) {
     MNode* n = mk(MNode::Error, lo, hi);
+    if (n == limitErr) return n;
     std::string_view v = lex.s.substr(lo, hi > lo ? hi - lo : 0);
     while (!v.empty() && (v.back() == ' ' || v.back() == '\t' || v.back() == '\n')) v.remove_suffix(1);
     n->txt = std::string(v);
@@ -430,11 +426,11 @@ struct Parser {
   }
 
   // one full expression run; stops at End / Close (caller consumes).
-  // Factors nest at most 256 deep: deeper source is one error leaf (the
-  // fuzzers' stack bound)
+  // Factors nest at most kMaxMathDepth deep: deeper source is one error leaf
   MNode* parseRun() {
     if (budgetExceeded()) return limitLeaf(tok.pos, tok.pos);
     MNode* run = mk(MNode::Run, tok.pos);
+    if (run == limitErr) return run;
     while (!runEnds() && !budgetExceeded()) parseMolecule(run->kids);
     run->hi = tok.pos;
     scopes(run);
@@ -465,9 +461,13 @@ struct Parser {
     }
     MNode* f = parseFactor(&items);
     if (!f) return;
+    if (f == limitErr) {
+      items.push_back(f);
+      return;
+    }
     f = attachPostfix(f);
     int chain = 0;
-    while (tok.k == Tok::Slash && !budgetExceeded()) {
+    while (tok.k == Tok::Slash && !budgetExceeded() && f != limitErr) {
       if (++chain > kMaxMathDepth) {
         f = limitLeaf(f->lo, tok.end);
         break;
@@ -479,12 +479,16 @@ struct Parser {
         err(slash, slash + 1, "missing denominator");
         rhs = error(slash, slash + 1);
       }
-      rhs = attachPostfix(rhs);
-      if (budgetExceeded()) {
+      if (rhs != limitErr) rhs = attachPostfix(rhs);
+      if (budgetExceeded() || rhs == limitErr) {
         f = limitLeaf(f->lo, tok.pos);
         break;
       }
       MNode* fr = mk(MNode::Frac, f->lo, rhs->hi);
+      if (fr == limitErr) {
+        f = fr;
+        break;
+      }
       fr->a = shed(f);
       fr->b = shed(rhs);
       fr->cls = kOrd;
@@ -498,9 +502,10 @@ struct Parser {
   MNode* shed(MNode* f) { return f->k == MNode::Group && f->openCp == '(' && f->closeCp == ')' ? f->a : f; }
 
   MNode* attachPostfix(MNode* f) {
+    if (!f || f == limitErr) return f;
     int chain = 0;
     for (;;) {
-      if (budgetExceeded()) break;
+      if (budgetExceeded() || f == limitErr) break;
       if (tok.k == Tok::Sup || tok.k == Tok::Sub) {
         if (++chain > kMaxMathDepth) return limitLeaf(f->lo, tok.end);
         const bool isSup = tok.k == Tok::Sup;
@@ -512,9 +517,10 @@ struct Parser {
           arg = error(at, at + 1);
         }
         arg = shed(arg);
-        if (budgetExceeded()) return limitLeaf(f->lo, tok.pos);
+        if (budgetExceeded() || arg == limitErr) return limitLeaf(f->lo, tok.pos);
         if (f->k != MNode::Attach) {
           MNode* sc = mk(MNode::Attach, f->lo);
+          if (sc == limitErr) return sc;
           sc->a = f;
           sc->cls = f->cls;
           f = sc;
@@ -527,9 +533,11 @@ struct Parser {
         } else if (slot) {
           // a second script of the same kind: an error leaf after the base
           err(at, arg->hi > at ? arg->hi : at + 1, "double script");
+          MNode* errLeaf = error(at, tok.k == Tok::End ? (u32)lex.s.size() : tok.pos);
           MNode* r = mk(MNode::Run, f->lo);
+          if (r == limitErr || errLeaf == limitErr) return limitLeaf(f->lo, tok.pos);
           r->kids.push_back(f);
-          r->kids.push_back(error(at, tok.k == Tok::End ? (u32)lex.s.size() : tok.pos));
+          r->kids.push_back(errLeaf);
           r->cls = f->cls;
           f = r;
           continue;
@@ -546,8 +554,9 @@ struct Parser {
         // as one atom (a `!` touching a relation negates it instead: !=)
         MNode* bang = atom('!', kOrd, 0, tok.pos, tok.end);
         advance();
-        if (budgetExceeded()) return limitLeaf(f->lo, tok.pos);
+        if (budgetExceeded() || bang == limitErr) return limitLeaf(f->lo, tok.pos);
         MNode* r = mk(MNode::Run, f->lo, bang->hi);
+        if (r == limitErr) return r;
         r->kids.push_back(f);
         r->kids.push_back(bang);
         r->cls = kOrd;
@@ -558,18 +567,22 @@ struct Parser {
         if (++chain > kMaxMathDepth) return limitLeaf(f->lo, tok.end);
         MNode* prime = atom(0x2032, kOrd, 0, tok.pos, tok.end);
         advance();
-        if (budgetExceeded()) return limitLeaf(f->lo, tok.pos);
+        if (budgetExceeded() || prime == limitErr) return limitLeaf(f->lo, tok.pos);
         if (f->k != MNode::Attach) {
           MNode* sc = mk(MNode::Attach, f->lo);
+          if (sc == limitErr) return sc;
           sc->a = f;
           sc->cls = f->cls;
           f = sc;
         }
         if (!f->sup) {
-          f->sup = mk(MNode::Run, prime->lo);
+          MNode* sr = mk(MNode::Run, prime->lo);
+          if (sr == limitErr) return sr;
+          f->sup = sr;
           f->primeSup = true;
         } else if (f->sup->k != MNode::Run) {
           MNode* r = mk(MNode::Run, f->sup->lo);
+          if (r == limitErr) return r;
           r->kids.push_back(f->sup);
           f->sup = r;
         }
@@ -592,41 +605,51 @@ struct Parser {
       explicit Depth(int& x) : d(++x) {}
       ~Depth() { --d; }
     } guard(depth);
-    if (depth > 256 && tok.k != Tok::End && tok.k != Tok::Close) {
-      while (tok.k != Tok::End) advance();
+    if (depth > kMaxMathDepth && tok.k != Tok::End && tok.k != Tok::Close) {
       err(lo, (u32)lex.s.size(), "formula nested too deeply");
-      return error(lo, (u32)lex.s.size());
+      limitWarned = true;
+      nodeCount = kMaxMathNodes;
+      while (tok.k != Tok::End) advance();
+      return limitLeaf(lo, (u32)lex.s.size());
     }
     switch (tok.k) {
       case Tok::Num: {
-        MNode* n = mk(MNode::Num, lo, hi);
-        n->txt = tok.text;
-        n->cls = kOrd;
+        std::string numTxt = tok.text;
         advance();
+        MNode* n = mk(MNode::Num, lo, hi);
+        if (n == limitErr) return n;
+        n->txt = std::move(numTxt);
+        n->cls = kOrd;
         return n;
       }
       case Tok::Word:
         return parseWord(items);
       case Tok::Param: {
-        MNode* n = mk(MNode::Param, lo, hi);
-        n->txt = tok.text;
+        std::string pTxt = tok.text;
         advance();
+        MNode* n = mk(MNode::Param, lo, hi);
+        if (n == limitErr) return n;
+        n->txt = std::move(pTxt);
         return n;
       }
       case Tok::Quote:
       case Tok::TextHole: {  // a string hole is quoted text (plan P2-15)
+        std::string qTxt = tok.text;
+        advance();
         MNode* n = mk(MNode::Text, lo, hi);
-        n->txt = tok.text;
+        if (n == limitErr) return n;
+        n->txt = std::move(qTxt);
         n->cls = kOrd;
         n->textFont = true;
-        advance();
         return n;
       }
       case Tok::ErrorHole: {  // a failed hole: its message, set as text
-        MNode* n = mk(MNode::Error, lo, hi);
-        n->txt = "\xE2\x9A\xA0 " + tok.text;
-        n->textFont = true;
+        std::string eTxt = tok.text;
         advance();
+        MNode* n = mk(MNode::Error, lo, hi);
+        if (n == limitErr) return n;
+        n->txt = "\xE2\x9A\xA0 " + eTxt;
+        n->textFont = true;
         return n;
       }
       case Tok::Hole: {
@@ -634,6 +657,7 @@ struct Parser {
         // otherwise its atoms join the run (TeX macro semantics)
         advance();
         MNode* run = isolated(lo + 1, hi > lo + 1 ? hi - 1 : lo + 1);
+        if (run == limitErr || budgetExceeded()) return limitLeaf(lo, hi);
         if (items && tok.k != Tok::Sup && tok.k != Tok::Sub && tok.k != Tok::Prime && tok.k != Tok::Slash &&
             !run->kids.empty()) {
           for (size_t i = 0; i + 1 < run->kids.size(); i++) items->push_back(run->kids[i]);
@@ -656,6 +680,7 @@ struct Parser {
         const u32 open = tok.cp;
         advance();
         MNode* inner = parseRun();
+        if (inner == limitErr || budgetExceeded()) return limitLeaf(lo, tok.pos);
         u32 close = 0;
         if (tok.k == Tok::Close) {
           close = tok.cp;  // mixed delimiters are fine: [0, 1) intervals
@@ -665,6 +690,7 @@ struct Parser {
         }
         midOf(inner);
         MNode* g = mk(MNode::Group, lo, tok.pos);
+        if (g == limitErr) return g;
         g->a = inner;
         g->openCp = open;
         g->closeCp = close;
@@ -726,6 +752,7 @@ struct Parser {
       if (d->k == MathDeclRow::Symbol) return atom(d->cp, d->cls, 0, wpos, wend);
       if (d->k == MathDeclRow::Op) {
         MNode* n = mk(MNode::Text, wpos, wend);
+        if (n == limitErr) return n;
         n->txt = w;
         n->cls = kOp;
         n->flags = d->flags;
@@ -740,6 +767,7 @@ struct Parser {
     // (plan P3-24) a row without parameters is a constant: thin, quad
     if (row && row->params.empty() && row->prim == Prim::None && row->body) {
       MNode* c = mk(MNode::Call, wpos, wend);
+      if (c == limitErr) return c;
       c->txt = row->name;
       return bind(expand(*row, c));
     }
@@ -751,6 +779,7 @@ struct Parser {
             "math-implicit-name");
       if (e->flags & kFlagTextOp) {
         MNode* n = mk(MNode::Text, wpos, wend);
+        if (n == limitErr) return n;
         n->txt = w;
         n->cls = kOp;
         n->flags = e->flags;
@@ -765,7 +794,12 @@ struct Parser {
     // ab/c is italic ab over c
     if (w.size() > 1 && (!items || tok.k == Tok::Slash)) {
       MNode* run = mk(MNode::Run, wpos, wend);
-      for (u32 i = 0; i < w.size(); i++) run->kids.push_back(atom((u8)w[i], kOrd, 0, wpos + i, wpos + i + 1));
+      if (run == limitErr) return run;
+      for (u32 i = 0; i < w.size(); i++) {
+        MNode* ch = atom((u8)w[i], kOrd, 0, wpos + i, wpos + i + 1);
+        if (ch == limitErr) return ch;
+        run->kids.push_back(ch);
+      }
       return run;
     }
     // an unknown multi-letter word (or a function name without its '(') is
@@ -780,6 +814,7 @@ struct Parser {
         err(wpos, wend, "'" + w + "' is no known name: set upright as an operator name (declare it with $.math.op, or quote it)",
             Sev::Info, "math-implicit-name");
       MNode* n = mk(MNode::Text, wpos, wend);
+      if (n == limitErr) return n;
       n->txt = w;
       n->cls = kOp;
       n->textFont = true;
@@ -798,18 +833,22 @@ struct Parser {
       Lexer la = lex;
       const Tok nt = la.next();
       if (nt.k == Tok::Close || nt.k == Tok::End) {
-        MNode* p = mk(MNode::Param, tok.pos, tok.end);
-        p->txt = tok.text;
+        std::string pTxt = tok.text;
+        const u32 plo = tok.pos, phi = tok.end;
         advance();
+        MNode* p = mk(MNode::Param, plo, phi);
+        if (p == limitErr) return p;
+        p->txt = std::move(pTxt);
         return p;
       }
     }
     MNode* rows = mk(MNode::Rows, tok.pos);
     MNode* row = mk(MNode::Run, tok.pos);
     MNode* cell = mk(MNode::Run, tok.pos);
-    if (rows->k != MNode::Rows || row->k != MNode::Run || cell->k != MNode::Run)
+    if (rows == limitErr || row == limitErr || cell == limitErr)
       return limitLeaf(tok.pos, tok.pos);
     auto endCell = [&] {
+      if (cell == limitErr || row == limitErr) return;
       cell->hi = tok.pos;
       scopes(cell);
       row->kids.push_back(cell);
@@ -817,6 +856,7 @@ struct Parser {
     };
     auto endRow = [&] {
       endCell();
+      if (row == limitErr || rows == limitErr) return;
       row->hi = tok.pos;
       rows->kids.push_back(row);
       row = mk(MNode::Run, tok.pos);
@@ -824,19 +864,22 @@ struct Parser {
     while (!runEnds() && !budgetExceeded()) {
       if (atSemicolon()) {
         endRow();
-        if (row->k != MNode::Run || cell->k != MNode::Run) break;
+        if (row == limitErr || cell == limitErr || budgetExceeded()) break;
         advance();
         cell->lo = row->lo = tok.pos;
       } else if (tok.k == Tok::Amp || (cells && atComma())) {
         endCell();
-        if (cell->k != MNode::Run) break;
+        if (cell == limitErr || budgetExceeded()) break;
         advance();
         cell->lo = tok.pos;
       } else {
         parseMolecule(cell->kids);
       }
     }
-    if (!budgetExceeded() && (!cell->kids.empty() || !row->kids.empty() || rows->kids.empty())) endRow();
+    if (!budgetExceeded() && cell != limitErr && row != limitErr && rows != limitErr &&
+        (!cell->kids.empty() || !row->kids.empty() || rows->kids.empty()))
+      endRow();
+    if (rows == limitErr || budgetExceeded()) return limitLeaf(rows->lo, tok.pos);
     rows->hi = tok.pos;
     return rows;
   }
@@ -849,43 +892,56 @@ struct Parser {
       const u32 lo = tok.pos, hi = tok.end;
       MNode* n = nullptr;
       if (tok.k == Tok::Param) {  // a template's #d: the symbol it will be given (plan P3-29)
-        n = mk(MNode::Param, lo, hi);
-        n->txt = tok.text;
+        std::string pTxt = tok.text;
         advance();
+        n = mk(MNode::Param, lo, hi);
+        if (n != limitErr) n->txt = std::move(pTxt);
         return n;
       }
       if (tok.k == Tok::Open || tok.k == Tok::Close || tok.k == Tok::Chr) {
-        const SymbolInfo* e = MathDict::byCp(tok.cp);
-        n = atom(tok.cp, kOrd, e ? e->flags : 0, lo, hi);
+        if (tok.cp != 0) {
+          const SymbolInfo* e = MathDict::byCp(tok.cp);
+          const u8 cls = e ? e->cls : (tok.k == Tok::Open ? kOpen : tok.k == Tok::Close ? kClose : kOrd);
+          n = atom(tok.cp, cls, e ? e->flags : 0, lo, hi);
+        }
       } else if (tok.k == Tok::Op) {
-        n = atom(tok.op->cp, tok.op->cls, tok.op->flags, lo, hi);
+        if (tok.op && tok.op->cp != 0) n = atom(tok.op->cp, tok.op->cls, tok.op->flags, lo, hi);
       } else if (tok.k == Tok::Word) {
         u32 cp;
         u8 cls, flags = 0;
         if (symbolOf(tok.text, cp, cls, &flags) && cp != 0) n = atom(cp, cls, flags, lo, hi);
       }
-      if (n) advance();
+      if (n && n != limitErr) advance();
       return n;
     }
     if (kind == SlotKind::Ident || kind == SlotKind::Align || kind == SlotKind::Keyword) {
       if (tok.k == Tok::Word) {
-        MNode* n = mk(MNode::Text, tok.pos, tok.end);
-        n->txt = tok.text;
+        std::string wTxt = tok.text;
+        const u32 lo = tok.pos, hi = tok.end;
         advance();
+        MNode* n = mk(MNode::Text, lo, hi);
+        if (n == limitErr) return n;
+        n->txt = std::move(wTxt);
         return n;
       }
       if (tok.k == Tok::Param) {
-        MNode* n = mk(MNode::Param, tok.pos, tok.end);
-        n->txt = tok.text;
+        std::string pTxt = tok.text;
+        const u32 lo = tok.pos, hi = tok.end;
         advance();
+        MNode* n = mk(MNode::Param, lo, hi);
+        if (n == limitErr) return n;
+        n->txt = std::move(pTxt);
         return n;
       }
     }
     if (kind == SlotKind::Num) {
       if (tok.k == Tok::Param) {
-        MNode* n = mk(MNode::Param, tok.pos, tok.end);
-        n->txt = tok.text;
+        std::string pTxt = tok.text;
+        const u32 lo = tok.pos, hi = tok.end;
         advance();
+        MNode* n = mk(MNode::Param, lo, hi);
+        if (n == limitErr) return n;
+        n->txt = std::move(pTxt);
         return n;
       }
       if ((tok.k == Tok::Op && tok.op->cp == 0x2212) || (tok.k == Tok::Chr && tok.cp == '-')) {
@@ -895,10 +951,13 @@ struct Parser {
           MNode* arg = mk(MNode::Run, tok.pos);
           const u32 lo = tok.pos;
           advance();
-          MNode* n = mk(MNode::Num, lo, tok.end);
-          n->txt = "-" + tok.text;
-          n->cls = kOrd;
+          std::string numTxt = "-" + tok.text;
+          const u32 hi = tok.end;
           advance();
+          MNode* n = mk(MNode::Num, lo, hi);
+          if (arg == limitErr || n == limitErr) return limitLeaf(lo, tok.pos);
+          n->txt = std::move(numTxt);
+          n->cls = kOrd;
           arg->kids.push_back(n);
           arg->hi = tok.pos;
           return arg;
@@ -906,6 +965,7 @@ struct Parser {
       }
     }
     MNode* arg = mk(MNode::Run, tok.pos);
+    if (arg == limitErr) return arg;
     while (!runEnds() && !atComma() && !budgetExceeded()) parseMolecule(arg->kids);
     arg->hi = tok.pos;
     return arg;
@@ -931,6 +991,7 @@ struct Parser {
     advance();  // '('
     if (budgetExceeded()) return limitLeaf(lo, tok.pos);
     MNode* call = mk(MNode::Call, lo);
+    if (call == limitErr) return call;
     call->txt = row.name;
     call->prim = row.prim;
     std::vector<MNode*> args(row.params.size(), nullptr);
@@ -965,6 +1026,7 @@ struct Parser {
         err(at, end > at ? end : at + 1, "'" + row.name + "' expects a symbol here");
         arg = error(at, end);
       }
+      if (arg == limitErr || budgetExceeded()) return limitLeaf(lo, tok.pos);
       if (slot >= 0 && args[slot]) {
         err(at, tok.pos > at ? tok.pos : at + 1, "'" + row.name + "': '" + row.params[slot].name + "' given twice",
             Sev::Warning, "math-arity");
@@ -977,6 +1039,7 @@ struct Parser {
       }
       break;
     }
+    if (budgetExceeded()) return limitLeaf(lo, tok.pos);
     const u32 extraHi = tok.pos;
     if (tok.k == Tok::Close && tok.cp == ')') advance();
     else err(lo, tok.pos, "unclosed call '" + row.name + "'");
@@ -986,6 +1049,7 @@ struct Parser {
         err(lo, call->hi, "'" + row.name + "' is missing its argument '" + row.params[i].name + "'", Sev::Warning,
             "math-arity");
         args[i] = error(call->hi, call->hi);
+        if (args[i] == limitErr || budgetExceeded()) return limitLeaf(lo, call->hi);
       }
     while (!args.empty() && !args.back()) args.pop_back();
     call->kids = args;
@@ -994,9 +1058,12 @@ struct Parser {
     if (!extra) return bound;
     err((u32)extraLo, extraHi, "'" + row.name + "' takes " + std::to_string(row.params.size()) + " argument(s)",
         Sev::Warning, "math-arity");
+    if (budgetExceeded()) return limitLeaf(lo, call->hi);
+    MNode* errNode = error((u32)extraLo, extraHi);
     MNode* r = mk(MNode::Run, lo, call->hi);
+    if (r == limitErr || errNode == limitErr) return limitLeaf(lo, call->hi);
     r->kids.push_back(bound);
-    r->kids.push_back(error((u32)extraLo, extraHi));
+    r->kids.push_back(errNode);
     r->cls = kOrd;
     return r;
   }
@@ -1091,10 +1158,12 @@ struct Parser {
           }
           const u32 cp = utf8Next(n->txt, i);
           MNode* k = mk(MNode::Sym, n->lo, n->hi);
-          if (k->k == MNode::Sym) {
-            k->cp = MathDict::variant(alphabet, cp);
-            k->cls = MathDict::classOfCp(cp);
+          if (k == limitErr) {
+            kids.push_back(k);
+            break;
           }
+          k->cp = MathDict::variant(alphabet, cp);
+          k->cls = MathDict::classOfCp(cp);
           kids.push_back(k);
         }
         n->k = MNode::Run;
@@ -1141,8 +1210,8 @@ struct Parser {
         const std::string_view m = n->kids.size() > 1 ? identOf(n->kids[1]) : std::string_view{};
         MNode* op = body && body->k == MNode::Run && body->kids.size() == 1 ? body->kids[0] : body;
         if (m != "limits" && m != "scripts") bad("mode", m);
-        else if (op && m == "limits") op->flags |= kFlagLimitsAlways | kFlagLimits;
-        else if (op) op->flags &= (u8)~(kFlagLimitsAlways | kFlagLimits);
+        else if (op && op != limitErr && m == "limits") op->flags |= kFlagLimitsAlways | kFlagLimits;
+        else if (op && op != limitErr) op->flags &= (u8)~(kFlagLimitsAlways | kFlagLimits);
         return body ? body : n;
       }
       case Prim::Lr:
@@ -1173,12 +1242,15 @@ struct Parser {
         // below —, tl and bl before it
         auto slot = [&](size_t i) { return i < n->kids.size() ? n->kids[i] : nullptr; };
         MNode* base = slot(0) ? slot(0) : mk(MNode::Run, n->lo, n->lo);
+        if (base == limitErr || budgetExceeded()) return limitLeaf(n->lo, n->hi);
         if (base->k == MNode::Run && base->kids.size() == 1) base = base->kids[0];  // (its limits mode is its own)
         MNode *t = slot(1), *b = slot(2), *tr = slot(5), *br = slot(6);
         MNode* at = mk(MNode::Attach, n->lo, n->hi);
+        if (at == limitErr) return at;
         at->a = base;
         if ((t || b) && (tr || br)) {
           MNode* lim = mk(MNode::Attach, n->lo, n->hi);
+          if (lim == limitErr) return lim;
           lim->a = base;
           lim->sup = t;
           lim->sub = b;
@@ -1354,7 +1426,11 @@ void dumpNode(std::string& out, const MNode* n, int depth, const char* role = nu
     case MNode::Group: appendf(out, "group U+%04X U+%04X", n->openCp, n->closeCp); break;
     case MNode::Call: appendf(out, "call %s", n->txt.c_str()); break;
     case MNode::Param: appendf(out, "param #%s", n->txt.c_str()); break;
-    case MNode::Error: out += "error \"" + n->txt + "\""; break;
+    case MNode::Error:
+      out += "error \"" + n->txt + "\"";
+      if (n->hi > n->lo) appendf(out, " [%u,%u)", n->lo, n->hi);
+      out += "\n";
+      return;
     case MNode::Align: out += "align"; break;
     case MNode::Break: out += "break"; break;
     case MNode::Rows: out += "rows"; break;
@@ -1469,17 +1545,38 @@ MathIR parseMath(std::string_view src, Arena& arena, const MathScope* scope) {
   p.advance();
   ir.root = p.parseRun();
   // a stray closing bracket at the top: an error leaf, then go on
-  while (p.tok.k != Tok::End && !p.budgetExceeded()) {
+  while (p.tok.k != Tok::End && !p.budgetExceeded() && ir.root != p.limitErr) {
     const u32 at = p.tok.pos;
     p.err(at, at + 1, "unexpected closing bracket");
-    ir.root->kids.push_back(p.error(at, at + 1));
+    MNode* errLeaf = p.error(at, at + 1);
+    if (errLeaf == p.limitErr) {
+      ir.root = p.limitErr;
+      break;
+    }
+    ir.root->kids.push_back(errLeaf);
     p.advance();
     MNode* more = p.parseRun();
-    if (more != p.limitErr)
-      for (MNode* k : more->kids) ir.root->kids.push_back(k);
+    if (more == p.limitErr || p.budgetExceeded()) {
+      ir.root = p.limitErr;
+      break;
+    }
+    for (MNode* k : more->kids) ir.root->kids.push_back(k);
   }
-  ir.root->lo = 0;
-  ir.root->hi = (u32)src.size();
+  if (ir.root == p.limitErr || p.budgetExceeded()) {
+    MNode* top = arena.make<MNode>();
+    top->k = MNode::Run;
+    top->lo = 0;
+    top->hi = (u32)src.size();
+    top->kids.push_back(p.limitLeaf(0, (u32)src.size()));
+    ir.root = top;
+  } else {
+    ir.root->lo = 0;
+    ir.root->hi = (u32)src.size();
+  }
+  if (p.limitErr) {
+    assert(p.limitErr->k == MNode::Error && p.limitErr->kids.empty() && !p.limitErr->a && !p.limitErr->b &&
+           !p.limitErr->sub && !p.limitErr->sup && !p.limitErr->tl && !p.limitErr->bl);
+  }
   return ir;
 }
 

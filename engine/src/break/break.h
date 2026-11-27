@@ -103,7 +103,8 @@ class BreakMemo {
   void put(const Key128& hash, const BreakSig& sig, const BreakResult& r);
   void setBudget(size_t bytes);
   size_t bytes() const {
-    return bytes_ + map_.bucket_count() * sizeof(void*) + scratchItems_.capacity() * sizeof(BItem);
+    return bytes_ + (map_.bucket_count() <= 1 ? 0 : map_.bucket_count() * sizeof(void*)) +
+           scratchItems_.capacity() * sizeof(BItem);
   }
 
  private:

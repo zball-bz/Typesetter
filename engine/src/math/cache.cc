@@ -103,19 +103,20 @@ void DocMathCache::putFormula(const Key128& baseKey, bool display, MathBox* box,
   insert(baseKey, std::move(e), textStyle);
 }
 
-bool DocMathCache::findSegments(const Key128& baseKey, StyleId textStyle, u64 metricGen, std::vector<MathSeg>& out,
-                                std::vector<CachedMathDiag>& diags) {
-  const Entry* e = lookup(baseKey, MathCacheMode::Segments, textStyle, metricGen);
+bool DocMathCache::findSegments(const Key128& baseKey, bool display, StyleId textStyle, u64 metricGen,
+                                std::vector<MathSeg>& out, std::vector<CachedMathDiag>& diags) {
+  const Entry* e =
+      lookup(baseKey, display ? MathCacheMode::SegmentsDisplay : MathCacheMode::SegmentsInline, textStyle, metricGen);
   if (!e) return false;
   out = e->segs;
   diags = e->diags;
   return true;
 }
 
-void DocMathCache::putSegments(const Key128& baseKey, std::vector<MathSeg> segs, bool usedTextMetrics,
+void DocMathCache::putSegments(const Key128& baseKey, bool display, std::vector<MathSeg> segs, bool usedTextMetrics,
                                StyleId textStyle, u64 metricGen, std::vector<CachedMathDiag> diags) {
   Entry e;
-  e.mode = MathCacheMode::Segments;
+  e.mode = display ? MathCacheMode::SegmentsDisplay : MathCacheMode::SegmentsInline;
   e.usedTextMetrics = usedTextMetrics;
   e.metricGen = metricGen;
   e.segs = std::move(segs);
@@ -158,6 +159,7 @@ void SessionMathCache::evict() {
     index_.erase(tail.key);
     lru_.pop_back();
   }
+  if (lru_.empty() && bytes() > budgetBytes_) decltype(index_)().swap(index_);
 }
 
 bool SessionMathCache::serializeBox(const MathBox* src, const Interner& strs, const MathFont* const* chain,
@@ -317,10 +319,12 @@ void SessionMathCache::putFormula(const Key128& baseKey, bool display, const Mat
   putEntry(std::move(e));
 }
 
-bool SessionMathCache::findSegments(const Key128& baseKey, const MathFont* const* chain, size_t nChain, Arena& arena,
-                                    Interner& strs, std::vector<MathSeg>& out, std::vector<CachedMathDiag>& diags) {
+bool SessionMathCache::findSegments(const Key128& baseKey, bool display, const MathFont* const* chain, size_t nChain,
+                                    Arena& arena, Interner& strs, std::vector<MathSeg>& out,
+                                    std::vector<CachedMathDiag>& diags) {
+  const MathCacheMode want = display ? MathCacheMode::SegmentsDisplay : MathCacheMode::SegmentsInline;
   auto it = index_.find(baseKey);
-  if (it == index_.end() || it->second->mode != MathCacheMode::Segments) {
+  if (it == index_.end() || it->second->mode != want) {
     ++stats.misses;
     return false;
   }
@@ -343,12 +347,12 @@ bool SessionMathCache::findSegments(const Key128& baseKey, const MathFont* const
   return true;
 }
 
-void SessionMathCache::putSegments(const Key128& baseKey, const std::vector<MathSeg>& segs, const Interner& strs,
-                                   const MathFont* const* chain, size_t nChain,
+void SessionMathCache::putSegments(const Key128& baseKey, bool display, const std::vector<MathSeg>& segs,
+                                   const Interner& strs, const MathFont* const* chain, size_t nChain,
                                    const std::vector<CachedMathDiag>& diags) {
   Entry e;
   e.key = baseKey;
-  e.mode = MathCacheMode::Segments;
+  e.mode = display ? MathCacheMode::SegmentsDisplay : MathCacheMode::SegmentsInline;
   e.diags = diags;
   e.segs.reserve(segs.size());
   for (const MathSeg& s : segs) {

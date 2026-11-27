@@ -5575,14 +5575,44 @@ static void unitPhase3AContent(const fs::path& root) {
     CHECK(pts == std::vector<u32>{1});  // last exception definition wins
   }
 
-  // 5. Session::configure budget clamp & eviction below budget
+  // 5. Session::configure budget clamp & aggregate eviction below budget
   {
     Session s;
+    HList h;
+    RunRec rk;
+    rk.face = 1;
+    rk.rc = RealizeClass::Plain;
+    h.runs.push_back(rk);
+    h.cold.push_back({0, 1, 0, 0.0f});
+    h.specs.push_back(AdvanceSpec{});
+    HItem bx;
+    bx.k = IK::Box;
+    bx.w = 640;
+    h.items.push_back(bx);
+    ParShape shape;
+    shape.rest.width = 6400;
+    BreakParams bp;
+    for (int k = 0; k < 16; k++) {
+      shape.rest.width = 6400 + k * 64;
+      (void)breakLinesCached(h, shape, bp, &s.breakMemo);
+    }
+    Arena ca, scratch;
+    Interner cstrs{ca};
+    DiagSink cd;
+    MathCacheCtx mc{&scratch, nullptr, &s.mathCache};
+    for (int k = 0; k < 16; k++) {
+      std::string src = "x^" + std::to_string(k + 2) + " + y";
+      (void)layoutMathFormula(src, false, 16, ca, cstrs, cd, Span{0, (u32)src.size()}, nullptr, false, nullptr, &mc);
+    }
+    CHECK(s.breakMemo.bytes() > 0 && s.mathCache.bytes() > 0);
     CHECK(s.configure(R"({"budgetBytes":1e20})"));
     CHECK(s.budget() > 0 && s.budget() <= (1ull << 30));
     CHECK(s.configure(R"({"budgetBytes":32768})"));
     CHECK(s.budget() == 32768);
-    CHECK(s.mathCache.bytes() <= 32768);
+    CHECK(s.breakMemo.bytes() + s.mathFonts.bytes() + s.mathCache.bytes() <= s.budget());
+    CHECK(s.configure(R"({"budgetBytes":2})"));
+    CHECK(s.budget() == 2);
+    CHECK(s.breakMemo.bytes() + s.mathFonts.bytes() + s.mathCache.bytes() <= s.budget());
   }
 }
 
@@ -5956,6 +5986,69 @@ static void unitPhase3AMath(const fs::path& root) {
       MathIR bigIr = parseMath(bigText, a);
       CHECK(!bigIr.diags.empty());
 
+      // Nested extra-arg calls over budget remain acyclic & dump quickly with 1 diagnostic
+      std::string extraOver = "sqrt(1, sqrt(2, " + bigText + "))";
+      MathIR extraIr = parseMath(extraOver, a);
+      CHECK(extraIr.diags.size() == 1 && extraIr.diags[0].msg == "formula exceeds expansion or node limit");
+      CHECK(dumpMathIR(extraIr, extraOver).find("formula too complex") != std::string::npos);
+
+      // Long single-token operand hits kMaxMathNodes immediately with 1 diagnostic
+      std::string longOp = "x^" + std::string(20000, 'a');
+      MathIR longOpIr = parseMath(longOp, a);
+      CHECK(longOpIr.diags.size() == 1 && longOpIr.diags[0].msg == "formula exceeds expansion or node limit");
+      CHECK(dumpMathIR(longOpIr, longOp).find("formula too complex") != std::string::npos);
+
+      // 70 nested groups hit kMaxMathDepth (64) with diagnostic
+      std::string deepGrp = std::string(70, '(') + "x" + std::string(70, ')');
+      MathIR deepGrpIr = parseMath(deepGrp, a);
+      CHECK(deepGrpIr.diags.size() == 1 && deepGrpIr.diags[0].msg == "formula nested too deeply");
+
+      // Isolated math hole hitting node limit emits exactly 1 limit diagnostic (no duplicate)
+      std::string holeOver = std::string("\x01") + bigText + "\x02";
+      MathIR holeIr = parseMath(holeOver, a);
+      CHECK(holeIr.diags.size() == 1 && holeIr.diags[0].msg == "formula exceeds expansion or node limit");
+
+      // Symbol slot preserves open/close atom class across literal delimiters & std.*
+      CHECK(dumpMathIR(parseMath("big(langle)", a), "big(langle)").find("sym U+27E8 open") != std::string::npos);
+      CHECK(dumpMathIR(parseMath("big(std.langle)", a), "big(std.langle)").find("sym U+27E8 open") != std::string::npos);
+      {
+        MathBox* b1 = layoutMathFormula("big(() - x", false, 16, a, strs, d, Span{0, 10});
+        MathBox* b2 = layoutMathFormula("big(langle) - x", false, 16, a, strs, d, Span{0, 15});
+        // Delimiter at Open sets '-' as unary Ord (not Bin), matching "(-x)"
+        CHECK(dumpMathBox(b1, strs).find("\"-\" Bin") == std::string::npos);
+        CHECK(dumpMathBox(b2, strs).find("\"-\" Bin") == std::string::npos);
+        CHECK(dumpMathBox(b1, strs).find("\"\xE2\x88\x92\" Ord") != std::string::npos);
+        CHECK(dumpMathBox(b2, strs).find("\"\xE2\x88\x92\" Ord") != std::string::npos);
+      }
+
+      // Segment cache isolates inline vs display modes in both lookup orders
+      {
+        MathBreaks br;
+        br.after[kBin] = 0.5;
+        for (bool dispFirst : {false, true}) {
+          Arena sa, sir;
+          Interner sstrs{sa};
+          DiagSink sd;
+          DocMathCache dc;
+          SessionMathCache sc2;
+          MathCacheCtx mctx{&sir, &dc, &sc2};
+          const std::string fsrc = "a + b = c";
+          if (!dispFirst) {
+            auto s1 = layoutMathSegments(fsrc, false, 16, sa, sstrs, sd, Span{0, 9}, br, nullptr, false, nullptr, &mctx);
+            auto s2 = layoutMathSegments(fsrc, true, 16, sa, sstrs, sd, Span{0, 9}, br, nullptr, false, nullptr, &mctx);
+            CHECK(s1.size() > 1 && s2.size() == 1);
+            // Second pass hits cache in reverse order too
+            auto s1b = layoutMathSegments(fsrc, false, 16, sa, sstrs, sd, Span{0, 9}, br, nullptr, false, nullptr, &mctx);
+            auto s2b = layoutMathSegments(fsrc, true, 16, sa, sstrs, sd, Span{0, 9}, br, nullptr, false, nullptr, &mctx);
+            CHECK(s1b.size() > 1 && s2b.size() == 1);
+          } else {
+            auto s1 = layoutMathSegments(fsrc, true, 16, sa, sstrs, sd, Span{0, 9}, br, nullptr, false, nullptr, &mctx);
+            auto s2 = layoutMathSegments(fsrc, false, 16, sa, sstrs, sd, Span{0, 9}, br, nullptr, false, nullptr, &mctx);
+            CHECK(s1.size() == 1 && s2.size() > 1);
+          }
+        }
+      }
+
       // Chained / and ! loops stop cleanly at kMaxMathDepth without deep recursion
       std::string slashChain = "a";
       for (int i = 0; i < 120; i++) slashChain += "/b";
@@ -6063,6 +6156,108 @@ static void unitPhase3AMath(const fs::path& root) {
         MathBox* mbHoriz = layoutMathFormula("overbrace(xxxxxxxxxxxx, y)", false, 16, a, strs, d, Span{0, 24}, nullptr, false, &malScope);
         CHECK(mbVert && mbVert->w >= 0 && mbVert->asc >= 0);
         CHECK(mbHoriz && mbHoriz->w >= 0 && mbHoriz->asc >= 0);
+      }
+
+      // Connector capacity < minConnectorOverlap: selection and overlap use the same effective minOv
+      std::string ovAsm;
+      auto ow32 = [&](u32 v) { ovAsm.append((const char*)&v, 4); };
+      auto ow16 = [&](u16 v) { ovAsm.append((const char*)&v, 2); };
+      auto owi16 = [&](int16_t v) { ovAsm.append((const char*)&v, 2); };
+      ovAsm += "TSMF";
+      ow32(1); ow32(0);
+      ow32(1000); ow32(900); ow32(200); ow32(900);  // minConnectorOverlap = 900
+      ovAsm.append(8, '\0');
+      std::string onm = "ovcap", ofam = "OvCap";
+      ow16((u16)onm.size()); ovAsm += onm;
+      ow16((u16)ofam.size()); ovAsm += ofam;
+      ow32((u32)std::size(mathfont::kConstants));
+      for (int16_t v : mathfont::kConstants) owi16(v);
+      ow32(3);
+      auto owGlyph = [&](u32 cp, int16_t w, int16_t h) {
+        ow32(cp); owi16(w); owi16(h); owi16(0); owi16(0); owi16(0);
+      };
+      owGlyph('(', 250, 700);
+      owGlyph('x', 500, 500);
+      owGlyph(0x23DE, 500, 300);
+      ow32(1); ow32('('); ow16(0); ow16(1); ow16(0); ow16(2);
+      ow32(1); ow32(0x23DE); ow16(1); ow16(1); ow16(2); ow16(2);
+      ow32(2); ow32('('); ow32(0x23DE);
+      ow32(4);
+      // fullAdv = 1000, cap = 200 -> 2 non-extenders reach 2000 - 200 = 1800 (enough for target 1500..1600)
+      ow32('('); ow16(200); ow16(200); ow16(1000); ovAsm.push_back(0);
+      ow32('('); ow16(200); ow16(200); ow16(1000); ovAsm.push_back(1);
+      ow32(0x23DE); ow16(200); ow16(200); ow16(1000); ovAsm.push_back(0);
+      ow32(0x23DE); ow16(200); ow16(200); ow16(1000); ovAsm.push_back(1);
+      const u32 ovLen = (u32)ovAsm.size();
+      std::memcpy(ovAsm.data() + 8, &ovLen, 4);
+      OwnedMathFont ovOwned;
+      ferr2.clear();
+      CHECK(MathFontRegistry::decode(ovAsm, ovOwned, ferr2));
+      {
+        MathEnv ovEnv;
+        ovEnv.fonts = {&ovOwned.font};
+        MathScope ovScope{&ovEnv, 0, 0};
+        auto findAsm = [](const MathBox* m, bool horiz, auto&& self) -> const MathBox* {
+          if (m->kind == MathKind::HBox && m->kids.size() >= 2 && m->kids[0].box->kind == MathKind::Glyph &&
+              m->kids[0].box->text == m->kids[1].box->text &&
+              (horiz ? (m->kids[0].dx == 0 && m->kids[1].dx > 0) : (m->kids[0].dy == 0 && m->kids[1].dy > 0)))
+            return m;
+          for (const MathKid& k : m->kids)
+            if (const MathBox* r = self(k.box, horiz, self)) return r;
+          return nullptr;
+        };
+        // Vertical target = 1.6em (~1600u): 2 parts reach 1800u without adding an extender
+        MathBox* ovVert = layoutMathFormula("delim((, 1.6)", false, 16, a, strs, d, Span{0, 13}, nullptr, false, &ovScope);
+        const MathBox* vAsm = ovVert ? findAsm(ovVert, false, findAsm) : nullptr;
+        CHECK(vAsm != nullptr && vAsm->kids.size() == 2);
+        // Horizontal base "xxx" = 1500u: 2 parts reach 1800u without adding an extender (old would make 3 parts / 2600u)
+        MathBox* ovHoriz = layoutMathFormula("overbrace(xxx, y)", false, 16, a, strs, d, Span{0, 17}, nullptr, false, &ovScope);
+        const MathBox* hAsm = ovHoriz ? findAsm(ovHoriz, true, findAsm) : nullptr;
+        CHECK(hAsm != nullptr && hAsm->kids.size() == 2);
+      }
+
+      // Populated 3-cache Session shrink preserves aggregate budget <= Session::budget()
+      {
+        Session sp;
+        HList h;
+        RunRec rk;
+        rk.face = 1;
+        rk.rc = RealizeClass::Plain;
+        h.runs.push_back(rk);
+        h.cold.push_back({0, 1, 0, 0.0f});
+        h.specs.push_back(AdvanceSpec{});
+        HItem bx;
+        bx.k = IK::Box;
+        bx.w = 640;
+        h.items.push_back(bx);
+        ParShape shape;
+        shape.rest.width = 6400;
+        BreakParams bp;
+        for (int k = 0; k < 20; k++) {
+          shape.rest.width = 6400 + k * 64;
+          (void)breakLinesCached(h, shape, bp, &sp.breakMemo);
+        }
+        std::string ferr3;
+        for (int k = 1; k <= 12; k++) {
+          std::string eb = euler;
+          char nm[11];
+          std::snprintf(nm, sizeof nm, "eul2-%05d", k);
+          std::memcpy(eb.data() + nameOff, nm, 10);
+          CHECK(sp.mathFonts.load(eb, ferr3) != nullptr);
+        }
+        Arena sa, sir;
+        Interner sstrs{sa};
+        DiagSink sd;
+        MathCacheCtx mctx{&sir, nullptr, &sp.mathCache};
+        for (int k = 0; k < 16; k++) {
+          std::string fs = "frac(x, " + std::to_string(k + 2) + ") + y";
+          (void)layoutMathFormula(fs, false, 16, sa, sstrs, sd, Span{0, (u32)fs.size()}, nullptr, false, nullptr, &mctx);
+        }
+        CHECK(sp.breakMemo.bytes() > 0 && sp.mathFonts.bytes() > 0 && sp.mathCache.bytes() > 0);
+        CHECK(sp.configure(R"({"budgetBytes":32768})"));
+        CHECK(sp.breakMemo.bytes() + sp.mathFonts.bytes() + sp.mathCache.bytes() <= 32768);
+        CHECK(sp.configure(R"({"budgetBytes":2})"));
+        CHECK(sp.breakMemo.bytes() + sp.mathFonts.bytes() + sp.mathCache.bytes() <= 2);
       }
     }
   }

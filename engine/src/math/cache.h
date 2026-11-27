@@ -19,7 +19,7 @@
 
 namespace tsr {
 
-enum class MathCacheMode : u8 { FormulaInline, FormulaDisplay, Segments, Rows };
+enum class MathCacheMode : u8 { FormulaInline, FormulaDisplay, SegmentsInline, SegmentsDisplay, Rows };
 
 struct CachedMathDiag {
   Sev sev = Sev::Warning;
@@ -57,10 +57,10 @@ class DocMathCache {
   void putFormula(const Key128& baseKey, bool display, MathBox* box, bool usedTextMetrics, StyleId textStyle,
                   u64 metricGen, std::vector<CachedMathDiag> diags);
 
-  bool findSegments(const Key128& baseKey, StyleId textStyle, u64 metricGen, std::vector<MathSeg>& out,
+  bool findSegments(const Key128& baseKey, bool display, StyleId textStyle, u64 metricGen, std::vector<MathSeg>& out,
                     std::vector<CachedMathDiag>& diags);
-  void putSegments(const Key128& baseKey, std::vector<MathSeg> segs, bool usedTextMetrics, StyleId textStyle,
-                   u64 metricGen, std::vector<CachedMathDiag> diags);
+  void putSegments(const Key128& baseKey, bool display, std::vector<MathSeg> segs, bool usedTextMetrics,
+                   StyleId textStyle, u64 metricGen, std::vector<CachedMathDiag> diags);
 
   bool findRows(const Key128& baseKey, StyleId textStyle, u64 metricGen, MathRows& out,
                 std::vector<CachedMathDiag>& diags);
@@ -96,7 +96,7 @@ class SessionMathCache {
     budgetBytes_ = bytes;
     evict();
   }
-  size_t bytes() const { return bytes_ + index_.bucket_count() * sizeof(void*); }
+  size_t bytes() const { return bytes_ + (index_.bucket_count() <= 1 ? 0 : index_.bucket_count() * sizeof(void*)); }
   size_t size() const { return lru_.size(); }
   void clear();
 
@@ -105,9 +105,9 @@ class SessionMathCache {
   void putFormula(const Key128& baseKey, bool display, const MathBox* box, const Interner& strs,
                   const MathFont* const* chain, size_t nChain, const std::vector<CachedMathDiag>& diags);
 
-  bool findSegments(const Key128& baseKey, const MathFont* const* chain, size_t nChain, Arena& arena,
+  bool findSegments(const Key128& baseKey, bool display, const MathFont* const* chain, size_t nChain, Arena& arena,
                     Interner& strs, std::vector<MathSeg>& out, std::vector<CachedMathDiag>& diags);
-  void putSegments(const Key128& baseKey, const std::vector<MathSeg>& segs, const Interner& strs,
+  void putSegments(const Key128& baseKey, bool display, const std::vector<MathSeg>& segs, const Interner& strs,
                    const MathFont* const* chain, size_t nChain, const std::vector<CachedMathDiag>& diags);
 
   bool findRows(const Key128& baseKey, const MathFont* const* chain, size_t nChain, Arena& arena, Interner& strs,

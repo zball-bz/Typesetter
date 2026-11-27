@@ -345,19 +345,18 @@ struct Layouter {
         full += pp->fullAdv;
         minFullAdv = std::min<double>(minFullAdv, pp->fullAdv);
       }
-      const double safeMinOv = std::max(0.0, std::min<double>(minOv, minFullAdv));
-      double maxH = full - safeMinOv * (double)(list.size() - 1);
+      int maxOv = INT32_MAX;
+      for (size_t k = 0; k + 1 < list.size(); k++) {
+        int cap = list[k]->endOverlap < list[k + 1]->startOverlap
+                      ? list[k]->endOverlap
+                      : list[k + 1]->startOverlap;
+        if (cap < maxOv) maxOv = cap;
+      }
+      const double safeCap = std::max(0.0, std::min<double>(maxOv, minFullAdv));
+      const double minOvEff = std::min<double>(minOv, safeCap);
+      double maxH = full - minOvEff * (double)(list.size() - 1);
       if (maxH >= targetU || r == kMathPolicy.maxAssemblyRepeats) {
         // uniform overlap, clamped to every joint's connector capacity and part advance
-        int maxOv = INT32_MAX;
-        for (size_t k = 0; k + 1 < list.size(); k++) {
-          int cap = list[k]->endOverlap < list[k + 1]->startOverlap
-                        ? list[k]->endOverlap
-                        : list[k + 1]->startOverlap;
-          if (cap < maxOv) maxOv = cap;
-        }
-        const double safeCap = std::max(0.0, std::min<double>(maxOv, minFullAdv));
-        const double minOvEff = std::min<double>(minOv, safeCap);
         double o = std::clamp((full - targetU) / (double)(list.size() - 1), minOvEff, safeCap);
         if (!std::isfinite(o) || o < 0.0) o = 0.0;
         double H = std::max(0.0, full - o * (double)(list.size() - 1));
@@ -415,13 +414,12 @@ struct Layouter {
         full += pp->fullAdv;
         minFullAdv = std::min<double>(minFullAdv, pp->fullAdv);
       }
-      const double safeMinOv = std::max(0.0, std::min<double>(minOv, minFullAdv));
-      if (full - safeMinOv * (double)(list.size() - 1) < targetU && r < kMathPolicy.maxAssemblyRepeats) continue;
       int maxOv = INT32_MAX;
       for (size_t k = 0; k + 1 < list.size(); k++)
         maxOv = std::min(maxOv, std::min<int>(list[k]->endOverlap, list[k + 1]->startOverlap));
       const double safeCap = std::max(0.0, std::min<double>(maxOv, minFullAdv));
       const double minOvEff = std::min<double>(minOv, safeCap);
+      if (full - minOvEff * (double)(list.size() - 1) < targetU && r < kMathPolicy.maxAssemblyRepeats) continue;
       double o = std::clamp((full - targetU) / (double)(list.size() - 1), minOvEff, safeCap);
       if (!std::isfinite(o) || o < 0.0) o = 0.0;
       MathBox* out = mkBox(MathKind::HBox);
@@ -1358,8 +1356,9 @@ std::vector<MathSeg> layoutMathSegments(std::string_view src, bool display,
                                         bool parseDiags, const MathScope* scope, MathCacheCtx* cache) {
   std::vector<MathSeg> out;
   const bool canCache = cache != nullptr && !parseDiags;
+  const MathCacheMode segMode = display ? MathCacheMode::SegmentsDisplay : MathCacheMode::SegmentsInline;
   const Key128 baseKey = canCache
-                             ? mathCacheBaseKey(MathCacheMode::Segments, src, sizePx, fontChainKey(scope),
+                             ? mathCacheBaseKey(segMode, src, sizePx, fontChainKey(scope),
                                                 scope && scope->env ? scope->env->declDigest(scope->epoch) : Key128{},
                                                 text && text->referenceInk, text == nullptr, &breaks)
                              : Key128{};
@@ -1370,12 +1369,12 @@ std::vector<MathSeg> layoutMathSegments(std::string_view src, bool display,
   const size_t nChain = chain ? scope->env->fonts.size() : 0;
   if (canCache) {
     std::vector<CachedMathDiag> saved;
-    if (cache->doc && cache->doc->findSegments(baseKey, textStyle, metricGen, out, saved)) {
+    if (cache->doc && cache->doc->findSegments(baseKey, display, textStyle, metricGen, out, saved)) {
       replayMathDiags(saved, diags, span);
       return out;
     }
-    if (cache->session && cache->session->findSegments(baseKey, chain, nChain, arena, strs, out, saved)) {
-      if (cache->doc) cache->doc->putSegments(baseKey, out, false, textStyle, metricGen, saved);
+    if (cache->session && cache->session->findSegments(baseKey, display, chain, nChain, arena, strs, out, saved)) {
+      if (cache->doc) cache->doc->putSegments(baseKey, display, out, false, textStyle, metricGen, saved);
       replayMathDiags(saved, diags, span);
       return out;
     }
@@ -1428,8 +1427,9 @@ std::vector<MathSeg> layoutMathSegments(std::string_view src, bool display,
     for (MathSeg& s : out) s.box = cloneMathBox(s.box, arena);
   if (canCache) {
     std::vector<CachedMathDiag> saved = toCachedDiags(localDiags);
-    if (cache->doc) cache->doc->putSegments(baseKey, out, L.usedTextMetrics, textStyle, metricGen, saved);
-    if (!L.usedTextMetrics && cache->session) cache->session->putSegments(baseKey, out, strs, chain, nChain, saved);
+    if (cache->doc) cache->doc->putSegments(baseKey, display, out, L.usedTextMetrics, textStyle, metricGen, saved);
+    if (!L.usedTextMetrics && cache->session)
+      cache->session->putSegments(baseKey, display, out, strs, chain, nChain, saved);
   }
   return out;
 }
