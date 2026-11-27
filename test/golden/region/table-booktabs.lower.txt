@@ -6,15 +6,15 @@ block 1 content [101,460) user framed async
   REGION async "table" args={"cols":[{"width":"auto","align":"l"},{"width":"1fr"},{"width":"6em","align":"r"}],"rules":"booktabs","header":1,"label":"tbl-x"} [101,460)
     FRAME [236,452) holes 0..0
       CALL para [236,452)
-        TEXT "Name | Value | Unit\nSpeed | the rate at which something moves | 30\n" [236,302) raw=0:0,67:66 seps=5,13,26,62
+        TEXT "Name | Value | Unit\nSpeed | the rate at which something moves | 30\n" [236,303) seps=5,13,26,62
         PCALL cell [303,361)({"colspan":2,"align":"c"})
           TEXT "a cell across two columns" [335,360)
-        TEXT " | 2\n" [362,365) raw=0:0,1:0,5:3 seps=1
+        TEXT " | 2\n" [361,366) seps=1
         PCALL cell [366,409)({"rowspan":2,"valign":"middle"})
           TEXT "tall" [404,408)
-        TEXT " | the first of two rows | 1\nthe second | 2" [410,452) raw=0:0,1:0 seps=1,25,40
+        TEXT " | the first of two rows | 1\nthe second | 2" [409,452) seps=1,25,40
 block 2 content [462,473)
   CALL para [462,473)
-    TEXT "See " [462,465) raw=0:0,4:3
+    TEXT "See " [462,466)
     CALL ref [466,472) target="tbl-x"
     TEXT "." [472,473)

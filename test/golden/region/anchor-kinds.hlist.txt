@@ -42,17 +42,17 @@ top pid=4 units=1
  unit text indent=0su
   ju=257su
   box Alpha "See" w=1537su r0 @[218,221)
-  glue word w=257su x=1 st=257su kern="e l" src r0 @[221,221)
+  glue word w=257su x=1 st=257su kern="e l" src r0 @[221,222)
   box Alpha "lst-a" w=2561su r1 @[222,228)
   box Infix "," w=513su r2 @[228,229)
-  glue word w=257su x=1 st=257su kern=", b" src r2 @[229,229)
+  glue word w=257su x=1 st=257su kern=", b" src r2 @[229,230)
   box Alpha "box-b" w=2561su r3 @[230,236)
   box Infix "," w=513su r4 @[236,237)
-  glue word w=257su x=1 st=257su kern=", §" src r4 @[237,237)
+  glue word w=257su x=1 st=257su kern=", §" src r4 @[237,238)
   box Alpha "§1.1" w=2152su r5 @[238,245)
-  glue word w=257su x=1 st=257su kern="1 a" src r6 @[246,246)
+  glue word w=257su x=1 st=257su kern="1 a" src r6 @[245,246)
   box Alpha "and" w=1537su r6 @[246,249)
-  glue word w=257su x=1 st=257su kern="d r" src r6 @[249,249)
+  glue word w=257su x=1 st=257su kern="d r" src r6 @[249,250)
   box Alpha "rule-c" w=3073su r7 @[250,257)
   box Infix "." w=513su r8 @[257,258)
   run r0 plain

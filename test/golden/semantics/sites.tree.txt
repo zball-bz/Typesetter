@@ -27,10 +27,10 @@ doc @[289,508) [base]
             text @[475,484) [base] str="lemma"
           text @[475,484) [base] str=" — A lemma is a small theorem used on the way to a larger one."
   para @[486,508) [base]
-    text @[486,489) [base] str="See " raw=0:0,4:3
+    text @[486,490) [base] str="See "
     ref @[490,496) [base] target="intro"
       text @[490,496) [base] str="§1"
-    text @[497,500) [base] str=" and " raw=0:0,1:0,5:3
+    text @[496,501) [base] str=" and "
     ref @[501,507) [base] target="lemma"
       text @[501,507) [base] str="lemma"
     text @[507,508) [base] str="."

@@ -28,10 +28,19 @@ struct Frame {
 struct LeafHints {
   const std::vector<Span>* bodies = nullptr;
   const std::vector<u32>* literal = nullptr;
-  // (plan P2-11) a region interior's paragraph: its top-level unescaped '|'
-  // are cell cuts (D-L05), recorded on their Text nodes (TextP seps)
+  // (Spec 01 §5.1) a `#!table` region interior's paragraph: its top-level unescaped '|'
+  // are cell cuts, recorded on their Text nodes (TextP::seps)
   bool cells = false;
+  // (Spec 01 §3.1.2) display math `$ ... $` is valid only when standalone in its own paragraph
+  bool standalonePara = false;
 };
+
+U32Slice copyU32s(Arena& arena, const std::vector<u32>& v) {
+  return v.empty() ? U32Slice{} : U32Slice{arena.copySlice(v.data(), v.size()), (u32)v.size()};
+}
+StrSlice copyStrs(Arena& arena, const std::vector<StrRef>& v) {
+  return v.empty() ? StrSlice{} : StrSlice{arena.copySlice(v.data(), v.size()), (u32)v.size()};
+}
 
 // A content body re-enters the line pass (Blocks mode): defined below.
 std::vector<AstNode*> parseBlocks(const SourceText& src, const std::vector<Span>& lines, Arena& arena,
@@ -126,6 +135,7 @@ struct InlineParser {
   // absorbing the blanks around it; the engine decides how it joins (a
   // space, or nothing between two wide characters) — the parser no longer
   bool pendingBreak = false;
+  u32 spaceStart = 0, spaceEnd = 0;  // view offsets of pending blanks/break (monotonic span invariant)
   bool prevGlyph = false;
   bool inLink = false;  // (plan P3-33) a link's text: a URL in it is text, not a link of its own
   u32 i = 0;
@@ -149,17 +159,21 @@ struct InlineParser {
   }
 
   void put(char c, u32 pos, u32 len = 1) {
-    if (buf.empty()) bufStart = pos;
     if (pendingSpace || pendingBreak) {
       // a space for the blanks before pos, a soft break for a line join: it
-      // maps to where they begin (the previous byte's end), or to nothing
-      // before the text's first byte
+      // maps to where the whitespace began, or to nothing before the first byte
       if (!buf.empty() || !stack.back().items.empty()) {
-        mark(buf.empty() ? L.raw(pos) : L.raw(bufEnd));
+        if (buf.empty()) {
+          bufStart = spaceStart;
+          mark(L.raw(spaceStart));
+        } else {
+          mark(L.raw(bufEnd));
+        }
         buf += pendingBreak ? '\n' : ' ';
       }
       pendingSpace = pendingBreak = false;
     }
+    if (buf.empty()) bufStart = pos;
     mark(L.raw(pos));
     buf += c;
     bufEnd = pos + len;
@@ -177,19 +191,15 @@ struct InlineParser {
       rmap.push_back(sp.end);
     }
     if (!(rmap.size() == 2 && rmap[1] == sp.start && c == sp.end - sp.start)) {
-      std::string m;  // "cooked:raw" pairs, raw relative to the span start
-      for (size_t k = 0; k < rmap.size(); k += 2)
-        appendf(m, "%s%u:%u", k ? "," : "", rmap[k], rmap[k + 1] - sp.start);
-      side<TextP>(n).rawmap = strs.intern(m);
-    }
-    if (!seps.empty()) {  // "o,o,…": the cooked offsets of its cell cuts
-      std::string m;
-      for (size_t k = 0; k < seps.size(); k++) {
-        if (k) m += ',';
-        m += std::to_string(seps[k]);
+      std::vector<u32> rel;
+      rel.reserve(rmap.size());
+      for (size_t k = 0; k < rmap.size(); k += 2) {
+        rel.push_back(rmap[k]);
+        rel.push_back(rmap[k + 1] - sp.start);
       }
-      side<TextP>(n).seps = strs.intern(m);
+      side<TextP>(n).rawmap = copyU32s(arena, rel);
     }
+    if (!seps.empty()) side<TextP>(n).seps = copyU32s(arena, seps);
     stack.back().items.push_back(n);
     buf.clear();
     rmap.clear();
@@ -199,8 +209,14 @@ struct InlineParser {
   void spaceBeforeItem() {
     if (pendingSpace || pendingBreak) {
       if (!buf.empty() || !stack.back().items.empty()) {
-        if (buf.empty()) bufStart = bufEnd;
-        mark(L.raw(bufEnd));
+        if (buf.empty()) {
+          bufStart = spaceStart;
+          bufEnd = spaceEnd;
+          mark(L.raw(spaceStart));
+        } else {
+          mark(L.raw(bufEnd));
+          bufEnd = spaceEnd;
+        }
         buf += pendingBreak ? '\n' : ' ';
       }
       pendingSpace = pendingBreak = false;
@@ -235,7 +251,9 @@ struct InlineParser {
 
   std::vector<AstNode*> parseSub(u32 a, u32 b, bool linkText = false) {
     if (tooDeep()) return nestCut(a, b);
-    InlineParser p(src, L, hints, a, b, nest(), arena, strs, diags);
+    LeafHints subH = hints;
+    subH.standalonePara = false;
+    InlineParser p(src, L, subH, a, b, nest(), arena, strs, diags);
     p.inLink = inLink || linkText;
     p.run();
     return std::move(p.stack.back().items);
@@ -278,6 +296,8 @@ struct InlineParser {
   // A line join: a soft break (plan P2-10; U+000A in the text, resolved at
   // instantiation — model/softbreak.h)
   void join() {
+    if (!pendingSpace && !pendingBreak) spaceStart = i;
+    spaceEnd = i + 1;
     pendingBreak = true;
     prevGlyph = false;
     i++;
@@ -370,11 +390,49 @@ struct InlineParser {
     return out;
   }
 
-  // math island (v2 §5): verbatim to the closing '$' within the leaf; '\$'
-  // is the one escape it decodes
+  // math island (Spec 01 §3.1): `$$` is a literal '$' escape in prose; single `$` opens
+  // inline math (with currency/whitespace guards + abort-on-first-invalid-closer) or standalone
+  // display math (`$ ... $` alone in its paragraph with optional trailing `<label>`).
   void math() {
-    u32 close;
-    if (reverted(i) || !lexMath(t, i, close)) {
+    if (i + 1 < to && t[i + 1] == '$') {
+      put('$', i, 2);
+      i += 2;
+      return;
+    }
+    auto onlyDisplayMathSoFar = [&]() -> bool {
+      if (!hints.standalonePara || stack.size() != 1 || !buf.empty()) return false;
+      for (const AstNode* it : stack.back().items) {
+        if (it->kind == AstKind::Call && it->sugar == SugarId::math && side<MathP>(it).display) continue;
+        if (it->kind == AstKind::Text) {
+          std::string_view sv = strs.get(it->str);
+          bool wsOnly = true;
+          for (char ch : sv) if (ch != '\n' && ch != ' ' && ch != '\t') { wsOnly = false; break; }
+          if (wsOnly) continue;
+        }
+        return false;
+      }
+      return stack.back().items.empty() ? (!pendingSpace && !pendingBreak) : (pendingBreak && !pendingSpace);
+    };
+    const bool atDisplayStart = onlyDisplayMathSoFar();
+    u32 close = 0;
+    bool display = false;
+    bool ok = !reverted(i) && lexMath(t, i, close, atDisplayStart, &display);
+    if (ok && display) {
+      // Display math requires this line of the paragraph to contain ONLY this formula + optional trailing `<label>`.
+      u32 tail = close + 1;
+      while (tail < to && (t[tail] == ' ' || t[tail] == '\t' || t[tail] == '\r')) tail++;
+      if (tail < to && t[tail] != '\n') {
+        const u32 le = tail > close + 1 ? lexLabel(t, tail, to) : 0;
+        if (!le) {
+          ok = false;
+        } else {
+          u32 endChk = le;
+          while (endChk < to && (t[endChk] == ' ' || t[endChk] == '\t' || t[endChk] == '\r')) endChk++;
+          if (endChk < to && t[endChk] != '\n') ok = false;
+        }
+      }
+    }
+    if (!ok) {
       put('$', i);
       i++;
       return;
@@ -382,9 +440,7 @@ struct InlineParser {
     spaceBeforeItem();
     flushText();
     std::string body = mathText(t.substr(i + 1, close - (i + 1)));
-    // $ x $ (whitespace inside both fences) is display math (Typst rule)
     auto isWs = [](char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; };
-    bool display = body.size() >= 2 && isWs(body.front()) && isWs(body.back());
     size_t b0 = 0, b1 = body.size();
     while (b0 < b1 && isWs(body[b0])) b0++;
     while (b1 > b0 && isWs(body[b1 - 1])) b1--;
@@ -393,15 +449,15 @@ struct InlineParser {
     side<MathP>(mn).display = display;
     A.setKids(mn, mathPieces(i + 1, close));
     pushItem(mn);
-    // a label: ` <id>` directly after the closing $ (the one label grammar,
-    // plan P2-06); a labelled display formula is numbered, an inline one has
-    // no anchor yet (label-orphan)
+    // Trailing `<id>` label (Spec 01 §3.1.3): allows arbitrary spaces/tabs before `<id>`.
     u32 after = close + 1;
-    if (after + 1 < to && t[after] == ' ') {
-      if (u32 le = lexLabel(t, after + 1, to)) {
-        if (display) side<MathP>(mn).label = strs.intern(t.substr(after + 2, le - 1 - (after + 2)));
+    u32 lp = after;
+    while (lp < to && (t[lp] == ' ' || t[lp] == '\t')) lp++;
+    if (lp > after && lp < to) {
+      if (u32 le = lexLabel(t, lp, to)) {
+        if (display) side<MathP>(mn).label = strs.intern(t.substr(lp + 1, le - 1 - (lp + 1)));
         else
-          diags.add(Sev::Info, "label-orphan", span(after + 1, le),
+          diags.add(Sev::Info, "label-orphan", span(lp, le),
                     "an inline formula takes no label yet: it is dropped (display formulas, $ … $ on its own, do)");
         mn->span.end = L.raw(le);
         i = le;
@@ -473,27 +529,63 @@ struct InlineParser {
     i = pclose + 1;
   }
 
-  // strict pairs: an opener needs a glyph after it, a closer a glyph before
-  // it; (plan P3-33; syntax.def Intraword) between two ASCII letters or
-  // digits a marker is text — snake_case, 2*3*4 (CJK neighbours never guard)
+  // Emphasis pairs (Spec 01 §3.3): extended intraword/operator guards, non-LIFO
+  // outer closing (unwinding unclosed inner openers as literal text), and tight `**`/`__` warning.
   void pair(char c) {
     auto alnum = [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'); };
-    if (i > 0 && i + 1 < to && alnum(t[i - 1]) && alnum(t[i + 1])) {
-      put(c, i);
-      i++;
-      return;
+    auto uGuard = [&](char ch) {
+      return alnum(ch) || ch == '<' || ch == '>' || ch == '+' || ch == '#' || ch == '-' || ch == '.' || ch == '/';
+    };
+    if (i > 0 && i + 1 < to) {
+      const char pr = t[i - 1], nx = t[i + 1];
+      if (c == '_' && uGuard(pr) && uGuard(nx)) {
+        put(c, i);
+        i++;
+        return;
+      }
+      if (c == '*') {
+        const bool exprStar = (alnum(pr) && alnum(nx)) ||
+                              ((pr == ')' || pr == ']' || pr == '}') && (alnum(nx) || nx == '(')) ||
+                              (alnum(pr) && (nx == '(' || nx == '['));
+        if (exprStar) {
+          put(c, i);
+          i++;
+          return;
+        }
+      }
     }
-    bool canClose = prevGlyph && !pendingSpace && !pendingBreak && stack.size() > 1 && stack.back().marker == (u8)c;
-    if (canClose) {
-      flushText();
-      Frame f = std::move(stack.back());
-      stack.pop_back();
-      AstNode* n = A.call(c == '*' ? SugarId::strong : SugarId::em, span(f.markerPos, i + 1));
-      A.setKids(n, f.items);
-      stack.back().items.push_back(n);
-      prevGlyph = true;
-      i++;
-      return;
+    if (prevGlyph && !pendingSpace && !pendingBreak && stack.size() > 1) {
+      size_t matchIdx = stack.size() - 1;
+      while (matchIdx > 0 && stack[matchIdx].marker != (u8)c) matchIdx--;
+      if (matchIdx > 0) {
+        flushText();
+        while (stack.size() - 1 > matchIdx) {
+          Frame inner = std::move(stack.back());
+          stack.pop_back();
+          AstNode* lit = A.node<TextP>(AstKind::Text, span(inner.markerPos, inner.markerPos + 1));
+          char m = (char)inner.marker;
+          lit->str = strs.intern(std::string_view(&m, 1));
+          auto& dst = stack.back().items;
+          dst.push_back(lit);
+          for (AstNode* it : inner.items) dst.push_back(it);
+        }
+        Frame f = std::move(stack.back());
+        stack.pop_back();
+        coalesce(f.items);
+        const SugarId sg = c == '*' ? SugarId::strong : SugarId::em;
+        AstNode* n = A.call(sg, span(f.markerPos, i + 1));
+        A.setKids(n, f.items);
+        if (f.items.size() == 1 && f.items[0]->isCall(sg) && f.items[0]->span.start == L.raw(f.markerPos + 1) &&
+            f.items[0]->span.end == L.raw(i)) {
+          diags.add(Sev::Warning, "double-emphasis", n->span,
+                    c == '*' ? "use single *...* for strong (or \\* to escape)"
+                             : "use single _..._ for emphasis (or \\_ to escape)");
+        }
+        stack.back().items.push_back(n);
+        prevGlyph = true;
+        i++;
+        return;
+      }
     }
     bool nextGlyph = i + 1 < to && t[i + 1] != ' ' && t[i + 1] != '\t' && t[i + 1] != '\r' &&
                      t[i + 1] != '\n';
@@ -505,7 +597,7 @@ struct InlineParser {
     if (nextGlyph && !tooDeep()) {
       spaceBeforeItem();
       flushText();
-      stack.push_back({(u8)c, i});
+      stack.push_back(Frame{(u8)c, i, {}});
       prevGlyph = false;
       i++;
       return;
@@ -544,8 +636,13 @@ struct InlineParser {
       if (inl) {
         auto ws = [&](u32 at) { return t[at] == ' ' || t[at] == '\t' || t[at] == '\n'; };
         auto edge = [&](u32 at) {
-          AstNode* n = A.node<TextP>(AstKind::Text, span(at, at + 1));
+          const Span esp = span(at, at + 1);
+          AstNode* n = A.node<TextP>(AstKind::Text, esp);
           n->str = strs.intern(t.substr(at, 1));
+          if (esp.end - esp.start != 1) {
+            const u32 rm[4] = {0, 0, 1, esp.end - esp.start};
+            side<TextP>(n).rawmap = U32Slice{arena.copySlice(rm, 4), 4};
+          }
           return n;
         };
         if (ws(open + 1)) body.insert(body.begin(), edge(open + 1));
@@ -557,7 +654,7 @@ struct InlineParser {
       KwElse ke;  // (an else without a condition ends the chain: fuzz finding)
       if (!kKeywords[kh.kw].elseChain || !hasHead || !lexElse(t, end, ke)) break;
       from = end;
-      while (from < to && (t[from] == ' ' || t[from] == '\t')) from++;
+      while (from < to && (t[from] == ' ' || t[from] == '\t' || t[from] == '\r' || t[from] == '\n')) from++;
       open = ke.bodyOpen;
       hasHead = ke.cond;
       hs = ke.headStart;
@@ -680,7 +777,11 @@ struct InlineParser {
       after = (u32)close + 1;
     }
     A.setKids(spl, args);
-    if (after < to && t[after] == ';') after++;  // hard terminator
+    // Spec 01 §3.2: `;` is freed; `\` followed by ASCII alnum is a zero-width splice terminator.
+    if (after + 1 < to && t[after] == '\\') {
+      const char nx = t[after + 1];
+      if ((nx >= 'a' && nx <= 'z') || (nx >= 'A' && nx <= 'Z') || (nx >= '0' && nx <= '9')) after++;
+    }
     spl->span.end = L.raw(after);
     pushItem(spl);
     i = after;
@@ -705,9 +806,10 @@ struct InlineParser {
     i = (u32)close + 1;
   }
 
-  // @[k1, k2] on one line: ids separated by ',' (a backslash escapes ']'),
-  // trimmed; target = the ids joined by ", "
-  bool idList(u32 p, std::string& target, u32& end) const {
+  // @[k1, k2] on one line: ids separated by ',' (a backslash escapes ']', ',', '\\'),
+  // trimmed; returns individual unescaped ids (preserving `@[a\,b]` as one target, Spec 01 §3.4).
+  bool idList(u32 p, std::string& target, std::vector<std::string>& outIds, u32& end) const {
+    outIds.clear();
     std::vector<std::string> ids(1);
     for (; p < to && t[p] != '\n'; p++) {
       char c = t[p];
@@ -725,11 +827,18 @@ struct InlineParser {
       while (a < b && (id[a] == ' ' || id[a] == '\t')) a++;
       while (b > a && (id[b - 1] == ' ' || id[b - 1] == '\t')) b--;
       if (b == a) continue;
+      // Spec 01 §3.4: forbid whitespace or control characters inside an @[...] identifier.
+      for (size_t q = a; q < b; q++) {
+        const unsigned char uc = (unsigned char)id[q];
+        if (uc <= 0x20 || uc == 0x7f) return false;
+      }
+      std::string clean = id.substr(a, b - a);
       if (!target.empty()) target += ", ";
-      target.append(id, a, b - a);
+      target += clean;
+      outIds.push_back(std::move(clean));
     }
     end = p + 1;
-    return !target.empty();
+    return !outIds.empty();
   }
 
   // reference sugar (v2 §11.1): literal when preceded by an identifier
@@ -737,12 +846,17 @@ struct InlineParser {
   void ref(InlineRule rule) {
     bool prevIdent = i > 0 && isSpliceCont(t[i - 1]);
     std::string target;
+    std::vector<std::string> idVec;
     u32 end = 0;
     if (!prevIdent) {
       if (rule == InlineRule::refs) {
-        if (!idList(i + 2, target, end)) target.clear();
+        if (!idList(i + 2, target, idVec, end)) {
+          target.clear();
+          idVec.clear();
+        }
       } else if (u32 p = lexBareId(t, i + 1, to); p > i + 1) {  // IdStart IdCont* (IdJoin IdCont+)*
         target = t.substr(i + 1, p - (i + 1));
+        idVec.push_back(target);
         end = p;
       }
     }
@@ -753,8 +867,14 @@ struct InlineParser {
     }
     spaceBeforeItem();
     flushText();
-    AstNode* n = A.call(SugarId::ref, span(i, end));
+    AstNode* n = A.call<RefP>(SugarId::ref, span(i, end));
     n->str = strs.intern(target);
+    if (!idVec.empty()) {
+      std::vector<StrRef> refs;
+      refs.reserve(idVec.size());
+      for (const std::string& s : idVec) refs.push_back(strs.intern(s));
+      side<RefP>(n).targets = copyStrs(arena, refs);
+    }
     // a supplement (D-L01): `[…]` right after the id is the reference's
     // extra content — parsed now, read by the reference template from P2-09
     if (end < to && t[end] == '[' && !reverted(end)) {
@@ -812,81 +932,83 @@ struct InlineParser {
     i = e;
   }
 
-  // (plan P3-33) adjacent text nodes — an unclosed marker's text between
-  // its neighbours — are one: their strings, cooked→raw maps and cell cuts
-  // joined
+  // O(N) coalescing of maximal contiguous Text runs (Spec 01 §6): single allocation
+  // per run for cooked text, typed rawmap U32Slice, and seps U32Slice.
   void coalesce(std::vector<AstNode*>& items) {
     std::vector<AstNode*> out;
-    for (AstNode* n : items) {
-      if (n->kind != AstKind::Text || out.empty() || out.back()->kind != AstKind::Text) {
-        out.push_back(n);
+    out.reserve(items.size());
+    for (size_t idx = 0; idx < items.size();) {
+      if (items[idx]->kind != AstKind::Text) {
+        out.push_back(items[idx++]);
         continue;
       }
-      out.back() = joinText(out.back(), n);
+      size_t runEnd = idx + 1;
+      while (runEnd < items.size() && items[runEnd]->kind == AstKind::Text) runEnd++;
+      if (runEnd == idx + 1) {
+        out.push_back(items[idx++]);
+        continue;
+      }
+      out.push_back(joinTextRun(items.data() + idx, runEnd - idx));
+      idx = runEnd;
     }
     items.swap(out);
   }
-  // pairs (cooked, raw relative to its span start) of a text's map; an
-  // identity text: (0, 0)
-  std::vector<u32> mapOf(const AstNode* n) const {
+  AstNode* joinTextRun(AstNode* const* run, size_t count) {
+    size_t totalStr = 0, totalMap = 0, totalSeps = 0;
+    for (size_t k = 0; k < count; k++) {
+      totalStr += strs.get(run[k]->str).size();
+      const TextP& tp = side<TextP>(run[k]);
+      totalMap += tp.rawmap.empty() ? 2 : tp.rawmap.len;
+      totalSeps += tp.seps.len;
+    }
+    std::string combined;
+    combined.reserve(totalStr);
     std::vector<u32> m;
-    const StrRef r = side<TextP>(n).rawmap;
-    if (!r) return {0, 0};
-    std::string_view s = strs.get(r);
-    while (!s.empty()) {
-      const size_t comma = s.find(','), colon = s.find(':');
-      m.push_back((u32)std::stoul(std::string(s.substr(0, colon))));
-      m.push_back((u32)std::stoul(std::string(s.substr(colon + 1, comma == std::string_view::npos ? std::string_view::npos
-                                                                                             : comma - colon - 1))));
-      s = comma == std::string_view::npos ? std::string_view{} : s.substr(comma + 1);
+    m.reserve(totalMap + 2);
+    std::vector<u32> mergedSeps;
+    mergedSeps.reserve(totalSeps);
+    const u32 baseStart = run[0]->span.start;
+    u32 accCooked = 0;
+    for (size_t k = 0; k < count; k++) {
+      const AstNode* x = run[k];
+      const std::string_view xs = strs.get(x->str);
+      const u32 shift = x->span.start - baseStart;
+      const TextP& tp = side<TextP>(x);
+      if (k > 0 && m.size() >= 4 && m[m.size() - 2] == accCooked) m.resize(m.size() - 2);
+      if (tp.rawmap.empty()) {
+        const u32 c = accCooked, r = shift;
+        if (m.empty() || r != m[m.size() - 1] + (c - m[m.size() - 2])) {
+          if (m.size() >= 2 && m[m.size() - 2] == c) m.resize(m.size() - 2);
+          m.push_back(c);
+          m.push_back(r);
+        }
+      } else {
+        for (u32 j = 0; j + 1 < tp.rawmap.len; j += 2) {
+          const u32 c = tp.rawmap[j] + accCooked, r = tp.rawmap[j + 1] + shift;
+          if (m.size() >= 2 && r == m[m.size() - 1] + (c - m[m.size() - 2])) continue;
+          if (m.size() >= 2 && m[m.size() - 2] == c) m.resize(m.size() - 2);
+          m.push_back(c);
+          m.push_back(r);
+        }
+      }
+      for (u32 o : tp.seps) mergedSeps.push_back(o + accCooked);
+      combined += xs;
+      accCooked += (u32)xs.size();
     }
-    return m;
-  }
-  AstNode* joinText(const AstNode* a, const AstNode* b) {
-    const std::string_view as = strs.get(a->str), bs = strs.get(b->str);
-    const u32 ac = (u32)as.size(), shift = b->span.start - a->span.start;
-    std::vector<u32> m = mapOf(a);
-    if (m.size() >= 4 && m[m.size() - 2] == ac) m.resize(m.size() - 2);  // a's end: b's start says it
-    const std::vector<u32> mb = mapOf(b);
-    for (size_t k = 0; k < mb.size(); k += 2) {
-      const u32 c = mb[k] + ac, r = mb[k + 1] + shift;
-      if (m.size() >= 2 && r == m[m.size() - 1] + (c - m[m.size() - 2])) continue;  // the identity holds
-      if (m.size() >= 2 && m[m.size() - 2] == c) m.resize(m.size() - 2);
-      m.push_back(c);
-      m.push_back(r);
-    }
-    const Span sp{a->span.start, b->span.end};
-    const u32 total = ac + (u32)bs.size();
-    if (m[m.size() - 1] + (total - m[m.size() - 2]) != sp.end - sp.start) {
-      m.push_back(total);
+    const Span sp{baseStart, run[count - 1]->span.end};
+    if (m.size() >= 2 && m[m.size() - 1] + (accCooked - m[m.size() - 2]) != sp.end - sp.start) {
+      m.push_back(accCooked);
       m.push_back(sp.end - sp.start);
     }
     AstNode* n = A.node<TextP>(AstKind::Text, sp);
-    n->str = strs.intern(std::string(as) + std::string(bs));
-    if (!(m.size() == 2 && m[1] == 0 && total == sp.end - sp.start)) {
-      std::string s;
-      for (size_t k = 0; k < m.size(); k += 2) appendf(s, "%s%u:%u", k ? "," : "", m[k], m[k + 1]);
-      side<TextP>(n).rawmap = strs.intern(s);
-    }
-    std::string seps;
-    for (const AstNode* x : {a, b})
-      if (const StrRef sr = side<TextP>(x).seps) {
-        std::string_view v = strs.get(sr);
-        while (!v.empty()) {
-          const size_t comma = v.find(',');
-          u32 o = (u32)std::stoul(std::string(v.substr(0, comma)));
-          if (x == b) o += ac;
-          if (!seps.empty()) seps += ',';
-          seps += std::to_string(o);
-          v = comma == std::string_view::npos ? std::string_view{} : v.substr(comma + 1);
-        }
-      }
-    if (!seps.empty()) side<TextP>(n).seps = strs.intern(seps);
+    n->str = strs.intern(combined);
+    if (!(m.size() == 2 && m[1] == 0 && accCooked == sp.end - sp.start)) side<TextP>(n).rawmap = copyU32s(arena, m);
+    if (!mergedSeps.empty()) side<TextP>(n).seps = copyU32s(arena, mergedSeps);
     return n;
   }
 
   void run() {
-    stack.push_back({0});
+    stack.push_back(Frame{0, 0, {}});
     i = from;
     // bytes the loop must look at: rule openers, blanks, joins, escapes —
     // and in a region paragraph the cell bar (plan P2-11)
@@ -909,6 +1031,8 @@ struct InlineParser {
         continue;
       }
       if (c == ' ' || c == '\t' || c == '\r') {
+        if (!pendingSpace && !pendingBreak) spaceStart = i;
+        spaceEnd = i + 1;
         pendingSpace = true;
         prevGlyph = false;
         i++;
@@ -1026,8 +1150,7 @@ struct AstBuilder {
         return errorNode(s->span, s->errCode, s->errMsg, /*report=*/false);
       case SkelKind::Para: {
         AstNode* p = A.call(SugarId::para, s->span);
-        LeafHints h{&s->bodies, &s->literalAt};
-        h.cells = cellsNext;
+        LeafHints h{&s->bodies, &s->literalAt, cellsNext, /*standalonePara=*/true};
         cellsNext = false;
         A.setKids(p, inlineParse(s->lineSpans, h));
         // a ` <id>` closing a paragraph as literal text (not a formula's
@@ -1102,7 +1225,7 @@ struct AstBuilder {
         }
         if (!args.empty()) {
           const JsArgList al = jsArgList(src.slice(args));
-          if (al.hasPositional || al.hasShorthand || al.form == JsArgList::Mixed)
+          if (al.hasPositional || al.form == JsArgList::Mixed)
             return errorNode(s->span, "header-positional",
                              "fence arguments must be named (key: value): write " +
                                  std::string(src.slice({p, te})) + jsNamedFixit(src.slice(args), al));
@@ -1127,10 +1250,10 @@ struct AstBuilder {
         for (size_t k = 1; k < s->lineSpans.size(); k++)
           contiguous = contiguous && s->lineSpans[k].start == s->lineSpans[k - 1].end + 1;
         if (s->contained || !contiguous) {
-          std::string offs = "[";
-          for (size_t k = 0; k < s->lineSpans.size(); k++)
-            appendf(offs, "%s%u", k ? "," : "", s->lineSpans[k].start);
-          fp.lines = strs.intern(offs + "]");
+          std::vector<u32> offs;
+          offs.reserve(s->lineSpans.size());
+          for (const Span& ls2 : s->lineSpans) offs.push_back(ls2.start);
+          fp.lines = copyU32s(arena, offs);
         }
         f->str = strs.intern(joinLines(s->lineSpans));
         return f;
@@ -1144,12 +1267,12 @@ struct AstBuilder {
         return c;
       }
       case SkelKind::Region: {
-        // the header: one argument grammar (plan P2-06) — named entries are
-        // the options; anything else is an error with a fix-it
+        // the header: one argument grammar (Spec 01 §4.2) — named entries,
+        // shorthand (`#!figure(src)`), and spread (`#!figure(...opts)`) are valid options.
         bool labelArg = false;
         if (!s->inner.empty()) {
           const JsArgList al = jsArgList(src.slice(s->inner));
-          if (al.hasPositional || al.hasShorthand || al.form == JsArgList::Mixed)
+          if (al.hasPositional || al.form == JsArgList::Mixed)
             return errorNode(s->span, "header-positional",
                              "region arguments must be named (key: value): write #!" +
                                  std::string(src.slice(s->langSpan)) + jsNamedFixit(src.slice(s->inner), al));
@@ -1169,12 +1292,12 @@ struct AstBuilder {
                       "the region has a label: argument and a <" + std::string(src.slice(s->labelSpan)) +
                           "> suffix: the label: argument wins");
         }
-        // its interior lowers like any blocks (plan P2-11); a paragraph
-        // records its cell cuts for body.rows()
+        // Spec 01 §5.1: only regions listed in CELLS_REGIONS (syntax.def) record top-level `|` cell cuts.
+        const bool isTableRegion = isCellsRegion(src.slice(s->langSpan));
         std::vector<AstNode*> kids;
         depth++;
         for (const SkelNode* k : s->kids) {
-          cellsNext = k->kind == SkelKind::Para;
+          cellsNext = isTableRegion && k->kind == SkelKind::Para;
           kids.push_back(build(k));
         }
         depth--;

@@ -2,7 +2,7 @@
 [37,43) attribute "a \\] b"
 [43,44) attribute "]"
 [88,89) property "["
-[89,94) property "range"
+[89,95) property "range "
 [95,102) type "$[0,1)$"
 [102,106) property "](u)"
 [121,128) function "#strong"

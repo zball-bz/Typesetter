@@ -11,11 +11,11 @@ doc @[0,437)
             para @[64,76)
               text @[64,76) str="second point"
         para @[78,138)
-          text @[78,116) str="A paragraph after a blank line, with a "
+          text @[78,117) str="A paragraph after a blank line, with a "
           splice @[117,132) expr="strong"
             arg @[125,131)
               text @[125,131) str="nested"
-          text @[133,138) str=" call."
+          text @[132,138) str=" call."
   para @[142,296)
     splice @[142,296) expr="callout"
       arg @[151,295)
@@ -37,7 +37,7 @@ doc @[0,437)
         item @[349,365)
           para @[351,365)
             text @[351,365) str="a listed point"
-    text @[368,391) str=" continues the sentence."
+    text @[367,391) str=" continues the sentence."
   para @[393,436)
     splice @[393,436) expr="quote"
       arg @[400,435)

@@ -46,18 +46,18 @@ block 13 content [1345,1361)
       CALL mathsrc [1347,1352) src="x = x"
 block 14 content [1363,1425)
   CALL para [1363,1425)
-    TEXT "See " [1363,1366) raw=0:0,4:3
+    TEXT "See " [1363,1367)
     CALL ref [1367,1374) target="part-f"
-    TEXT ", " [1374,1375) raw=0:0,2:1
+    TEXT ", " [1374,1376)
     CALL ref [1376,1384) target="ch-hott"
-    TEXT ", " [1384,1385) raw=0:0,2:1
+    TEXT ", " [1384,1386)
     CALL ref [1386,1392) target="sec-j"
-    TEXT ", " [1392,1393) raw=0:0,2:1
+    TEXT ", " [1392,1394)
     CALL ref [1394,1399) target="eq-j"
-    TEXT ", " [1399,1400) raw=0:0,2:1
+    TEXT ", " [1399,1401)
     CALL ref [1401,1406) target="ch-n"
-    TEXT ", " [1406,1407) raw=0:0,2:1
+    TEXT ", " [1406,1408)
     CALL ref [1408,1414) target="sec-s"
-    TEXT " and " [1415,1418) raw=0:0,1:0,5:3
+    TEXT " and " [1414,1419)
     CALL ref [1419,1424) target="eq-s"
     TEXT "." [1424,1425)

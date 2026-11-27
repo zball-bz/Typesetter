@@ -10,7 +10,7 @@ doc @[97,448) [base]
       text @[97,103) [base] str=" in a template."
       ref @[97,103) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
         text @[97,103) [SUPx0.70] str="1"
-    text @[104,110) [base] str=" Again: " raw=0:0,1:0,8:6
+    text @[103,111) [base] str=" Again: "
     seq @[111,117) [base]
       text @[111,117) [base] str="Hello, "
       styled @[111,117) [BOLD]
@@ -33,14 +33,14 @@ doc @[97,448) [base]
       text @[119,229) [base] str=" stays text."
   para @[330,363) [base]
     seq @[330,363) [base]
-      text @[338,341) [base] str="SAY " raw=0:0,4:3
+      text @[338,342) [base] str="SAY "
       styled @[342,348) [BOLD]
         text @[343,347) [BOLD] str="THIS"
-      text @[349,353) [base] str=" WITH " raw=0:0,1:0,6:4
+      text @[348,354) [base] str=" WITH "
       mathinline @[354,359) [base]
         mathsrc @[355,358) [base] src="X^2"
   para @[365,448) [base]
-    text @[365,412) [base] str="Broken markup is diagnosed where it was parsed: " raw=0:0,48:47
+    text @[365,413) [base] str="Broken markup is diagnosed where it was parsed: "
     text @[413,448) [base] str="an unclosed %-- comment"
   group @[97,117) [base] role="notes"
     rule @[97,117) [base]

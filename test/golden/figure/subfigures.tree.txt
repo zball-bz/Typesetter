@@ -19,13 +19,13 @@ doc @[0,544) [base]
         text @[475,498) [BOLD] str="图 1："
       text @[475,498) [base] str="Two views of one thing."
   para @[509,544) [base]
-    text @[509,512) [base] str="See " raw=0:0,4:3
+    text @[509,513) [base] str="See "
     ref @[513,519) [base] target="fig-a"
       text @[513,519) [base] str="图 1(a)"
-    text @[520,523) [base] str=" and " raw=0:0,1:0,5:3
+    text @[519,524) [base] str=" and "
     ref @[524,530) [base] target="fig-b"
       text @[524,530) [base] str="图 1(b)"
-    text @[531,533) [base] str=" of " raw=0:0,1:0,4:2
+    text @[530,534) [base] str=" of "
     ref @[534,543) [base] target="fig-pair"
       text @[534,543) [base] str="图 1"
     text @[543,544) [base] str="."

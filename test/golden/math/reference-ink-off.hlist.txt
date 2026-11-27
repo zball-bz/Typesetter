@@ -46,7 +46,7 @@ top pid=0 units=1
   box Alpha "met" w=1537su r0 @[109,112)
   disc pen=0.7 w=0su pre="-" 513su kern="tr" r0 @[112,112)
   box Alpha "rics:" w=2561su r0 @[112,117)
-  glue word w=257su x=1 st=257su src r0 @[117,117)
+  glue word w=257su x=1 st=257su src r0 @[117,118)
   box object o0 math part=0 asc=1072su desc=205su "sin^2 x + cos^2 x = 1" w=3656su r1 @[118,141)
   pen 0.95 r2
   glue objspace w=228su x=0 r2 @[118,141)
@@ -58,15 +58,15 @@ top pid=0 units=1
   glue objspace w=284su x=0 r6 @[118,141)
   box object o0 math part=3 asc=727su desc=7su w=511su r7 @[118,141)
   box Infix "," w=513su r8 @[141,142)
-  glue word w=257su x=1 st=257su src r8 @[142,142)
+  glue word w=257su x=1 st=257su src r8 @[142,143)
   box object o1 math part=0 asc=819su desc=264su "lim_(n -> oo) log_2 n" w=6464su r9 @[143,166)
   pen 0 r9
-  glue word w=257su x=1 st=257su src r10 @[167,167)
+  glue word w=257su x=1 st=257su src r10 @[166,167)
   box Alpha "and" w=1537su r10 @[167,170)
-  glue word w=257su x=1 st=257su src r10 @[170,170)
+  glue word w=257su x=1 st=257su src r10 @[170,171)
   box object o2 math part=0 asc=1072su desc=399su "\"area\"_\"max\"^2" w=3175su r11 @[171,187)
   pen 0 r11
-  glue word w=257su x=1 st=257su src r12 @[188,188)
+  glue word w=257su x=1 st=257su src r12 @[187,188)
   box Alpha "car" w=1537su r12 @[188,191)
   disc pen=0.7 w=0su pre="-" 513su kern="rr" r12 @[191,191)
   box Alpha "ry" w=1025su r12 @[191,193)
@@ -76,10 +76,10 @@ top pid=0 units=1
   box Alpha "scripts" w=3585su r12 @[200,207)
   glue word w=257su x=1 st=257su kern="s a" src r12 @[207,208)
   box Alpha "as" w=1025su r12 @[208,210)
-  glue word w=257su x=1 st=257su src r12 @[210,210)
+  glue word w=257su x=1 st=257su src r12 @[210,211)
   box object o3 math part=0 asc=967su desc=199su "x_i^2" w=948su r13 @[211,218)
   pen 0 r13
-  glue word w=257su x=1 st=257su src r14 @[219,219)
+  glue word w=257su x=1 st=257su src r14 @[218,219)
   box Alpha "does." w=2561su r14 @[219,224)
   obj o0 math parts=4 edges=Alpha/Alpha src="sin^2 x + cos^2 x = 1" [w=3656su asc=1072su desc=205su] [w=2655su asc=1072su desc=205su glue=228su] [w=774su asc=377su desc=0su glue=284su] [w=511su asc=727su desc=7su glue=284su]
   obj o1 math parts=1 edges=Alpha/Alpha src="lim_(n -> oo) log_2 n" [w=6464su asc=819su desc=264su]

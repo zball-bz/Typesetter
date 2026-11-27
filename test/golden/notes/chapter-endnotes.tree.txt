@@ -5,7 +5,7 @@ doc @[553,780) [base]
     text @[560,564) [base] str="Text"
     ref @[564,608) [SUPx0.70] role="fn-marker" attach="prev" target="en-1" label="enref-1" syn="fn-marker" copy="omit"
       text @[564,608) [SUPx0.70] str="i"
-    text @[609,623) [base] str=" and a footnote" raw=0:0,1:0
+    text @[608,623) [base] str=" and a footnote"
     ref @[623,649) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[623,649) [SUPx0.70] str="1"
     text @[649,650) [base] str="."
@@ -26,7 +26,7 @@ doc @[553,780) [base]
     text @[672,676) [base] str="More"
     ref @[676,721) [SUPx0.70] role="fn-marker" attach="prev" target="en-2" label="enref-2" syn="fn-marker" copy="omit"
       text @[676,721) [SUPx0.70] str="ii"
-    text @[722,730) [base] str=" and more" raw=0:0,1:0
+    text @[721,730) [base] str=" and more"
     ref @[730,766) [SUPx0.70] role="fn-marker" attach="prev" target="en-3" label="enref-3" syn="fn-marker" copy="omit"
       text @[730,766) [SUPx0.70] str="iii"
     text @[766,767) [base] str="."

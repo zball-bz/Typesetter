@@ -37,15 +37,37 @@ std::string codeSpanText(std::string_view body) {
   return s;
 }
 
-bool lexMath(std::string_view t, u32 i, u32& close) {
+static bool isMathWs(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
+
+bool lexMath(std::string_view t, u32 i, u32& close, bool allowDisplay, bool* isDisplayOut) {
   const u32 n = (u32)t.size();
+  if (i >= n || t[i] != '$' || i + 1 >= n || t[i + 1] == '$') return false;
+  const bool openWs = isMathWs(t[i + 1]);
+  if (openWs && !allowDisplay) return false;
   u32 p = i + 1;
   while (p < n && t[p] != '$') {
-    if (t[p] == '\\' && p + 1 < n) p++;
-    p++;
+    if (t[p] == '\\' && p + 1 < n) p += 2;
+    else p++;
   }
   if (p >= n || p == i + 1) return false;
+  if (openWs) {
+    if (!isMathWs(t[p - 1])) return false;
+    bool hasNonWs = false;
+    for (u32 q = i + 1; q < p; q++)
+      if (!isMathWs(t[q])) {
+        hasNonWs = true;
+        break;
+      }
+    if (!hasNonWs) return false;
+    close = p;
+    if (isDisplayOut) *isDisplayOut = true;
+    return true;
+  }
+  // Inline math currency & whitespace guards (Spec 01 §3.1.3): abort immediately on first invalid closer.
+  if (isMathWs(t[p - 1])) return false;
+  if (p + 1 < n && t[p + 1] >= '0' && t[p + 1] <= '9') return false;
   close = p;
+  if (isDisplayOut) *isDisplayOut = false;
   return true;
 }
 
@@ -101,12 +123,19 @@ bool lexSplice(std::string_view t, u32 hash, SpliceLex& out) {
     out.end = s.end;
     return true;
   }
-  if (p >= n || !isSpliceHead(t[p])) return false;
-  while (p < n && isSpliceCont(t[p])) p++;
+  if (p < n && t[p] == '$') {
+    // Standalone root `#$` (Spec 01 §3.2.1): valid only when not followed by SpliceCont (prevents `#$x` math clash).
+    if (p + 1 < n && isSpliceCont(t[p + 1])) return false;
+    p++;
+  } else if (p >= n || !isSpliceHead(t[p])) {
+    return false;
+  } else {
+    while (p < n && isSpliceCont(t[p])) p++;
+  }
   for (;;) {
-    if (p + 1 < n && t[p] == '.' && isSpliceHead(t[p + 1])) {
+    if (p + 1 < n && t[p] == '.' && (isSpliceHead(t[p + 1]) || t[p + 1] == '$')) {
       p += 2;
-      while (p < n && isSpliceCont(t[p])) p++;
+      while (p < n && (isSpliceCont(t[p]) || t[p] == '$')) p++;
       out.lastCall = 0;
       continue;
     }
@@ -127,9 +156,9 @@ bool lexSplice(std::string_view t, u32 hash, SpliceLex& out) {
 }
 
 namespace {
-bool isBlank(char c) { return c == ' ' || c == '\t'; }
-u32 skipBlank(std::string_view t, u32 p) {
-  while (p < t.size() && isBlank(t[p])) p++;
+bool isKwWs(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+u32 skipKwWs(std::string_view t, u32 p) {
+  while (p < t.size() && isKwWs(t[p])) p++;
   return p;
 }
 // a word at p followed by no identifier character: one past it, else 0
@@ -138,9 +167,13 @@ u32 word(std::string_view t, u32 p, std::string_view w) {
   const u32 e = p + (u32)w.size();
   return e < t.size() && isSpliceCont(t[e]) ? 0 : e;
 }
-// '(' JS ')' Blank* '[' at p: the JS's span and the '['
-bool parenThenBody(std::string_view t, u32 p, u32& hs, u32& he, u32& open, u32& openAt) {
-  if (p >= t.size() || t[p] != '(') return false;
+// '(' JS ')' Ws* '[' at p: the JS's span and the '[' (Spec 01 §2.3 allows newline before '[')
+bool parenThenBody(std::string_view t, u32 p, u32& hs, u32& he, u32& open, u32& openAt, bool& needBody) {
+  if (p >= t.size()) {
+    needBody = true;
+    return false;
+  }
+  if (t[p] != '(') return false;
   JsScan s = scanJs(t, p, true);
   if (!s.ok) {
     if (s.err && std::string_view(s.err) == "unterminated") openAt = p;
@@ -148,8 +181,12 @@ bool parenThenBody(std::string_view t, u32 p, u32& hs, u32& he, u32& open, u32& 
   }
   hs = p + 1;
   he = s.end - 1;
-  const u32 q = skipBlank(t, s.end);
-  if (q >= t.size() || t[q] != '[') return false;
+  const u32 q = skipKwWs(t, s.end);
+  if (q >= t.size()) {
+    needBody = true;
+    return false;
+  }
+  if (t[q] != '[') return false;
   open = q;
   return true;
 }
@@ -162,23 +199,27 @@ bool lexKeywordHead(std::string_view t, u32 hash, KwHead& out) {
   const int kw = keywordIndex(t.substr(p, e - p));
   if (kw < 0) return false;
   out.kw = kw;
-  return parenThenBody(t, skipBlank(t, e), out.headStart, out.headEnd, out.bodyOpen, out.openAt);
+  return parenThenBody(t, skipKwWs(t, e), out.headStart, out.headEnd, out.bodyOpen, out.openAt, out.needBody);
 }
 
 bool lexElse(std::string_view t, u32 p, KwElse& out) {
   out = {};
-  p = skipBlank(t, p);
+  p = skipKwWs(t, p);
   const u32 e = word(t, p, "else");
   if (!e) return false;
-  p = skipBlank(t, e);
-  if (p < t.size() && t[p] == '[') {
+  p = skipKwWs(t, e);
+  if (p >= t.size()) {
+    out.needBody = true;
+    return false;
+  }
+  if (t[p] == '[') {
     out.bodyOpen = p;
     return true;
   }
   const u32 f = word(t, p, "if");
   if (!f) return false;
   out.cond = true;
-  return parenThenBody(t, skipBlank(t, f), out.headStart, out.headEnd, out.bodyOpen, out.openAt);
+  return parenThenBody(t, skipKwWs(t, f), out.headStart, out.headEnd, out.bodyOpen, out.openAt, out.needBody);
 }
 
 bool lexUrl(std::string_view t, u32 colon, u32& start, u32& end) {
@@ -231,8 +272,9 @@ u32 atomEnd(std::string_view t, u32 i) {
       return lexCodeSpan(t, i, c) ? c.end : i;
     }
     case InlineRule::math: {
+      if (i + 1 < n && t[i + 1] == '$') return i + 2;  // $$ literal dollar escape
       u32 close;
-      return lexMath(t, i, close) ? close + 1 : i;
+      return lexMath(t, i, close, false) ? close + 1 : i;
     }
     case InlineRule::comment: {
       u32 end;

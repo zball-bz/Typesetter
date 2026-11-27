@@ -14,6 +14,6 @@ block 1 content [117,240) async
       TEXT "The second caption paragraph." [202,231)
 block 2 content [242,255)
   CALL para [242,255)
-    TEXT "See " [242,245) raw=0:0,4:3
+    TEXT "See " [242,246)
     CALL ref [246,254) target="fig-two"
     TEXT "." [254,255)

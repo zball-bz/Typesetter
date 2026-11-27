@@ -6,23 +6,23 @@ doc @[0,499)
     text @[319,324) str="First"
     note @[324,338)
       text @[326,337) str="One, first."
-    text @[339,349) str=" and second"
+    text @[338,349) str=" and second"
     note @[349,364)
       text @[351,363) str="One, second."
-    text @[365,371) str=" notes."
+    text @[364,371) str=" notes."
   heading @[373,388) level=2
     text @[376,388) str="A subsection"
   para @[390,439)
     text @[390,397) str="A third"
     note @[397,411)
       text @[399,410) str="One, third."
-    text @[412,439) str=" note, still in chapter one."
+    text @[411,439) str=" note, still in chapter one."
   heading @[441,446) level=1
     text @[443,446) str="Two"
   para @[448,498)
     text @[448,453) str="Again"
     note @[453,467)
       text @[455,466) str="Two, first."
-    text @[468,478) str=" the first; "
+    text @[467,479) str=" the first; "
     ref @[479,484) target="fn-4"
-    text @[485,498) str=" stays unique."
+    text @[484,498) str=" stays unique."

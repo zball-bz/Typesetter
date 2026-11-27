@@ -75,6 +75,13 @@ class Arena {
   T* allocArray(size_t n) {
     return (T*)alloc(n * sizeof(T), alignof(T));
   }
+  template <class T>
+  const T* copySlice(const T* src, size_t n) {
+    if (!n) return nullptr;
+    T* p = allocArray<T>(n);
+    std::memcpy(p, src, n * sizeof(T));
+    return p;
+  }
   char* copy(std::string_view s) {
     char* p = (char*)alloc(s.size() + 1, 1);
     std::memcpy(p, s.data(), s.size());
@@ -128,6 +135,25 @@ class Arena {
 
 // --- interner ---
 using StrRef = u32;
+
+// Read-only arena-owned slices (Spec 01 §5.4: typed AST slices replacing ASCII comma protocols).
+struct U32Slice {
+  const u32* data = nullptr;
+  u32 len = 0;
+  bool empty() const { return len == 0; }
+  const u32* begin() const { return data; }
+  const u32* end() const { return data + len; }
+  u32 operator[](u32 i) const { return data[i]; }
+};
+struct StrSlice {
+  const StrRef* data = nullptr;
+  u32 len = 0;
+  bool empty() const { return len == 0; }
+  const StrRef* begin() const { return data; }
+  const StrRef* end() const { return data + len; }
+  StrRef operator[](u32 i) const { return data[i]; }
+};
+
 class Interner {
  public:
   // ref 0 is pre-interned "" so StrRef 0 is a safe "unset" sentinel

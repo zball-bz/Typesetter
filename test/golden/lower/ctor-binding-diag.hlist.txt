@@ -56,18 +56,18 @@ top pid=4 units=1
  unit text indent=0su
   ju=257su
   box Alpha "Raw" w=1537su r0 @[241,244)
-  glue word w=257su x=1 st=257su src r0 @[244,244)
+  glue word w=257su x=1 st=257su src r0 @[244,245)
   box object o0 raw part=0 asc=640su desc=0su w=2560su r1 @[245,285)
   pen 0 r1
-  glue word w=257su x=1 st=257su src r2 @[286,286)
+  glue word w=257su x=1 st=257su src r2 @[285,286)
   box Alpha "and" w=1537su r2 @[286,289)
   glue word w=257su x=1 st=257su kern="d a" src r2 @[289,290)
   box Alpha "a" w=513su r2 @[290,291)
   glue word w=257su x=1 st=257su kern="a n" src r2 @[291,292)
   box Alpha "node" w=2049su r2 @[292,296)
-  glue word w=257su x=1 st=257su kern="e a" src r2 @[296,296)
+  glue word w=257su x=1 st=257su kern="e a" src r2 @[296,297)
   box Alpha "a1" w=1025su r3 @[297,325)
-  glue word w=257su x=1 st=257su kern="1 h" src r4 @[326,326)
+  glue word w=257su x=1 st=257su kern="1 h" src r4 @[325,326)
   box Alpha "here" w=2049su r4 @[326,330)
   obj o0 raw parts=1 edges=Ideo/Ideo src="&#9632;" [w=2560su asc=640su desc=0su]
   run r0 plain
@@ -95,10 +95,10 @@ top pid=5 units=1
   box Alpha "op" w=1025su r0 @[357,359)
   disc pen=0.7 w=0su pre="-" 513su kern="pt" r0 @[359,359)
   box Alpha "tion" w=2049su r0 @[359,363)
-  glue word w=257su x=1 st=257su src r0 @[363,363)
+  glue word w=257su x=1 st=257su src r0 @[363,364)
   box object o0 image part=0 asc=640su desc=0su w=640su r1 @[364,405)
   pen 0 r1
-  glue word w=257su x=1 st=257su src r2 @[406,406)
+  glue word w=257su x=1 st=257su src r2 @[405,406)
   box Alpha "in" w=1025su r2 @[406,408)
   glue word w=257su x=1 st=257su kern="n a" src r2 @[408,409)
   box Alpha "a" w=513su r2 @[409,410)

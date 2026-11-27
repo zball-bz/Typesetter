@@ -15,6 +15,6 @@
 <div class="tsr-line" data-s="0" data-e="31" data-ragged="1" data-track="tag" style="top:6.031px;left:276px;width:24px"><span class="tsr-r" data-syn="eqno">(2)</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="165" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="35" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-sec-a" data-s="4">§1</a><span class="tsr-r" data-s="10">, </span><a class="tsr-r tsr-cjk" href="#tsr-eq-pyth" data-s="12">式</a><a class="tsr-r" href="#tsr-eq-pyth" data-s="12"> (1)</a><span class="tsr-r" data-s="21"> and </span><a class="tsr-r tsr-cjk" href="#tsr-eq-euler" data-s="25">式</a><a class="tsr-r" href="#tsr-eq-euler" data-s="25"> (2)</a><span class="tsr-r" data-s="34">.</span></div>
+<div class="tsr-line" data-s="0" data-e="35" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-sec-a" data-s="4">§1</a><span class="tsr-r" data-s="10">, </span><a class="tsr-r tsr-cjk" href="#tsr-eq-pyth" data-s="12">式</a><a class="tsr-r" href="#tsr-eq-pyth" data-s="12"> (1)</a><span class="tsr-r" data-s="20"> and </span><a class="tsr-r tsr-cjk" href="#tsr-eq-euler" data-s="25">式</a><a class="tsr-r" href="#tsr-eq-euler" data-s="25"> (2)</a><span class="tsr-r" data-s="34">.</span></div>
 </div>
 </div>

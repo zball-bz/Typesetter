@@ -11,10 +11,10 @@ block 2 content [55,71)
       CALL mathsrc [57,62) src="x = y"
 block 3 content [73,197)
   CALL para [73,197)
-    TEXT "It reads " [73,81) raw=0:0,9:8
+    TEXT "It reads " [73,82)
     CALL ref [82,88) target="fig-a"
-    TEXT " and " [89,92) raw=0:0,1:0,5:3
+    TEXT " and " [88,93)
     CALL ref [93,98) target="eq-a"
-    TEXT " from the first chapter, numbered as this book numbers them, and its own " [99,170) raw=0:0,1:0,73:71
+    TEXT " from the first chapter, numbered as this book numbers them, and its own " [98,171)
     CALL ref [171,176) target="eq-b"
-    TEXT " continues the count." [177,197) raw=0:0,1:0
+    TEXT " continues the count." [176,197)

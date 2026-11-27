@@ -34,7 +34,7 @@ doc @[0,473) [base]
       tcell @[101,460) [base]
         text @[451,452) [base] str="2"
   para @[462,473) [base]
-    text @[462,465) [base] str="See " raw=0:0,4:3
+    text @[462,466) [base] str="See "
     ref @[466,472) [base] target="tbl-x"
       text @[466,472) [base] str="表 1"
     text @[472,473) [base] str="."

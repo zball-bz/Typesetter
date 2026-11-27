@@ -447,6 +447,8 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     ob,
     here,
     allowRawHtml,
+    safe: trust === 'safe',
+    allowSafeMacroRegister: () => currentTier === 0,
     tier: () => currentTier,
     height: () => styleStack.length,
     popTo: (h) => popToInternal(h, { clampToFloor: true }),
@@ -477,6 +479,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
         if (mod && !isPackageDef(def) && !isTemplateDef(def)) {
           if (typeof mod.default === 'function') await mod.default(dollar, S.std);
           for (const [tag, fn] of Object.entries(mod.fences ?? {})) dollar.fence(tag, fn);
+          for (const [tag, fn] of Object.entries(mod.macros ?? {})) dollar.macro(tag, fn);
           for (const [name, fn] of Object.entries(mod.regions ?? {})) dollar.region(name, fn);
           const job = await jobOf(opts);
           for (const { kind, provider } of mod.providers ?? []) job.register?.(kind, provider);
@@ -551,6 +554,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     ctor: S.api.ctor,
     region: S.api.region,
     fence: S.api.fence,
+    macro: S.api.macro,
     declare: S.api.declare,
     math: S.api.math,
     doc: S.api.doc,
@@ -799,7 +803,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
   };
   const runFragments = (texts, o = {}) => {
     if (typeof opts.parse !== 'function') throw new Error('m: this host has no fragment parser (opts.parse)');
-    const { program, info } = fragmentResponse(opts.parse(fragmentRequest(texts, o.bases, o.bases ? null : [here.s, here.e])));
+    const { program, info } = fragmentResponse(opts.parse(fragmentRequest(texts, o.bases, o.bases ? null : (o.fallback ?? [here.s, here.e]))));
     if (info.error) throw new Error(`m: ${info.error}`);
     for (const d of info.diags) {
       const own = d.code === 'fragment-splice';

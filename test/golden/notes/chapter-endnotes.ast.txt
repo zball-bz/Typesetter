@@ -8,7 +8,7 @@ doc @[0,781)
     splice @[564,608) expr="note({role: \"endnote\"})"
       arg @[589,607)
         text @[589,607) str="The first endnote."
-    text @[609,623) str=" and a footnote"
+    text @[608,623) str=" and a footnote"
     note @[623,649)
       text @[625,648) str="A footnote, at the end."
     text @[649,650) str="."
@@ -21,7 +21,7 @@ doc @[0,781)
     splice @[676,721) expr="note({role: \"endnote\"})"
       arg @[701,720)
         text @[701,720) str="The second endnote."
-    text @[722,730) str=" and more"
+    text @[721,730) str=" and more"
     splice @[730,766) expr="note({role: \"endnote\"})"
       arg @[755,765)
         text @[755,765) str="The third."

@@ -10,13 +10,13 @@ block 1 verbatim [9,21) user
   VERBATIM 0
 block 2 content [23,39) user framed holes 0..1
   CALL para [23,39)
-    TEXT "Middle " [23,29) raw=0:0,7:6
+    TEXT "Middle " [23,30)
     HOLE 0 [30,38)
     TEXT "." [38,39)
 block 3 verbatim [41,55) user
   VERBATIM 1
 block 4 content [57,72) user framed holes 1..2
   CALL para [57,72)
-    TEXT "After " [57,62) raw=0:0,6:5
+    TEXT "After " [57,63)
     HOLE 1 [63,71)
     TEXT "." [71,72)

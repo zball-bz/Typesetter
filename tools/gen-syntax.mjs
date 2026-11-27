@@ -45,6 +45,7 @@ const version = Number(/^SYNTAX_VERSION\((\d+)\)/m.exec(def)[1]);
 const classes = rows('CLASS');
 const inlines = rows('INLINE');
 const blocks = rows('BLOCK');
+const cellsRegions = rows('CELLS_REGIONS')[0] ?? [];
 const keywords = rows('KEYWORD');
 const unsupported = rows('RESERVED_UNSUPPORTED')[0];
 const reserved = rows('RESERVED')[0];
@@ -52,7 +53,7 @@ const tokenTags = rows('TOKEN_TAGS')[0];
 const sugars = rows('SUGAR').map(([id, form, payload, dump]) => ({ id, form, payload, dump }));
 const nodes = rows('NODE').map(([id, payload, dump]) => ({ id, payload, dump }));
 
-const CT = { u8: 'u8', bool: 'bool', i32: 'i32', u32: 'u32', str: 'StrRef', src: 'Span' };
+const CT = { u8: 'u8', bool: 'bool', i32: 'i32', u32: 'u32', str: 'StrRef', src: 'Span', u32s: 'U32Slice', strs: 'StrSlice' };
 // payload fields "name:type"; a trailing '?' (name:str?) marks a field the
 // JSON AST omits when it is empty (plan P2-04: Text's rawmap)
 const fieldsOf = (p) => (p ? p.split(/\s+/).filter(Boolean).map((f) => {
@@ -86,6 +87,8 @@ function classPred(name, spec) {
 let h = `// ${HDR}\n#pragma once\n#include <string_view>\n\n#include "../support/support.h"\n\nnamespace tsr {\n\n` +
   `constexpr u32 SYNTAX_VERSION = ${version};\n\n` +
   `// character classes\n` + classes.map(([n, s]) => classPred(n, s)).join('') +
+  `// built-in regions whose paragraphs treat bare '|' as cell separators (Spec 01 §5.1)\n` +
+  `inline bool isCellsRegion(std::string_view name) { return ${cellsRegions.length ? cellsRegions.map((r) => `name == ${JSON.stringify(r)}`).join(' || ') : 'false'}; }\n` +
   `\n// sugar: a built-in Call's slot (its meaning); the payload struct follows\nenum class SugarId : u16 { ${sugars.map((s) => s.id).join(', ')} };\n` +
   `constexpr const char* kSugarName[] = {${sugars.map((s) => JSON.stringify(s.id)).join(', ')}};\n` +
   `constexpr u32 kSugarCount = ${sugars.length};\n\n// payloads (zero-width side records trailing their node)\n`;
@@ -95,7 +98,7 @@ for (const s of [...sugars, ...nodes]) {
   if (!f.length) continue;
   const sn = structName(s.id);
   payloadOf.set(s.id, sn);
-  h += `struct ${sn} {\n${f.map(([n, t]) => `  ${CT[t]} ${n}${t === 'src' ? '{}' : ' = 0'};\n`).join('')}};\n`;
+  h += `struct ${sn} {\n${f.map(([n, t]) => `  ${CT[t]} ${n}${(t === 'src' || t === 'u32s' || t === 'strs') ? '{}' : ' = 0'};\n`).join('')}};\n`;
 }
 // ---- inline rules: the opener dispatch (first byte, longest literal opener
 // first; placeholders such as HEAD / BARE_ID are the lexer's to check)
@@ -171,7 +174,7 @@ function dumpCode(row, payloadExpr) {
   const set = (name) => {
     const t = fields[name];
     const v = `${payloadExpr}.${name}`;
-    return t === 'src' ? `!${v}.empty()` : `${v} != 0`;
+    return (t === 'src' || t === 'u32s' || t === 'strs') ? `!${v}.empty()` : `${v} != 0`;
   };
   function compile(t) {
     let out = '';
@@ -236,6 +239,14 @@ cc += `  }\n}\n\n`;
 const KIND_NAMES = ['Doc', 'Text', 'Comment', 'Call', 'Splice', 'Stmt', 'Error', 'Keyword', 'Branch'];
 const jsonField = (name, type, v, optional) => {
   const key = `out += ${JSON.stringify(`,"${name}":`)};\n`;
+  if (type === 'u32s') {
+    const body = `  ${key}  out += '[';\n  for (u32 i = 0; i < ${v}.len; i++) appendf(out, "%s%u", i ? "," : "", (unsigned)${v}.data[i]);\n  out += ']';\n`;
+    return optional ? `  if (!${v}.empty()) {\n${body}  }\n` : body;
+  }
+  if (type === 'strs') {
+    const body = `  ${key}  out += '[';\n  for (u32 i = 0; i < ${v}.len; i++) { if (i) out += ','; jsonString(out, strs.get(${v}.data[i])); }\n  out += ']';\n`;
+    return optional ? `  if (!${v}.empty()) {\n${body}  }\n` : body;
+  }
   if (optional && type === 'str') return `  if (${v}) {\n  ${key}  jsonString(out, strs.get(${v}));\n  }\n`;
   if (optional && type === 'bool') return `  if (${v}) {\n  ${key}  out += "true";\n  }\n`;
   if (type === 'str') return `  ${key}  jsonString(out, strs.get(${v}));\n`;
@@ -287,6 +298,7 @@ const json = JSON.stringify({
   inline: inlines.map(([id, open, close, body, params, guard, prec, slot, capture]) =>
     ({ id, open, close, body, params, guard, prec, slot, capture })),
   block: blocks.map(([id, shape, starter, interrupts, own, slot]) => ({ id, shape, starter, interrupts, own, slot })),
+  cellsRegions,
   keywords: keywords.map(([k, ...p]) => ({ keyword: k, params: p })),
   reservedHeads: { unsupported, reserved },
   tokenTags, sugar: sugars.map((s) => ({ id: s.id, form: s.form, payload: fieldsOf(s.payload).map(([n, t]) => [n, t]) })),

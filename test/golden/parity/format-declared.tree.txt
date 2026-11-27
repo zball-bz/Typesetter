@@ -1,18 +1,18 @@
 doc @[1191,1309) [base]
   para @[1191,1261) [base]
-    text @[1191,1218) [base] str="Equal footing (plan P5-02): " raw=0:0,28:27
+    text @[1191,1219) [base] str="Equal footing (plan P5-02): "
     ref @[1219,1224) [base] target="kp81"
       text @[1219,1224) [base] str="["
       link @[1219,1224) [base] target="bib-kp81"
         text @[1219,1224) [base] str="1"
       text @[1219,1224) [base] str="]"
-    text @[1225,1228) [base] str=" and " raw=0:0,1:0,5:3
+    text @[1224,1229) [base] str=" and "
     ref @[1229,1237) [base] target="liang83"
       text @[1229,1237) [base] str="["
       link @[1229,1237) [base] target="bib-liang83"
         text @[1229,1237) [base] str="2"
       text @[1229,1237) [base] str="]"
-    text @[1238,1261) [base] str=" by the built-in format." raw=0:0,1:0
+    text @[1237,1261) [base] str=" by the built-in format."
   group @[1263,1309) [base] role="bibliography"
     rule @[1263,1309) [base]
     para @[1263,1309) [base] label="bib-kp81"

@@ -16,6 +16,6 @@
 <div class="tsr-line" data-s="0" data-e="26" data-ragged="1" data-track="tag" style="top:6.156px;left:276px;width:24px"><span class="tsr-r" data-syn="eqno">(1)</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="296" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="29" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-cjk" data-s="0">請參見</span><span class="tsr-r"> </span><a class="tsr-r tsr-cjk" href="#tsr-fig-a" data-s="10">圖</a><a class="tsr-r" href="#tsr-fig-a" data-s="10"> 1</a><span class="tsr-r"> </span><span class="tsr-r tsr-cjk" data-s="17">與</span><span class="tsr-r"> </span><a class="tsr-r tsr-cjk" href="#tsr-eq-a" data-s="21">式</a><a class="tsr-r" href="#tsr-eq-a" data-s="21"> (1)</a><span class="tsr-r tsr-cjk" data-s="26" style="margin-right:-4px">。</span></div>
+<div class="tsr-line" data-s="0" data-e="29" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-cjk" data-s="0">請參見</span><span class="tsr-r" data-s="9"> </span><a class="tsr-r tsr-cjk" href="#tsr-fig-a" data-s="10">圖</a><a class="tsr-r" href="#tsr-fig-a" data-s="10"> 1</a><span class="tsr-r" data-s="16"> </span><span class="tsr-r tsr-cjk" data-s="17">與</span><span class="tsr-r" data-s="20"> </span><a class="tsr-r tsr-cjk" href="#tsr-eq-a" data-s="21">式</a><a class="tsr-r" href="#tsr-eq-a" data-s="21"> (1)</a><span class="tsr-r tsr-cjk" data-s="26" style="margin-right:-4px">。</span></div>
 </div>
 </div>

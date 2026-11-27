@@ -2,13 +2,15 @@ lower v2 abi c879abf3 docEnd 88 holes 0 module none
 block 0 content [0,87)
   CALL list [0,87) ordered=false start=1
     CALL item [0,74)
-      CALL para [2,74)
-        TEXT "An item with display math:\n" [2,28) raw=0:0,27:26
+      CALL para [2,28)
+        TEXT "An item with display math:" [2,28)
+      CALL para [31,56)
         CALL math [31,56) display=true
           CALL mathsrc [33,38) src="x = a"
           CALL mathsrc [43,46) src="- b"
           CALL mathsrc [51,54) src="+ c"
-        TEXT "\nand text after." [59,74) raw=0:0,1:0
+      CALL para [59,74)
+        TEXT "and text after." [59,74)
     CALL item [75,87)
       CALL para [77,87)
         TEXT "Next item." [77,87)

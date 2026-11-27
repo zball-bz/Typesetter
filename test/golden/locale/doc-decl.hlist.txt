@@ -86,13 +86,13 @@ top pid=3 units=1
  unit text indent=0su
   ju=257su
   box Alpha "See" w=1537su r0 @[323,326)
-  glue word w=257su x=1 st=257su kern="e F" src r0 @[326,326)
+  glue word w=257su x=1 st=257su kern="e F" src r0 @[326,327)
   box Alpha "Fig." w=2049su r1 @[327,333)
   glue word w=257su x=1 st=257su kern=". 1" src r1 @[327,333)
   box Digit "1" w=513su r1 @[327,333)
-  glue word w=257su x=1 st=257su kern="1 a" src r2 @[334,334)
+  glue word w=257su x=1 st=257su kern="1 a" src r2 @[333,334)
   box Alpha "and" w=1537su r2 @[334,337)
-  glue word w=257su x=1 st=257su kern="d E" src r2 @[337,337)
+  glue word w=257su x=1 st=257su kern="d E" src r2 @[337,338)
   box Alpha "Eq." w=1537su r3 @[338,343)
   glue word w=257su x=1 st=257su kern=". (" src r3 @[338,343)
   box OpenN "(1)" w=1537su r3 @[338,343)

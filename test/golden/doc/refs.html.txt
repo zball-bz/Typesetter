@@ -4,7 +4,7 @@
 </div>
 <div class="tsr-para" data-pid="1" data-s0="24" style="position:relative;height:72px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="37" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:3px"><span class="tsr-r" data-s="0">The typesetting engine resolves refer</span><span class="tsr-r" data-syn="hyphen">-</span></div>
-<div class="tsr-line" data-s="37" data-e="88" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:-0.457px"><span class="tsr-r" data-s="37">ences like </span><a class="tsr-r" href="#tsr-intro" data-s="48">§1</a><span class="tsr-r" data-s="55"> and </span><a class="tsr-r" href="#tsr-results" data-s="59">§2</a><span class="tsr-r" data-s="68"> before any rendering</span></div>
+<div class="tsr-line" data-s="37" data-e="88" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:-0.457px"><span class="tsr-r" data-s="37">ences like </span><a class="tsr-r" href="#tsr-intro" data-s="48">§1</a><span class="tsr-r" data-s="54"> and </span><a class="tsr-r" href="#tsr-results" data-s="59">§2</a><span class="tsr-r" data-s="67"> before any rendering</span></div>
 <div class="tsr-line" data-s="89" data-e="97" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="89">happens.</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="126" style="position:relative;height:24px;margin-bottom:19.203px">

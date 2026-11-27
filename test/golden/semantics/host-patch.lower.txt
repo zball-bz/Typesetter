@@ -11,8 +11,8 @@ block 2 content [24,81) async
       TEXT "A figure the host renamed." [46,72)
 block 3 content [83,101)
   CALL para [83,101)
-    TEXT "See " [83,86) raw=0:0,4:3
+    TEXT "See " [83,87)
     CALL ref [87,92) target="deep"
-    TEXT " and " [93,96) raw=0:0,1:0,5:3
+    TEXT " and " [92,97)
     CALL ref [97,100) target="f1"
     TEXT "." [100,101)

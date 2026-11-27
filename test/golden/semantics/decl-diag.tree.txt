@@ -5,14 +5,14 @@ doc @[0,526) [base]
     para @[52,58) [base]
       text @[52,58) [base] str="Noted."
   para @[344,459) [base]
-    text @[344,374) [base] str="A counter that does not exist: " raw=0:0,31:30
-    text @[412,442) [base] str=" and a slot outside a template: " raw=0:0,1:0,32:30
+    text @[344,375) [base] str="A counter that does not exist: "
+    text @[411,443) [base] str=" and a slot outside a template: "
     error @[443,458) [CODE] message="slot belongs in a declaration's template" code="template-only"
     text @[458,459) [base] str="."
   para @[461,526) [base]
     ref @[461,488) [base] target="m1" form="bogus"
       text @[461,488) [base] str="Memo 1"
-    text @[489,492) [base] str=" and " raw=0:0,1:0,5:3
+    text @[488,493) [base] str=" and "
     ref @[493,525) [base] target="m1" form="supplement"
       text @[493,525) [base] str="Memo "
     text @[525,526) [base] str="."

@@ -5,8 +5,8 @@ doc @[0,169)
     para @[59,128)
       text @[59,128) str="Name | Qty | Price\nAlpha widget | 2 | 3.50\n中文条目 | 三 | 12.00"
   para @[138,168)
-    text @[138,154) str="Totals appear in "
+    text @[138,155) str="Totals appear in "
     ref @[155,159) target="tbl"
-    text @[160,162) str=" of "
+    text @[159,163) str=" of "
     ref @[163,167) target="sec"
     text @[167,168) str="."

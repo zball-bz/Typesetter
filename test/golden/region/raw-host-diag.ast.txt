@@ -7,8 +7,8 @@ doc @[0,673)
   codeblock @[376,429) lang="plot" body="<svg width=\"50%\" viewBox=\"0 0 4 3\"></svg>"
   codeblock @[431,485) lang="plot" body="<svg width=\"10em\" viewBox=\"0 0 4 3\"></svg>"
   para @[487,672)
-    text @[487,500) str="Inline, a box "
+    text @[487,501) str="Inline, a box "
     splice @[501,569) expr="raw(\"<b>wide inline text that wraps</b>\", {w: 60, measure: \"host\"})"
-    text @[570,604) str=" sits on its measured baseline; one "
+    text @[569,605) str=" sits on its measured baseline; one "
     splice @[605,640) expr="raw(\"<i>x</i>\", {measure: \"host\"})"
-    text @[641,672) str=" without a width keeps its size."
+    text @[640,672) str=" without a width keeps its size."

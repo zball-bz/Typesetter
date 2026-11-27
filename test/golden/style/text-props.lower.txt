@@ -9,29 +9,29 @@ block 0 content [0,108) user framed
     TEXT "紧贴，默认 English 有间隙，中文English也有。" [50,108)
 block 1 content [110,240) user framed
   CALL para [110,240)
-    TEXT "A sentence with " [110,125) raw=0:0,16:15
+    TEXT "A sentence with " [110,126)
     PCALL style [126,200)({"text":{"wrap":"nowrap"}})
       TEXT "a phrase that never breaks inside itself" [159,199)
-    TEXT " and more words after it to wrap around." [201,240) raw=0:0,1:0
+    TEXT " and more words after it to wrap around." [200,240)
 block 2 content [242,352) user framed holes 0..2
   CALL para [242,352)
     PCALL style [242,301)({"text":{"space":"pre"}})
       HOLE 0 [273,300)
-    TEXT " as written; outside, " [302,322) raw=0:0,1:0,22:20
+    TEXT " as written; outside, " [301,323)
     HOLE 1 [323,342)
-    TEXT " collapse." [343,352) raw=0:0,1:0
+    TEXT " collapse." [342,352)
 block 3 content [354,487) user framed
   CALL para [354,487)
     PCALL style [354,433)({"text":{"hyphens":"none"}})
       TEXT "extraordinarily antidisestablishmentarianism" [388,432)
-    TEXT " next to extraordinarily antidisestablishmentarianism." [434,487) raw=0:0,1:0
+    TEXT " next to extraordinarily antidisestablishmentarianism." [433,487)
 block 4 content [489,653) user framed
   CALL para [489,653)
-    TEXT "See " [489,492) raw=0:0,4:3
+    TEXT "See " [489,493)
     PCALL style [493,588)({"text":{"overflowWrap":"normal"}})
       CALL link [534,587) url="https://example.com/a/very/long/path/that/stays/whole"
         TEXT "https://example.com/a/very/long/path/that/stays/whole" [534,587)
-    TEXT " beside " [589,596) raw=0:0,1:0
+    TEXT " beside " [588,596)
     CALL link [596,647) url="https://example.com/a/very/long/path/that/may/break"
       TEXT "https://example.com/a/very/long/path/that/may/break" [596,647)
-    TEXT " here." [648,653) raw=0:0,1:0
+    TEXT " here." [647,653)

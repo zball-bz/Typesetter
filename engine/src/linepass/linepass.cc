@@ -43,6 +43,9 @@ struct LinePass {
   DiagSink& diags;
   std::string_view all;
   u32 depth = 0;  // the levels around these lines (a content body's)
+  LinePass(const SourceText& src_, const std::vector<Span>& lines_, Arena& arena_,
+           DiagSink& diags_, std::string_view all_, u32 depth_)
+      : src(src_), lines(lines_), arena(arena_), diags(diags_), all(all_), depth(depth_) {}
   u32 nlines = 0;
 
   SkelNode* root = nullptr;
@@ -68,7 +71,11 @@ struct LinePass {
   SkelNode* parent() { return open.empty() ? root : open.back().node; }
   void closeLeaf() {
     leaf = nullptr;
+    leafIsDisplayMath = false;
     owning = false;
+    pendingChain = false;
+    chainNext = false;
+    chainIndent = kNone;
   }
 
   // Line ownership (plan P1-08; design T1 BlockAutomaton steps 2, 4, 5):
@@ -81,12 +88,15 @@ struct LinePass {
   // text (a RevertedWindow records the lines it could not own) and the scan
   // goes on after it. No line is processed twice.
   bool owning = false;
+  bool leafIsDisplayMath = false;  // open leaf holds consecutive standalone display-math lines (equations)
   bool ownBlock = false;    // the owned lines are a block-form body
   u32 ownUntil = 0;         // the last owned line
   u32 ownResume = 0;        // raw offset on it where the scan resumes
   bool resumeAtBody = false;  // ... at a splice's block-form '['
   bool chainNext = false;     // the owned body is an #if's: an else link may follow its ']'
-  Span blockBody;           // the block-form body: its '[' and ']'
+  bool pendingChain = false;  // `]` ended its line and next line starts `else` (Spec 01 §2.3)
+  u32 chainIndent = kNone;    // container indent of the first branch in a block-body chain
+  Span blockBody{};         // the block-form body: its '[' and ']'
   std::vector<u32> leafLines, leafCols;  // per paragraph line: line, indent
 
   u32 lineStart(u32 l) const { return lines[l].start; }
@@ -142,7 +152,7 @@ struct LinePass {
       if (c.shape == Shape::Prefix) {
         u32 p = pos, cl = col;
         skipBlanks(le, p, cl);
-        if (p < le && all[p] == '>') {
+        if (p < le && all[p] == '>' && (p + 1 >= le || all[p + 1] == ' ' || all[p + 1] == '\t')) {
           p++;
           cl++;
           if (p < le && (all[p] == ' ' || all[p] == '\t')) cl = advance(all[p++], cl);
@@ -177,7 +187,7 @@ struct LinePass {
       skipBlanks(le, p, cl);
       if (p >= le) return;
       char c = all[p];
-      if (c == '>') {
+      if (c == '>' && (p + 1 >= le || all[p + 1] == ' ' || all[p + 1] == '\t')) {
         if (nestFull()) {
           nestLimit({p, p + 1});
           return;
@@ -335,7 +345,7 @@ struct LinePass {
   bool startsBlock(u32 p, u32 le) const {
     std::string_view r = all.substr(p, le - p);
     bool block = starts(r, "```") || starts(r, "#!") || starts(r, "#let") || starts(r, "#{") ||
-                 starts(r, "> ") || r == ">" || starts(r, "- ") || starts(r, "+ ") ||
+                 starts(r, "> ") || starts(r, ">\t") || r == ">" || starts(r, "- ") || starts(r, "+ ") ||
                  starts(r, "%--") || starts(r, "---");
     if (!block && !r.empty() && r[0] == '=') {
       size_t n = 0;
@@ -396,9 +406,10 @@ struct LinePass {
   bool reverted(u32 raw) const {
     return std::binary_search(leaf->literalAt.begin(), leaf->literalAt.end(), raw);
   }
-  void makeLiteral(u32 raw, u32 line, u32 bound) {  // literalAt stays sorted
+  void makeLiteral(u32 raw, u32 line, u32 bound) {  // literalAt stays sorted and deduplicated
     std::vector<u32>& la = leaf->literalAt;
-    la.insert(std::lower_bound(la.begin(), la.end(), raw), raw);
+    auto it = std::lower_bound(la.begin(), la.end(), raw);
+    if (it == la.end() || *it != raw) la.insert(it, raw);
     windows.push_back({line, bound});
   }
   // only blanks, or a comment closed on the line, up to the end of the line
@@ -424,7 +435,9 @@ struct LinePass {
   struct Left {
     u32 opener = kNone;
     bool container = false, block = false;
-    bool chain = false;  // a block-form body of an else-chain keyword (#if, plan P2-12)
+    bool chain = false;     // a block-form body of an else-chain keyword (#if, plan P2-12)
+    bool isMath = false;    // inline math lookahead must stop before block-starter lines (Spec 01 §3.1.3d)
+    bool needNext = false;  // keyword head/else reached EOL before '[' (Spec 01 §2.3)
   };
   // (`args`: t[i] continues a splice's argument list, after a body's ']';
   // `elseLink`: t[i] may continue an #if after a body's ']', plan P2-12)
@@ -466,14 +479,34 @@ struct LinePass {
           return kNone;
         }
         KwElse ke;
-        if (!chain || !lexElse(t, e, ke)) return e;
-        p = ke.bodyOpen;
+        if (!chain) return e;
+        if (lexElse(t, e, ke)) {
+          p = ke.bodyOpen;
+          continue;
+        }
+        if (ke.openAt != kNoPos && !reverted(rawOf(ke.openAt))) {
+          left = {ke.openAt, false, false};
+          return kNone;
+        }
+        if (ke.needBody) {
+          left = {e, false, false, false, false, true};
+          return kNone;
+        }
+        return e;
       }
     };
     if (elseLink) {
       KwElse ke;
-      if (!lexElse(t, i, ke)) return kNone;
-      return keywordBodies(ke.bodyOpen, true);
+      if (lexElse(t, i, ke)) return keywordBodies(ke.bodyOpen, true);
+      if (ke.openAt != kNoPos && !reverted(rawOf(ke.openAt))) {
+        left = {ke.openAt, false, false};
+        return kNone;
+      }
+      if (ke.needBody) {
+        left = {i, false, false, false, false, true};
+        return kNone;
+      }
+      return kNone;
     }
     if (args) return argList(i);
     switch (inlineOpener(t, i)) {
@@ -484,9 +517,20 @@ struct LinePass {
         return kNone;
       }
       case InlineRule::math: {
+        if (i + 1 < n && t[i + 1] == '$') return i + 2;  // $$ literal escape
         u32 close;
-        if (lexMath(t, i, close)) return close + 1;
-        if (i + 1 >= n || t[i + 1] != '$') left = {i, false, false};  // "$$" is literal
+        if (lexMath(t, i, close, false)) return close + 1;
+        // Only look ahead across lines if inline math candidate has NO unescaped '$' yet
+        // (Spec 01 §3.1.3: abort immediately on first invalid closer, never span past it).
+        if (i + 1 < n && t[i + 1] != ' ' && t[i + 1] != '\t' && t[i + 1] != '\n' && t[i + 1] != '\r') {
+          bool sawDollar = false;
+          for (u32 p = i + 1; p < n;) {
+            if (t[p] == '\\' && p + 1 < n) { p += 2; continue; }
+            if (t[p] == '$') { sawDollar = true; break; }
+            p++;
+          }
+          if (!sawDollar) left = {i, false, false, false, true, false};
+        }
         return kNone;
       }
       case InlineRule::comment: {
@@ -496,10 +540,22 @@ struct LinePass {
         return kNone;
       }
       case InlineRule::splice: {
+        // Unified PrevIdent guard (Spec 01 §3.4): bare value head after SpliceCont is literal text.
+        if (i > 0 && isSpliceCont(t[i - 1]) && i + 1 < n && t[i + 1] != '(') {
+          SpliceLex chk;
+          if (lexSplice(t, i, chk) && !chk.paren &&
+              t.substr(i + 1, chk.end - (i + 1)).find('(') == std::string_view::npos &&
+              !(chk.end < n && t[chk.end] == '[') && chk.openAt == kNoPos)
+            return kNone;
+        }
         KwHead kh;  // a keyword form (plan P2-12): its bodies and else links
         if (lexKeywordHead(t, i, kh)) return keywordBodies(kh.bodyOpen, kKeywords[kh.kw].elseChain);
         if (kh.kw >= 0 && kh.openAt != kNoPos && !reverted(rawOf(kh.openAt))) {
           left = {kh.openAt, false, false};
+          return kNone;
+        }
+        if (kh.kw >= 0 && kh.needBody) {
+          left = {i, false, false, false, false, true};
           return kNone;
         }
         SpliceLex sl;
@@ -540,7 +596,7 @@ struct LinePass {
     u32 i = from;
     if (resumeAtBody) {  // a splice's block-form body opens here
       resumeAtBody = false;
-      if (ownBodyLines(ln, i)) return;
+      if (ownBodyLines(ln, i, /*isChain=*/chainIndent != kNone)) return;
       i++;
     }
     if (args && chainNext) {  // an #if's body closed: `else [ … ]` may follow (plan P2-12)
@@ -550,9 +606,11 @@ struct LinePass {
       if (end != kNone) {
         i = end;
         args = false;
-      } else if (left.opener != kNone && left.block) {
+      } else if (left.opener != kNone) {
         chainNext = left.chain;
-        if (ownBodyLines(ln, left.opener)) return;
+        if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/true)
+                       : ownLines(ln, i, e, left, /*args=*/false, /*elseLink=*/true))
+          return;
       }
     }
     while (args && i < e && all[i] == '[') {  // more arguments after a body's ']'
@@ -563,7 +621,9 @@ struct LinePass {
         break;
       }
       chainNext = left.chain;
-      if (left.block ? ownBodyLines(ln, left.opener) : ownLines(ln, i, e, left, true)) return;
+      const size_t prevLit = leaf->literalAt.size();
+      if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/true) : ownLines(ln, i, e, left, true)) return;
+      if (left.needNext || leaf->literalAt.size() == prevLit) break;
     }
     while (i < e) {
       const char c = all[i];
@@ -591,7 +651,12 @@ struct LinePass {
         continue;
       }
       chainNext = left.chain;
+      const size_t prevLit = leaf->literalAt.size();
       if (left.block ? ownBodyLines(ln, left.opener) : ownLines(ln, i, e, left)) return;
+      if (left.needNext || leaf->literalAt.size() == prevLit) {
+        i++;
+        continue;
+      }
       // the opener is literal now: read the construct again
     }
   }
@@ -599,7 +664,7 @@ struct LinePass {
   // Look ahead from the construct at `start` on line L (left open at
   // `left.opener`) over the following lines up to its bound, in doubling
   // windows. True when it closes: the lines up to its closer are owned.
-  bool ownLines(u32 L, u32 start, u32 e, const Left& left, bool args = false) {
+  bool ownLines(u32 L, u32 start, u32 e, const Left& left, bool args = false, bool elseLink = false) {
     std::vector<Span> slices{{start, e}};
     std::vector<u32> sliceLine{L};
     u32 next = L + 1;
@@ -619,6 +684,10 @@ struct LinePass {
         }
         if (!blank) {
           skipBlanks(le, p, c);
+          if (left.isMath && startsBlock(p, le)) {
+            bound = true;
+            break;
+          }
           slices.push_back({p, trimEnd(p, le)});
           sliceLine.push_back(next);
         }
@@ -627,7 +696,7 @@ struct LinePass {
       if (slices.size() == 1) break;  // bound at its own line: the line scan's reading stands
       LeafText view(all, slices);
       Left l2;
-      u32 end = constructEnd(view.text(), 0, [&](u32 v) { return view.raw(v); }, l2, args);
+      u32 end = constructEnd(view.text(), 0, [&](u32 v) { return view.raw(v); }, l2, args, elseLink);
       if (end != kNone || l2.block) {
         // closed — or its call closed and a block-form body opens: own the
         // lines up to there and resume the scan on the last of them
@@ -641,23 +710,34 @@ struct LinePass {
         ownUntil = sliceLine[k];
         ownResume = raw;
         resumeAtBody = end == kNone;
-        if (resumeAtBody) chainNext = l2.chain;
+        if (resumeAtBody) {
+          chainNext = l2.chain;
+          if (chainIndent == kNone) {
+            for (size_t li = 0; li < leafLines.size(); li++)
+              if (leafLines[li] == L) chainIndent = leafCols[li];
+          }
+        }
         return true;
       }
-      if (l2.opener != kNone) unclosed = view.raw(l2.opener);
+      if (l2.opener != kNone && !l2.needNext) unclosed = view.raw(l2.opener);
       if (bound) break;
     }
-    makeLiteral(unclosed, L, next);
+    if (!left.needNext) makeLiteral(unclosed, L, next);
     return false;
   }
 
   // A block-form body opened by the '[' at `open` (ending line L): it closes
   // at the first line whose first non-blank character is ']' at or left of
-  // line L's indent, before container exit.
-  bool ownBodyLines(u32 L, u32 openRaw) {
+  // line L's indent (or the chain's base indent for chained branches), before container exit.
+  bool ownBodyLines(u32 L, u32 openRaw, bool isChain = false) {
     u32 indent = 0;
-    for (size_t k = 0; k < leafLines.size(); k++)
-      if (leafLines[k] == L) indent = leafCols[k];
+    if (isChain && chainIndent != kNone) {
+      indent = chainIndent;
+    } else {
+      for (size_t k = 0; k < leafLines.size(); k++)
+        if (leafLines[k] == L) indent = leafCols[k];
+      chainIndent = indent;
+    }
     u32 l = L + 1;
     for (; l < nlines; l++) {
       u32 ls = lineStart(l), le = lineEnd(l), p = ls, c = 0;
@@ -689,7 +769,20 @@ struct LinePass {
       leaf->bodies.push_back(blockBody);
       const u32 e = trimEnd(pos, le);
       pushLeafLine(ln, {pos, e}, col);
+      const bool wasChain = chainNext;
       scanLine(ln, blockBody.end + 1, e, /*args=*/true);
+      if (!owning && wasChain && endsLine(all.substr(0, e), blockBody.end + 1) && ln + 1 < nlines) {
+        u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
+        if (!isBlank(nls, nle) && matchContainers(nle, np, nc, false) == open.size()) {
+          skipBlanks(nle, np, nc);
+          std::string_view nr = all.substr(np, nle - np);
+          if (starts(nr, "else") && (nr.size() == 4 || nr[4] == ' ' || nr[4] == '\t' || nr[4] == '[')) {
+            pendingChain = true;
+            chainNext = true;
+          }
+        }
+      }
+      if (!owning && !pendingChain) chainIndent = kNone;
       return ln + 1;
     }
     if (blank) return ln + 1;  // a comment owns blank lines; they add nothing
@@ -699,6 +792,7 @@ struct LinePass {
     if (last) {
       owning = false;
       scanLine(ln, ownResume, e);
+      if (!owning && !pendingChain) chainIndent = kNone;
     }
     return ln + 1;
   }
@@ -742,13 +836,99 @@ struct LinePass {
     fenceTicks = n;
     fenceIndent = indent;
   }
+  // CommonMark backtick fence info check (Spec 01 §2.2): forbid stray backticks outside balanced JS args.
+  bool validFenceInfo(u32 infoStart, u32 le) const {
+    u32 p = infoStart;
+    while (p < le && (all[p] == ' ' || all[p] == '\t')) p++;
+    while (p < le && all[p] != ' ' && all[p] != '\t' && all[p] != '(' && all[p] != '\r') {
+      if (all[p] == '`') return false;
+      p++;
+    }
+    if (p < le && all[p] == '(') {
+      JsScan js = scanJs(all.substr(0, le), p, true);
+      if (js.ok) p = js.end;
+    }
+    for (; p < le; p++)
+      if (all[p] == '`') return false;
+    return true;
+  }
+
+  // Standalone display-math line: `$ ... $` (optional trailing `<label>`) with inner blanks and non-blank body.
+  bool isStandaloneDisplayMathLine(u32 pos, u32 le) const {
+    const u32 e = trimEnd(pos, le);
+    if (e - pos < 5 || all[pos] != '$' || (all[pos + 1] != ' ' && all[pos + 1] != '\t')) return false;
+    u32 close = 0;
+    if (!lexMath(all.substr(0, e), pos, close, /*allowDisplay=*/true)) return false;
+    u32 after = close + 1;
+    if (after == e) return true;
+    u32 lp = after;
+    while (lp < e && (all[lp] == ' ' || all[lp] == '\t')) lp++;
+    if (lp == after) return false;
+    return lexLabel(all, lp, e) == e;
+  }
+
+  // Multi-line display-math block (Spec 01 §3.1.2): `$` or `$ expr...` on line `ln` with no
+  // closing `$` on line `ln`, closed on a later line by `... $ <label>?` (with inner whitespace
+  // before `$`) before a blank line or container exit.
+  u32 tryMultilineDisplayMath(u32 ln, u32 pos, u32 le) {
+    const u32 e0 = trimEnd(pos, le);
+    if (pos >= e0 || all[pos] != '$') return kNone;
+    if (pos + 1 < e0 && all[pos + 1] != ' ' && all[pos + 1] != '\t') return kNone;
+    // Must not already contain an unescaped '$' on line `ln`.
+    for (u32 q = pos + 1; q < e0;) {
+      if (all[q] == '\\' && q + 1 < e0) { q += 2; continue; }
+      if (all[q] == '$') return kNone;
+      q++;
+    }
+    bool hasBody = !isBlank(pos + 1, e0);
+    std::vector<Span> mlines{{pos, e0}};
+    for (u32 l = ln + 1; l < nlines; l++) {
+      u32 ls = lineStart(l), le2 = lineEnd(l), p = ls, c = 0;
+      bool blank = isBlank(ls, le2);
+      if (blank || matchContainers(le2, p, c, blank) < open.size()) return kNone;
+      skipBlanks(le2, p, c);
+      const u32 e2 = trimEnd(p, le2);
+      u32 dp = kNone;
+      for (u32 q = p; q < e2;) {
+        if (all[q] == '\\' && q + 1 < e2) { q += 2; continue; }
+        if (all[q] == '$') { dp = q; break; }
+        q++;
+      }
+      if (dp != kNone) {
+        const bool wsBefore = (dp == p) || all[dp - 1] == ' ' || all[dp - 1] == '\t';
+        if (!wsBefore) return kNone;
+        if (!hasBody && !isBlank(p, dp)) hasBody = true;
+        if (!hasBody) return kNone;
+        u32 after = dp + 1;
+        bool validClose = (after == e2);
+        if (!validClose) {
+          u32 lp = after;
+          while (lp < e2 && (all[lp] == ' ' || all[lp] == '\t')) lp++;
+          if (lp > after && lexLabel(all, lp, e2) == e2) validClose = true;
+        }
+        if (!validClose) return kNone;
+        closeLeaf();
+        SkelNode* pm = mk(SkelKind::Para);
+        pm->span = {pos, e2};
+        for (const Span& sp : mlines) pm->lineSpans.push_back(sp);
+        pm->lineSpans.push_back({p, e2});
+        parent()->kids.push_back(pm);
+        for (u32 el = ln + 1; el <= l; el++) extend(lineEnd(el));
+        return l + 1;
+      }
+      if (e2 > p) hasBody = true;
+      mlines.push_back({p, e2});
+    }
+    return kNone;
+  }
+
   void fenceLine(u32 pos, u32 col, u32 le) {
     SkelNode* f = carryNode;
     u32 q = pos, qc = col;
     skipBlanks(le, q, qc);
     u32 t = 0;
     while (q + t < le && all[q + t] == '`') t++;
-    if (t >= fenceTicks && isBlank(q + t, le)) {
+    if (qc - col <= 3 && t >= fenceTicks && isBlank(q + t, le)) {
       f->span.end = le;
       carry = Carry::None;
       return;
@@ -948,10 +1128,22 @@ struct LinePass {
     }
     std::string_view rest = all.substr(pos, le - pos);
 
-    if (starts(rest, "```")) {
-      openFence(pos, col - baseCol, le);
+    if (starts(rest, "```") && col - baseCol <= 3) {
+      u32 n = 0;
+      while (pos + n < le && all[pos + n] == '`') n++;
+      if (validFenceInfo(pos + n, le)) {
+        openFence(pos, col - baseCol, le);
+        return ln + 1;
+      }
+    }
+    if (isStandaloneDisplayMathLine(pos, le)) {
+      if (leaf && !leafIsDisplayMath) closeLeaf();
+      addParaLine(ln, pos, col, le);
+      leafIsDisplayMath = true;
       return ln + 1;
     }
+    if (leaf && leafIsDisplayMath) closeLeaf();
+    if (u32 mNext = tryMultilineDisplayMath(ln, pos, le); mNext != kNone) return mNext;
     if (starts(rest, "%--")) {
       // a comment line inside a paragraph is part of it: an inline comment,
       // which owns the following lines until its closer
@@ -1060,6 +1252,20 @@ struct LinePass {
       endCarry();
     }
     if (leaf && owning) return continueLeaf(ln, pos, col, le, blank);  // owned: see ownLines
+    if (leaf && pendingChain) {
+      pendingChain = false;
+      if (!blank && matched == open.size()) {
+        extend(le);
+        skipBlanks(le, pos, col);
+        const u32 e = trimEnd(pos, le);
+        pushLeafLine(ln, {pos, e}, col);
+        scanLine(ln, pos, e, /*args=*/true);
+        if (!owning && !pendingChain) chainIndent = kNone;
+        return ln + 1;
+      }
+      chainNext = false;
+      chainIndent = kNone;
+    }
     if (matched < open.size()) closeTo(matched);  // a blank line ends a quote
     if (blank) {
       closeLeaf();

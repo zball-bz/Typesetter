@@ -12,4 +12,4 @@ block 2 verbatim [73,121) user
 block 3 content [123,163) user framed holes 0..1
   CALL para [123,163)
     HOLE 0 [123,138)
-    TEXT " after a declaring block." [139,163) raw=0:0,1:0
+    TEXT " after a declaring block." [138,163)

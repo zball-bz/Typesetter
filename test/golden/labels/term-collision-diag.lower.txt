@@ -14,7 +14,7 @@ block 3 content [198,248)
     TEXT "Text with a note" [198,214)
     CALL note [214,223)
       TEXT "a note" [216,222)
-    TEXT " and a reference to " [224,242) raw=0:0,1:0,20:18
+    TEXT " and a reference to " [223,243)
     CALL ref [243,247) target="h-1"
     TEXT "." [247,248)
 block 4 content [250,302) user framed

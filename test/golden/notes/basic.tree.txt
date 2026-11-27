@@ -5,17 +5,17 @@ doc @[0,313) [base]
     text @[19,42) [base] str="A claim in running text"
     ref @[42,106) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[42,106) [SUPx0.70] str="1"
-    text @[107,152) [base] str=" continues after the marker, and a second note" raw=0:0,1:0
+    text @[106,152) [base] str=" continues after the marker, and a second note"
     ref @[152,174) [SUPx0.70] role="fn-marker" attach="prev" target="fn-2" label="fnref-2" syn="fn-marker" copy="omit"
       text @[152,174) [SUPx0.70] str="2"
-    text @[175,211) [base] str=" follows later in the same paragraph." raw=0:0,1:0
+    text @[174,211) [base] str=" follows later in the same paragraph."
   heading @[213,225) [BOLDx1.35] level=2 label="h-1.1"
     text @[216,225) [BOLDx1.35] str="A section"
   para @[227,313) [base]
-    text @[227,241) [base] str="Notes may cite " raw=0:0,15:14
+    text @[227,242) [base] str="Notes may cite "
     ref @[242,246) [base] target="top"
       text @[242,246) [base] str="§1"
-    text @[247,283) [base] str=" and the text may cite a note back as " raw=0:0,1:0,38:36
+    text @[246,284) [base] str=" and the text may cite a note back as "
     ref @[284,289) [base] target="fn-1"
       text @[284,289) [base] str="1"
     text @[289,313) [base] str="; the section ends here."
@@ -25,13 +25,13 @@ doc @[0,313) [base]
       item @[42,106) [base]
         para @[42,106) [base] label="fn-1"
           styled @[42,106) [basex0.85] role="note-body"
-            text @[44,65) [basex0.85] str="The note body carries " raw=0:0,22:21
+            text @[44,66) [basex0.85] str="The note body carries "
             styled @[66,74) [BOLDx0.85]
               text @[67,73) [BOLDx0.85] str="markup"
-            text @[74,75) [basex0.85] str=", " raw=0:0,2:1
+            text @[74,76) [basex0.85] str=", "
             code @[76,82) [CODEx0.72]
               text @[76,82) [CODEx0.72] str="code"
-            text @[82,92) [basex0.85] str=", and math " raw=0:0,11:10
+            text @[82,93) [basex0.85] str=", and math "
             mathinline @[93,104) [basex0.85]
               mathsrc @[94,103) [basex0.85] src="x^2 + y^2"
             text @[104,105) [basex0.85] str="."

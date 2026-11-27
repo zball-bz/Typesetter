@@ -17,8 +17,8 @@
 <div class="tsr-raw" data-s="0" data-e="54" style="top:0px;left:0px;width:300px;height:20px"><svg width="10em" viewBox="0 0 4 3"></svg></div>
 </div>
 <div class="tsr-para" data-pid="5" data-s0="487" style="position:relative;height:128px">
-<div class="tsr-line" data-s="0" data-e="98" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:2.857px"><span class="tsr-r" data-s="0">Inline, a box </span><span class="tsr-iraw" data-syn="raw" data-s="14" style="width:60px;height:80px;vertical-align:-4px"><b>wide inline text that wraps</b></span><span class="tsr-r" data-s="83"> sits on its mea</span><span class="tsr-r" data-syn="hyphen">-</span></div>
-<div class="tsr-line" data-s="98" data-e="169" data-join="space" style="top:80px;left:0px;width:300px;word-spacing:3.333px"><span class="tsr-r" data-s="98">sured baseline; one </span><span class="tsr-iraw" data-syn="raw" data-s="118" style="width:16px;height:16px"><i>x</i></span><span class="tsr-r" data-s="154"> without a width</span></div>
+<div class="tsr-line" data-s="0" data-e="98" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:2.857px"><span class="tsr-r" data-s="0">Inline, a box </span><span class="tsr-iraw" data-syn="raw" data-s="14" style="width:60px;height:80px;vertical-align:-4px"><b>wide inline text that wraps</b></span><span class="tsr-r" data-s="82"> sits on its mea</span><span class="tsr-r" data-syn="hyphen">-</span></div>
+<div class="tsr-line" data-s="98" data-e="169" data-join="space" style="top:80px;left:0px;width:300px;word-spacing:3.333px"><span class="tsr-r" data-s="98">sured baseline; one </span><span class="tsr-iraw" data-syn="raw" data-s="118" style="width:16px;height:16px"><i>x</i></span><span class="tsr-r" data-s="153"> without a width</span></div>
 <div class="tsr-line" data-s="170" data-e="185" style="top:104px;left:0px;width:300px"><span class="tsr-r" data-s="170">keeps its size.</span></div>
 </div>
 </div>

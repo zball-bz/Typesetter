@@ -10,8 +10,8 @@ doc @[0,326)
     math @[268,294) display=1 src="a^2 + b^2 = c^2" label="eq-a"
       text @[270,285) str="a^2 + b^2 = c^2"
   para @[296,325)
-    text @[296,305) str="請參見 "
+    text @[296,306) str="請參見 "
     ref @[306,312) target="fig-a"
-    text @[313,316) str=" 與 "
+    text @[312,317) str=" 與 "
     ref @[317,322) target="eq-a"
     text @[322,325) str="。"

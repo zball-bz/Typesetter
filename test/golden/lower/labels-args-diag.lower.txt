@@ -1,7 +1,8 @@
-lower v2 abi c879abf3 docEnd 833 holes 3 module 920e46d2cf3c3969
+lower v2 abi c879abf3 docEnd 833 holes 4 module ff8b9aae5e52b76d
 piece 0 hole 0 js [97,212)
 piece 1 hole 1 js [214,299)
 piece 2 hole 2 js [301,357)
+piece 3 hole 3 js [359,373)
 block 0 stmt [0,104) user framed holes 0..1
   STMT 0
 block 1 stmt [105,179) user framed holes 1..2
@@ -18,10 +19,10 @@ block 4 content [332,382) async
   FENCE async "js" args={"lineNo":true} label="code1" info="a title" body="let x = 1;" at=[368,378) lines=null [332,382)
 block 5 content [384,456)
   CALL para [384,456)
-    TEXT "An inline formula " [384,401) raw=0:0,18:17
+    TEXT "An inline formula " [384,402)
     CALL math [402,416)
       CALL mathsrc [403,406) src="x^2"
-    TEXT " keeps no label; a display formula does:" [417,456) raw=0:0,1:0
+    TEXT " keeps no label; a display formula does:" [416,456)
 block 6 content [458,477)
   CALL para [458,477)
     CALL math [458,477) display=true label="emc"
@@ -32,19 +33,19 @@ block 7 content [479,557) user framed holes 2..3
       TEXT "A named argument list is one options object." [512,556)
 block 8 content [559,645)
   CALL para [559,645)
-    TEXT "References: " [559,570) raw=0:0,12:11
+    TEXT "References: " [559,571)
     CALL ref [571,574) target="b1"
-    TEXT ", " [574,575) raw=0:0,2:1
+    TEXT ", " [574,576)
     CALL ref [576,579) target="a1"
-    TEXT ", " [579,580) raw=0:0,2:1
+    TEXT ", " [579,581)
     CALL ref [581,587) target="code1"
-    TEXT ", " [587,588) raw=0:0,2:1
+    TEXT ", " [587,589)
     CALL ref [589,593) target="emc"
-    TEXT ", " [593,594) raw=0:0,2:1
+    TEXT ", " [593,595)
     CALL ref [595,598) target="c1"
-    TEXT " and " [599,602) raw=0:0,1:0,5:3
+    TEXT " and " [598,603)
     CALL ref [603,613) target="sec:intro"
-    TEXT ". With a supplement: " [613,633) raw=0:0,21:20
+    TEXT ". With a supplement: " [613,634)
     CALL ref [634,644) target="emc"
       CALL seq slot="extra"
         TEXT "p. 5" [639,643)
@@ -57,8 +58,10 @@ block 10 content [675,738)
     TEXT "A paragraph ending in something label-like <looks-like-a-label>" [675,738)
 block 11 content [740,784)
   CALL para [740,784)
-    TEXT "Mixed arguments: " [740,756) raw=0:0,17:16
+    TEXT "Mixed arguments: " [740,757)
     CALL error [757,783) code="mixed-args" message="named and positional arguments mixed: name every one, card(label: \"x\", name: 3)"
     TEXT "." [783,784)
-block 12 content [786,832)
-  CALL error [786,832) code="header-positional" message="region arguments must be named (key: value): write #!aside(cols: cols)"
+block 12 content [786,832) user framed async holes 3..4
+  REGION async "aside" args=hole 3 [786,832)
+    CALL para [800,824)
+      TEXT "A shorthand-only header." [800,824)

@@ -7,10 +7,10 @@ top pid=0 units=1
   glue inter w=0su x=0.6 st=154su r0 @[3,6)
   box Ideo "列" w=1025su wt=0.6 r0 @[6,9)
   pen 0 r0
-  glue word w=257su x=1 st=257su src r1 @[9,9)
+  glue word w=257su x=1 st=257su src r1 @[9,10)
   box object o0 math part=0 asc=477su desc=215su "a_1, a_2, ..., a_n" w=5368su r2 @[10,30)
   pen 0 r2
-  glue word w=257su x=1 st=257su src r3 @[31,31)
+  glue word w=257su x=1 st=257su src r3 @[30,31)
   box Ideo "的" w=1025su wt=0.6 r4 @[31,34)
   glue inter w=0su x=0.6 st=154su r4 @[31,34)
   box Ideo "部" w=1025su wt=0.6 r4 @[34,37)
@@ -23,7 +23,7 @@ top pid=0 units=1
   glue inter w=0su x=0.6 st=154su r4 @[43,46)
   box Ideo "足" w=1025su wt=0.6 r4 @[46,49)
   pen 0 r4
-  glue word w=257su x=1 st=257su src r5 @[49,49)
+  glue word w=257su x=1 st=257su src r5 @[49,50)
   box object o1 math part=0 asc=719su desc=161su "S_n = sum_(k=1)^n a_k = a_1 + a_2 + cdots + a_n" w=1097su r6 @[50,99)
   pen 0.85 r7
   glue objspace w=284su x=0 r7 @[50,99)
@@ -117,7 +117,7 @@ top pid=0 units=1
   glue inter w=0su x=0.6 st=154su r24 @[198,201)
   box Ideo "商" w=1025su wt=0.6 r24 @[201,204)
   pen 0 r24
-  glue word w=257su x=1 st=257su src r25 @[204,204)
+  glue word w=257su x=1 st=257su src r25 @[204,205)
   box object o2 math part=0 asc=721su desc=209su "f(x + h) - f(x) = g'(x) h + o(h)" w=4507su r26 @[205,239)
   pen 0.95 r27
   glue objspace w=228su x=0 r27 @[205,239)
@@ -132,7 +132,7 @@ top pid=0 units=1
   glue objspace w=228su x=0 r33 @[205,239)
   box object o2 math part=4 asc=721su desc=209su w=1885su r34 @[205,239)
   pen 0 r34
-  glue word w=257su x=1 st=257su src r35 @[240,240)
+  glue word w=257su x=1 st=257su src r35 @[239,240)
   box Ideo "与" w=1025su wt=0.6 r36 @[240,243)
   glue inter w=0su x=0.6 st=154su r36 @[240,243)
   box Ideo "前" w=1025su wt=0.6 r36 @[243,246)
@@ -218,7 +218,7 @@ top pid=1 units=1
   glue inter w=0su x=0.6 st=154su r0 @[296,299)
   box Ideo "成" w=1025su wt=0.6 r0 @[299,302)
   pen 0 r0
-  glue word w=257su x=1 st=257su src r1 @[302,302)
+  glue word w=257su x=1 st=257su src r1 @[302,303)
   box object o0 math part=0 asc=600su desc=162su "x_1 + x_2 + x_3 + x_4 = y_1 + y_2 + y_3 + y_4" w=1949su r2 @[303,350)
   pen 0.95 r3
   glue objspace w=228su x=0 r3 @[303,350)
@@ -245,7 +245,7 @@ top pid=1 units=1
   glue objspace w=228su x=0 r17 @[303,350)
   box object o0 math part=8 asc=479su desc=239su w=1016su r18 @[303,350)
   pen 0 r18
-  glue word w=257su x=1 st=257su src r19 @[351,351)
+  glue word w=257su x=1 st=257su src r19 @[350,351)
   box Ideo "时" w=1025su wt=0.6 r20 @[351,354)
   pen INF r20
   glue inter w=0su x=0.6 st=154su r20 @[351,354)
@@ -288,10 +288,10 @@ top pid=1 units=1
   glue inter w=0su x=0.6 st=154su r24 @[405,408)
   box Ideo "式" w=1025su wt=0.6 r24 @[408,411)
   pen 0 r24
-  glue word w=257su x=1 st=257su src r25 @[411,411)
+  glue word w=257su x=1 st=257su src r25 @[411,412)
   box object o1 math part=0 asc=974su desc=209su "(u + v)^2" w=3474su r26 @[412,423)
   pen 0 r26
-  glue word w=257su x=1 st=257su src r27 @[424,424)
+  glue word w=257su x=1 st=257su src r27 @[423,424)
   box Ideo "保" w=1025su wt=0.6 r28 @[424,427)
   glue inter w=0su x=0.6 st=154su r28 @[424,427)
   box Ideo "持" w=1025su wt=0.6 r28 @[427,430)

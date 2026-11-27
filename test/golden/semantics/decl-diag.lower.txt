@@ -11,14 +11,14 @@ block 2 stmt [67,342) user framed holes 0..1
   STMT 0
 block 3 content [344,459) user framed
   CALL para [344,459)
-    TEXT "A counter that does not exist: " [344,374) raw=0:0,31:30
+    TEXT "A counter that does not exist: " [344,375)
     PCALL counterUpdate [375,411)("nosuch", {"set":[1]})
-    TEXT " and a slot outside a template: " [412,442) raw=0:0,1:0,32:30
+    TEXT " and a slot outside a template: " [411,443)
     PCALL slot [443,458)("number")
     TEXT "." [458,459)
 block 4 content [461,526) user framed
   CALL para [461,526)
     PCALL ref [461,488)("m1", {"form":"bogus"})
-    TEXT " and " [489,492) raw=0:0,1:0,5:3
+    TEXT " and " [488,493)
     PCALL ref [493,525)("m1", {"form":"supplement"})
     TEXT "." [525,526)

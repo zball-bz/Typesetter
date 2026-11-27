@@ -8,8 +8,8 @@ block 1 content [14,136) async
       TEXT "Name | Qty | Price\nAlpha widget | 2 | 3.50\n中文条目 | 三 | 12.00" [59,128) seps=5,11,32,36,56,62
 block 2 content [138,168)
   CALL para [138,168)
-    TEXT "Totals appear in " [138,154) raw=0:0,17:16
+    TEXT "Totals appear in " [138,155)
     CALL ref [155,159) target="tbl"
-    TEXT " of " [160,162) raw=0:0,1:0,4:2
+    TEXT " of " [159,163)
     CALL ref [163,167) target="sec"
     TEXT "." [167,168)

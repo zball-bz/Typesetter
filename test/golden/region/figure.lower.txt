@@ -9,10 +9,10 @@ block 1 content [17,112) async
 block 2 content [114,197) async
   REGION async "aside" [114,197)
     CALL para [122,154)
-      TEXT "Side note with " [122,136) raw=0:0,15:14
+      TEXT "Side note with " [122,137)
       CALL strong [137,147)
         TEXT "emphasis" [138,146)
-      TEXT " inside" [148,154) raw=0:0,1:0
+      TEXT " inside" [147,154)
     CALL list [155,189) ordered=false start=1
       CALL item [155,172)
         CALL para [157,172)
@@ -22,8 +22,8 @@ block 2 content [114,197) async
           TEXT "another bullet" [175,189)
 block 3 content [199,243)
   CALL para [199,243)
-    TEXT "The figure is " [199,212) raw=0:0,14:13
+    TEXT "The figure is " [199,213)
     CALL ref [213,218) target="fig1"
-    TEXT " and the section is " [219,237) raw=0:0,1:0,20:18
+    TEXT " and the section is " [218,238)
     CALL ref [238,242) target="top"
     TEXT "." [242,243)

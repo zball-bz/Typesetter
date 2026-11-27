@@ -15,8 +15,8 @@ block 3 content [268,294)
       CALL mathsrc [270,285) src="a^2 + b^2 = c^2"
 block 4 content [296,325)
   CALL para [296,325)
-    TEXT "請參見 " [296,305) raw=0:0,10:9
+    TEXT "請參見 " [296,306)
     CALL ref [306,312) target="fig-a"
-    TEXT " 與 " [313,316) raw=0:0,1:0,5:3
+    TEXT " 與 " [312,317)
     CALL ref [317,322) target="eq-a"
     TEXT "。" [322,325)

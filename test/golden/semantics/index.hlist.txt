@@ -59,7 +59,7 @@ top pid=1 units=1
  unit text indent=0su
   ju=257su
   box Alpha "A" w=513su r0 @[112,113)
-  glue word w=257su x=1 st=257su src r0 @[113,113)
+  glue word w=257su x=1 st=257su src r0 @[113,114)
   box Alpha "" w=0su anchor="idx-1" r1 @[114,160)
   box Alpha "mon" w=1537su r2 @[160,163)
   disc pen=0.7 w=0su pre="-" 513su kern="na" r2 @[163,163)
@@ -82,7 +82,7 @@ top pid=1 units=1
   box Alpha "tors;" w=2561su r2 @[189,194)
   glue word w=257su x=1 st=257su kern="; t" src r2 @[194,195)
   box Alpha "the" w=1537su r2 @[195,198)
-  glue word w=257su x=1 st=257su src r2 @[198,198)
+  glue word w=257su x=1 st=257su src r2 @[198,199)
   box Alpha "" w=0su anchor="idx-2" r3 @[199,235)
   box Alpha "zeta" w=2049su r4 @[235,239)
   glue word w=257su x=1 st=257su kern="a f" src r4 @[239,240)
@@ -104,7 +104,7 @@ top pid=2 units=1
  unit text indent=0su
   ju=257su
   box Alpha "Every" w=2561su r0 @[263,268)
-  glue word w=257su x=1 st=257su src r0 @[268,268)
+  glue word w=257su x=1 st=257su src r0 @[268,269)
   box Alpha "" w=0su anchor="idx-3" r1 @[269,328)
   box Alpha "func" w=2049su r2 @[328,332)
   disc pen=0.7 w=0su pre="-" 513su kern="ct" r2 @[332,332)
@@ -125,7 +125,7 @@ top pid=2 units=1
   box Alpha "and" w=1537su r2 @[359,362)
   glue word w=257su x=1 st=257su kern="d a" src r2 @[362,363)
   box Alpha "a" w=513su r2 @[363,364)
-  glue word w=257su x=1 st=257su src r2 @[364,364)
+  glue word w=257su x=1 st=257su src r2 @[364,365)
   box Alpha "" w=0su anchor="idx-4" r3 @[365,402)
   box Alpha "mon" w=1537su r4 @[402,405)
   disc pen=0.7 w=0su pre="-" 513su kern="na" r4 @[405,405)

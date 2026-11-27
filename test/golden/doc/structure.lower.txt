@@ -4,17 +4,17 @@ block 0 content [0,19)
     TEXT "Typesetting Notes" [2,19)
 block 1 content [21,48)
   CALL heading [21,48) level=2 label=null
-    TEXT "Structure and " [24,37) raw=0:0,14:13
+    TEXT "Structure and " [24,38)
     CALL strong [38,48)
       TEXT "emphasis" [39,47)
 block 2 content [50,170)
   CALL para [50,170)
-    TEXT "An introductory paragraph with a " [50,82) raw=0:0,33:32
+    TEXT "An introductory paragraph with a " [50,83)
     CALL link [83,117) url="https://example.org"
       TEXT "useful link" [84,95)
-    TEXT "\nand some " [118,126) raw=0:0,1:0,10:8
+    TEXT "\nand some " [117,127)
     CALL code [127,140) text="inline code"
-    TEXT " in it." [141,147) raw=0:0,1:0
+    TEXT " in it." [140,147)
     CALL comment [148,170) text=" invisible note "
 block 3 content [172,296)
   CALL list [172,296) ordered=false start=1

@@ -7,26 +7,26 @@ block 0 stmt [0,45) user framed holes 0..1
   STMT 0
 block 1 content [47,135) user framed holes 1..2
   CALL para [47,135)
-    TEXT "Content args: " [47,60) raw=0:0,14:13
+    TEXT "Content args: " [47,61)
     PCALL em [61,90)
       CALL seq
-        TEXT "emphasized " [65,75) raw=0:0,11:10
+        TEXT "emphasized " [65,76)
         CALL strong [76,84)
           TEXT "nested" [77,83)
-        TEXT " text" [85,89) raw=0:0,1:0
-    TEXT " and " [91,94) raw=0:0,1:0,5:3
+        TEXT " text" [84,89)
+    TEXT " and " [90,95)
     HOLE 1 [95,129)
       CALL seq
-        TEXT "boxed " [110,115) raw=0:0,6:5
+        TEXT "boxed " [110,116)
         CALL strong [116,122)
           TEXT "bold" [117,121)
-        TEXT " words" [123,128) raw=0:0,1:0
-    TEXT " here." [130,135) raw=0:0,1:0
+        TEXT " words" [122,128)
+    TEXT " here." [129,135)
 block 2 content [137,206) user framed holes 2..4
   CALL para [137,206)
-    TEXT "Deep JS brackets stay JS: " [137,162) raw=0:0,26:25
+    TEXT "Deep JS brackets stay JS: " [137,163)
     HOLE 2 [163,178)
-    TEXT " and " [179,182) raw=0:0,1:0,5:3
+    TEXT " and " [178,183)
     HOLE 3 [183,205)
       TEXT "trailing" [196,204)
     TEXT "." [205,206)

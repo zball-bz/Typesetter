@@ -11,7 +11,7 @@ block 1 stmt [19,95) user framed holes 1..2
 block 2 content [97,117) user framed holes 2..4
   CALL para [97,117)
     HOLE 2 [97,103)
-    TEXT " Again: " [104,110) raw=0:0,1:0,8:6
+    TEXT " Again: " [103,111)
     HOLE 3 [111,117)
 block 3 content [119,229) user framed
   CALL para [119,229)
@@ -22,5 +22,5 @@ block 5 content [330,363) async
   FENCE async "loud" body="say *this* with $x^2$" at=[338,359) lines=null [330,363)
 block 6 content [365,448) user framed
   CALL para [365,448)
-    TEXT "Broken markup is diagnosed where it was parsed: " [365,412) raw=0:0,48:47
+    TEXT "Broken markup is diagnosed where it was parsed: " [365,413)
     PCALL m.parse [413,448)("an unclosed %-- comment")

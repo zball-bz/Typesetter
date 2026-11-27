@@ -3,7 +3,7 @@
 <div class="tsr-line" data-s="0" data-e="11" style="top:0px;left:40px;width:260px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="0">first point</span></div>
 <div class="tsr-line" data-s="14" data-e="26" style="top:30.391px;left:40px;width:260px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="14">second point</span></div>
 <div class="tsr-line" data-s="28" data-e="66" data-join="space" style="top:73.594px;left:16px;width:284px;word-spacing:1.143px"><span class="tsr-r" data-s="28">A paragraph after a blank line, with a</span></div>
-<div class="tsr-line" data-s="75" data-e="88" style="top:97.594px;left:16px;width:284px"><span class="tsr-r tsr-b" data-s="75">nested</span><span class="tsr-r" data-s="83"> call.</span></div>
+<div class="tsr-line" data-s="75" data-e="88" style="top:97.594px;left:16px;width:284px"><span class="tsr-r tsr-b" data-s="75">nested</span><span class="tsr-r" data-s="82"> call.</span></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="158" style="position:relative;height:145.594px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="35" data-join="space" style="top:0px;left:40px;width:260px;word-spacing:0.667px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="0">an indented body is dedented by its</span></div>
@@ -13,7 +13,7 @@
 <div class="tsr-line" data-s="110" data-e="136" style="top:121.594px;left:16px;width:284px"><span class="tsr-r" data-s="110">and so does this paragraph</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="298" style="position:relative;height:48px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="87" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:3.733px"><span class="tsr-r" data-s="0">A note with blocks</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="70"> continues the sen</span><span class="tsr-r" data-syn="hyphen">-</span></div>
+<div class="tsr-line" data-s="0" data-e="87" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:3.733px"><span class="tsr-r" data-s="0">A note with blocks</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="69"> continues the sen</span><span class="tsr-r" data-syn="hyphen">-</span></div>
 <div class="tsr-line" data-s="87" data-e="93" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="87">tence.</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="402" style="position:relative;height:24px;margin-bottom:19.203px">

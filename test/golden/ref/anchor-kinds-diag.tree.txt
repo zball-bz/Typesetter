@@ -5,16 +5,16 @@ doc @[0,256) [base]
   raw @[97,144) [base] h=24 label="box"
     text @[97,144) [base] str="<span>raw</span>"
   para @[146,256) [base]
-    text @[146,149) [base] str="See " raw=0:0,4:3
+    text @[146,150) [base] str="See "
     ref @[150,154) [base] target="sep"
       text @[150,154) [base] str="sep"
-    text @[155,158) [base] str=" and " raw=0:0,1:0,5:3
+    text @[154,159) [base] str=" and "
     ref @[159,163) [base] target="box"
       text @[159,163) [base] str="box"
-    text @[163,164) [base] str="; " raw=0:0,2:1
+    text @[163,165) [base] str="; "
     link @[165,207) [base] target="sep"
       text @[188,206) [base] str="a link to the rule"
-    text @[208,211) [base] str=" and " raw=0:0,1:0,5:3
+    text @[207,212) [base] str=" and "
     link @[212,255) [base] target="nowhere"
       text @[239,254) [base] str="one to no label"
     text @[255,256) [base] str="."

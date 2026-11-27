@@ -1,20 +1,20 @@
 doc @[0,451) [base]
   para @[0,279) [base]
-    text @[0,9) [base] str="设序列 " raw=0:0,10:9
+    text @[0,10) [base] str="设序列 "
     mathinline @[10,30) [base]
       mathsrc @[11,29) [base] src="a_1, a_2, ..., a_n"
-    text @[31,49) [base] str=" 的部分和满足 " raw=0:0,1:0,20:18
+    text @[30,50) [base] str=" 的部分和满足 "
     mathinline @[50,99) [base]
       mathsrc @[51,98) [base] src="S_n = sum_(k=1)^n a_k = a_1 + a_2 + cdots + a_n"
-    text @[99,204) [base] str="，在较窄版心中应当能够于二元运算符与关系符处平顺断行，且不破坏行内微商 " raw=0:0,106:105
+    text @[99,205) [base] str="，在较窄版心中应当能够于二元运算符与关系符处平顺断行，且不破坏行内微商 "
     mathinline @[205,239) [base]
       mathsrc @[206,238) [base] src="f(x + h) - f(x) = g'(x) h + o(h)"
-    text @[240,279) [base] str=" 与前后中文标点的紧密贴合。" raw=0:0,1:0
+    text @[239,279) [base] str=" 与前后中文标点的紧密贴合。"
   para @[281,451) [base]
-    text @[281,302) [base] str="当约束条件写成 " raw=0:0,22:21
+    text @[281,303) [base] str="当约束条件写成 "
     mathinline @[303,350) [base]
       mathsrc @[304,349) [base] src="x_1 + x_2 + x_3 + x_4 = y_1 + y_2 + y_3 + y_4"
-    text @[351,411) [base] str=" 时，关系符号前后可自然折行，而括住的子式 " raw=0:0,1:0,62:60
+    text @[350,412) [base] str=" 时，关系符号前后可自然折行，而括住的子式 "
     mathinline @[412,423) [base]
       mathsrc @[413,422) [base] src="(u + v)^2"
-    text @[424,451) [base] str=" 保持整体不可拆分。" raw=0:0,1:0
+    text @[423,451) [base] str=" 保持整体不可拆分。"

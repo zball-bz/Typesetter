@@ -4,16 +4,16 @@ block 0 content [0,20)
     TEXT "Citations in notes" [2,20)
 block 1 content [22,171)
   CALL para [22,171)
-    TEXT "Liang's patterns " [22,38) raw=0:0,17:16
+    TEXT "Liang's patterns " [22,39)
     CALL ref [39,47) target="liang83"
-    TEXT " come first in the text." [48,71) raw=0:0,1:0
+    TEXT " come first in the text." [47,71)
     CALL note [71,126)
-      TEXT "The TeXbook " [73,84) raw=0:0,12:11
+      TEXT "The TeXbook " [73,85)
       CALL ref [85,93) target="knuth84"
-      TEXT " is cited only inside this note." [94,125) raw=0:0,1:0
-    TEXT " Knuth and Plass " [127,142) raw=0:0,1:0,17:15
+      TEXT " is cited only inside this note." [93,125)
+    TEXT " Knuth and Plass " [126,143)
     CALL ref [143,148) target="kp81"
-    TEXT " follow after the note." [149,171) raw=0:0,1:0
+    TEXT " follow after the note." [148,171)
 block 2 content [173,219) user framed async
   CALL async para [173,219)
     PCALL async bibliography [173,219)("/test/fixtures/cite/refs.json")

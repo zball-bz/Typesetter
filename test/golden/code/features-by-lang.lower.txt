@@ -1,15 +1,15 @@
 lower v2 abi c879abf3 docEnd 286 holes 0 module none
 block 0 content [0,168)
   CALL para [0,168)
-    TEXT "Font features by language reach every fence tag of the language (plan P3-22): " [0,77) raw=0:0,78:77
+    TEXT "Font features by language reach every fence tag of the language (plan P3-22): " [0,78)
     CALL code [78,83) text="cpp"
-    TEXT "'s apply to " [83,94) raw=0:0,12:11
+    TEXT "'s apply to " [83,95)
     CALL code [95,100) text="c++"
-    TEXT " and to " [101,107) raw=0:0,1:0,8:6
+    TEXT " and to " [100,108)
     CALL code [108,122) text="cpp-literate"
-    TEXT "; " [122,123) raw=0:0,2:1
+    TEXT "; " [122,124)
     CALL code [124,128) text="js"
-    TEXT " is configured itself and keeps its own." [129,168) raw=0:0,1:0
+    TEXT " is configured itself and keeps its own." [128,168)
 block 1 content [170,191) async
   FENCE async "c++" body="int a = 1;" at=[177,187) lines=null [170,191)
 block 2 content [193,233) async

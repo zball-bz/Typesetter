@@ -103,7 +103,7 @@ top pid=3 units=1
   glue word w=257su x=1 st=257su kern="a n" src r0 @[209,210)
   box Alpha "note" w=2049su r0 @[210,214)
   box Digit "1" w=360su anchor="fnref-1" r1 @[214,223)
-  glue word w=257su x=1 st=257su src r2 @[224,224)
+  glue word w=257su x=1 st=257su src r2 @[223,224)
   box Alpha "and" w=1537su r2 @[224,227)
   glue word w=257su x=1 st=257su kern="d a" src r2 @[227,228)
   box Alpha "a" w=513su r2 @[228,229)
@@ -115,7 +115,7 @@ top pid=3 units=1
   box Alpha "ence" w=2049su r2 @[235,239)
   glue word w=257su x=1 st=257su kern="e t" src r2 @[239,240)
   box Alpha "to" w=1025su r2 @[240,242)
-  glue word w=257su x=1 st=257su kern="o §" src r2 @[242,242)
+  glue word w=257su x=1 st=257su kern="o §" src r2 @[242,243)
   box Alpha "§1" w=1128su r3 @[243,247)
   box Infix "." w=513su r4 @[247,248)
   run r0 plain

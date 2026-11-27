@@ -2,7 +2,7 @@
 <div class="tsr-para" data-pid="0" data-s0="0" style="position:relative;height:96px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="33" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:13px"><span class="tsr-r" data-s="0">Markers between letters or digits</span></div>
 <div class="tsr-line" data-s="34" data-e="70" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:7px"><span class="tsr-r" data-s="34">are text: snake_case_name, 2*3*4 and</span></div>
-<div class="tsr-line" data-s="71" data-e="115" data-join="space" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="71">un*closed; </span><span class="tsr-r tsr-b" data-s="83">bold</span><span class="tsr-r" data-s="89"> and </span><span class="tsr-r tsr-i" data-s="94">emphasis</span><span class="tsr-r" data-s="104"> still pair,</span></div>
+<div class="tsr-line" data-s="71" data-e="115" data-join="space" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="71">un*closed; </span><span class="tsr-r tsr-b" data-s="83">bold</span><span class="tsr-r" data-s="88"> and </span><span class="tsr-r tsr-i" data-s="94">emphasis</span><span class="tsr-r" data-s="103"> still pair,</span></div>
 <div class="tsr-line" data-s="116" data-e="140" style="top:72px;left:0px;width:300px"><span class="tsr-r" data-s="116">as does </span><span class="tsr-r tsr-i" data-s="128">inside</span><span class="tsr-r" data-s="135">word.</span></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="142" style="position:relative;height:72px;margin-bottom:19.203px">

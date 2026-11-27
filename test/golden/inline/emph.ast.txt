@@ -1,9 +1,9 @@
 doc @[0,81)
   para @[0,80)
-    text @[0,5) str="Plain "
+    text @[0,6) str="Plain "
     styled @[6,18) marker=*
       text @[7,17) str="bold words"
-    text @[19,22) str=" and "
+    text @[18,23) str=" and "
     styled @[23,31) marker=_
       text @[24,30) str="italic"
-    text @[32,80) str=" text with *escaped* markers, un*closed at end."
+    text @[31,80) str=" text with *escaped* markers, un*closed at end."

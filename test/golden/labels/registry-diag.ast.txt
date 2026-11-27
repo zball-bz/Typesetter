@@ -20,12 +20,12 @@ doc @[0,352)
     para @[265,302)
       text @[265,302) str="A figure with a reserved label shape."
   para @[313,351)
-    text @[313,316) str="See "
+    text @[313,317) str="See "
     ref @[317,324) target="side-1"
-    text @[324,325) str=", "
+    text @[324,326) str=", "
     ref @[326,332) target="fig-x"
-    text @[332,333) str=", "
+    text @[332,334) str=", "
     ref @[334,339) target="eq-1"
-    text @[340,343) str=" and "
+    text @[339,344) str=" and "
     ref @[344,350) target="sec-a"
     text @[350,351) str="."

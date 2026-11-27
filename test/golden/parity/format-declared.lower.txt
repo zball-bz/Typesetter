@@ -4,11 +4,11 @@ block 0 stmt [0,1189) user framed holes 0..1
   STMT 0
 block 1 content [1191,1261)
   CALL para [1191,1261)
-    TEXT "Equal footing (plan P5-02): " [1191,1218) raw=0:0,28:27
+    TEXT "Equal footing (plan P5-02): " [1191,1219)
     CALL ref [1219,1224) target="kp81"
-    TEXT " and " [1225,1228) raw=0:0,1:0,5:3
+    TEXT " and " [1224,1229)
     CALL ref [1229,1237) target="liang83"
-    TEXT " by the built-in format." [1238,1261) raw=0:0,1:0
+    TEXT " by the built-in format." [1237,1261)
 block 2 content [1263,1309) user framed async
   CALL async para [1263,1309)
     PCALL async bibliography [1263,1309)("/test/fixtures/cite/refs.json")

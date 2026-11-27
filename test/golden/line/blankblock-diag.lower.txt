@@ -7,7 +7,7 @@ block 0 verbatim [0,29) user
   VERBATIM 0
 block 1 content [30,78) user framed holes 0..1
   CALL para [30,78)
-    TEXT "A root statement may hold blank lines: " [30,68) raw=0:0,39:38
+    TEXT "A root statement may hold blank lines: " [30,69)
     HOLE 0 [69,77)
     TEXT "." [77,78)
 block 2 content [80,136) user framed holes 1..2

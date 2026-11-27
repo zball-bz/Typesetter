@@ -5,7 +5,7 @@ block 0 content [0,7)
     TEXT "Before." [0,7)
 block 1 content [9,42) user framed holes 0..1
   CALL para [9,42)
-    TEXT "Status: " [9,16) raw=0:0,8:7
+    TEXT "Status: " [9,17)
     IF 2
       when hole 0
         TEXT "yes" [27,30)

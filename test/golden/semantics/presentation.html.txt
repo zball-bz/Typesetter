@@ -12,7 +12,7 @@
 <div class="tsr-line" data-s="49" data-e="54" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="49">data.</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="656" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="52" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Press </span><span class="tsr-r tsr-b" data-s="29">Ctrl</span><span class="tsr-r" data-s="35"> to copy; see </span><a class="tsr-r" href="#tsr-t1" data-s="48">Theorem 1</a><span class="tsr-r" data-s="51">.</span></div>
+<div class="tsr-line" data-s="0" data-e="52" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Press </span><span class="tsr-r tsr-b" data-s="29">Ctrl</span><span class="tsr-r" data-s="34"> to copy; see </span><a class="tsr-r" href="#tsr-t1" data-s="48">Theorem 1</a><span class="tsr-r" data-s="51">.</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="712" style="position:relative;height:24px">
 <div class="tsr-line" data-s="0" data-e="35" style="top:0px;left:16px;width:284px"><span class="tsr-r" data-s="0">A quote the host shows as an aside.</span></div>

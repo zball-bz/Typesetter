@@ -33,7 +33,7 @@
 <div class="tsr-line" data-s="246" data-e="259" style="top:240px;left:0px;width:300px"><span class="tsr-r" data-s="246">it asked for.</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="572" style="position:relative;height:48px">
-<div class="tsr-line" data-s="0" data-e="44" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:3.429px"><span class="tsr-r" data-s="0">After the float, </span><a class="tsr-r tsr-cjk" href="#tsr-tbl-float" data-s="17">表</a><a class="tsr-r" href="#tsr-tbl-float" data-s="17"> 1</a><span class="tsr-r" data-s="28"> is referenced as</span></div>
+<div class="tsr-line" data-s="0" data-e="44" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:3.429px"><span class="tsr-r" data-s="0">After the float, </span><a class="tsr-r tsr-cjk" href="#tsr-tbl-float" data-s="17">表</a><a class="tsr-r" href="#tsr-tbl-float" data-s="17"> 1</a><span class="tsr-r" data-s="27"> is referenced as</span></div>
 <div class="tsr-line" data-s="45" data-e="51" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="45">usual.</span></div>
 </div>
 </div>

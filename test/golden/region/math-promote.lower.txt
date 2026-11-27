@@ -10,6 +10,6 @@ block 0 content [0,122) async
       TEXT "and the paragraph goes on." [88,114)
 block 1 content [124,134)
   CALL para [124,134)
-    TEXT "See " [124,127) raw=0:0,4:3
+    TEXT "See " [124,128)
     CALL ref [128,133) target="eq-r"
     TEXT "." [133,134)

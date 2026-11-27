@@ -4,7 +4,7 @@
 <div class="tsr-line" data-s="99" data-e="113" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="99">graph goes on.</span></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="115" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="32" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">A code span </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23" data-s="12">%--</span><span class="tsr-r" data-s="18"> hides nothing:</span></div>
+<div class="tsr-line" data-s="0" data-e="32" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">A code span </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23" data-s="12">%--</span><span class="tsr-r" data-s="17"> hides nothing:</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="150" style="position:relative;height:25.609px;margin-bottom:19.203px">
 <div class="tsr-line" id="tsr-h-1" data-s="0" data-e="21" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">This heading survives</span></div>
@@ -24,6 +24,6 @@
 <div class="tsr-line" data-s="21" data-e="29" data-ragged="1" style="top:25.609px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="21">survives</span></div>
 </div>
 <div class="tsr-para" data-pid="7" data-s0="301" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="58" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">A call </span><span class="tsr-r tsr-b" data-s="7">left-1 right</span><span class="tsr-r" data-s="46"> spans lines.</span></div>
+<div class="tsr-line" data-s="0" data-e="58" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">A call </span><span class="tsr-r tsr-b" data-s="7">left-1 right</span><span class="tsr-r" data-s="45"> spans lines.</span></div>
 </div>
 </div>

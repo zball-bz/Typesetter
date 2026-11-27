@@ -4,10 +4,10 @@ doc @[0,306) [base]
   heading @[67,77) [BOLDx1.60] level=1 label="h-1"
     text @[69,77) [BOLDx1.60] str="The post"
   para @[79,256) [base]
-    text @[79,125) [base] str="Its front matter — the lines between the two " raw=0:0,47:46
+    text @[79,126) [base] str="Its front matter — the lines between the two "
     code @[126,131) [CODEx0.85]
       text @[126,131) [CODEx0.85] str="---"
-    text @[132,200) [base] str=" lines at the start — is the site generator's: with the host option " raw=0:0,1:0,70:68
+    text @[131,201) [base] str=" lines at the start — is the site generator's: with the host option "
     code @[201,221) [CODEx0.85]
       text @[201,221) [CODEx0.85] str="source.frontMatter"
     text @[221,256) [base] str=", the engine skips it as a comment."

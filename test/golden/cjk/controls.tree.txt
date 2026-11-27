@@ -1,14 +1,14 @@
 doc @[0,508) [base]
   para @[0,197) [base]
-    text @[0,7) [base] str="Stretch " raw=0:0,8:7
+    text @[0,8) [base] str="Stretch "
     text @[8,19) [base] str="10 km"
-    text @[20,23) [base] str=" and " raw=0:0,1:0,5:3
+    text @[19,24) [base] str=" and "
     text @[24,34) [base] str="5 kg"
-    text @[35,54) [base] str=" never break; a long " raw=0:0,1:0,21:19
+    text @[34,55) [base] str=" never break; a long "
     text @[55,100) [base] str="super​califragilistic​expialidocious"
-    text @[101,133) [base] str=" breaks at its zero-width spaces; " raw=0:0,1:0,34:32
+    text @[100,134) [base] str=" breaks at its zero-width spaces; "
     text @[134,160) [base] str="ex­tra­or­di­nary"
-    text @[161,197) [base] str=" hyphenates at its soft hyphens only." raw=0:0,1:0
+    text @[160,197) [base] str=" hyphenates at its soft hyphens only."
   para @[199,261) [base]
     text @[199,205) [base] str="中文"
     text @[205,219) [base] str="字⁠句"

@@ -6,6 +6,6 @@ doc @[0,62)
     text @[23,30) str="Middle."
   code-let @[32,48) js=" ok = \"fine\""
   para @[50,61)
-    text @[50,56) str="After: "
+    text @[50,57) str="After: "
     splice @[57,60) expr="ok"
     text @[60,61) str="."

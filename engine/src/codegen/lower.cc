@@ -13,7 +13,7 @@ u64 fnv1a64(std::string_view s) {
   return h;
 }
 
-static size_t utf8Seq(std::string_view s, size_t i, bool& ok) {
+size_t utf8ValidSeqLen(std::string_view s, size_t i, bool& ok) {
   const size_t n = s.size();
   const u8 c = (u8)s[i];
   ok = true;
@@ -53,7 +53,7 @@ static bool validUtf8(std::string_view s) {
       continue;
     }
     bool ok;
-    i += utf8Seq(s, i, ok);
+    i += utf8ValidSeqLen(s, i, ok);
     if (!ok) return false;
   }
   return true;
@@ -66,7 +66,7 @@ void appendUtf8Sanitized(std::string& out, std::string_view s) {
   }
   for (size_t i = 0; i < s.size();) {
     bool ok;
-    size_t k = utf8Seq(s, i, ok);
+    size_t k = utf8ValidSeqLen(s, i, ok);
     if (ok) out.append(s.data() + i, k);
     else out += "\xEF\xBF\xBD";
     i += k;

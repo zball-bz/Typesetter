@@ -8,9 +8,9 @@ block 1 content [130,224) async
   FENCE async "json" args={"overlays":["noweb"]} body="<<config>>=\n{\"name\": \"<<the name>>\", \"n\": 1, <<more fields>>}" at=[159,220) lines=null [130,224)
 block 2 content [226,341)
   CALL para [226,341)
-    TEXT "A rule turns it on for every JSON block; a CJK name keeps its bytes, and " [226,298) raw=0:0,73:72
+    TEXT "A rule turns it on for every JSON block; a CJK name keeps its bytes, and " [226,299)
     CALL code [299,303) text="<<"
-    TEXT " with no close on its line stays code:" [304,341) raw=0:0,1:0
+    TEXT " with no close on its line stays code:" [303,341)
 block 3 stmt [343,422) user framed holes 0..1
   STMT 0
 block 4 content [424,477) async

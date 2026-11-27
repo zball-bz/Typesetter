@@ -11,10 +11,10 @@ doc @[0,250) [base]
       item @[23,95) [base]
         para @[23,95) [base] label="fn-1"
           styled @[23,95) [basex0.85] role="note-body"
-            text @[25,65) [basex0.85] str="The note body is set at the notes' size, " raw=0:0,41:40
+            text @[25,66) [basex0.85] str="The note body is set at the notes' size, "
             styled @[66,71) [BOLDx0.85]
               text @[67,70) [BOLDx0.85] str="not"
-            text @[72,94) [basex0.85] str=" in the heading's bold." raw=0:0,1:0
+            text @[71,94) [basex0.85] str=" in the heading's bold."
             text @[23,95) [basex0.85] str=" "
             ref @[23,95) [basex0.85] target="fnref-1" syn="backlink" copy="omit"
               text @[23,95) [basex0.85] str="↩"

@@ -1,25 +1,25 @@
 doc @[47,206) [base]
   para @[47,135) [base]
-    text @[47,60) [base] str="Content args: " raw=0:0,14:13
+    text @[47,61) [base] str="Content args: "
     styled @[61,90) [EM]
       seq @[61,90) [EM]
-        text @[65,75) [EM] str="emphasized " raw=0:0,11:10
+        text @[65,76) [EM] str="emphasized "
         styled @[76,84) [EM+BOLD]
           text @[77,83) [EM+BOLD] str="nested"
-        text @[85,89) [EM] str=" text" raw=0:0,1:0
-    text @[91,94) [base] str=" and " raw=0:0,1:0,5:3
+        text @[84,89) [EM] str=" text"
+    text @[90,95) [base] str=" and "
     seq @[95,129) [base]
       text @[95,129) [base] str="tip: "
       seq @[95,129) [base]
-        text @[110,115) [base] str="boxed " raw=0:0,6:5
+        text @[110,116) [base] str="boxed "
         styled @[116,122) [BOLD]
           text @[117,121) [BOLD] str="bold"
-        text @[123,128) [base] str=" words" raw=0:0,1:0
-    text @[130,135) [base] str=" here." raw=0:0,1:0
+        text @[122,128) [base] str=" words"
+    text @[129,135) [base] str=" here."
   para @[137,206) [base]
-    text @[137,162) [base] str="Deep JS brackets stay JS: " raw=0:0,26:25
+    text @[137,163) [base] str="Deep JS brackets stay JS: "
     text @[163,178) [base] str="a"
-    text @[179,182) [base] str=" and " raw=0:0,1:0,5:3
+    text @[178,183) [base] str=" and "
     seq @[183,205) [base]
       text @[183,205) [base] str="n: "
       text @[196,204) [base] str="trailing"

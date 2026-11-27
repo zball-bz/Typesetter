@@ -7,25 +7,25 @@ doc @[0,485) [base]
     text @[172,187) [BOLDx1.35 color=#2f5d8a] str="Inside a region"
   group @[189,330) [base] role="aside"
     para @[197,230) [base]
-      text @[197,213) [base] str="Before the rule, " raw=0:0,17:16
+      text @[197,214) [base] str="Before the rule, "
       code @[214,220) [CODEx0.85]
         text @[214,220) [CODEx0.85] str="code"
-      text @[221,230) [base] str=" is plain." raw=0:0,1:0
+      text @[220,230) [base] str=" is plain."
     styled @[189,330) [base] color="#a8432a" matchKind="code"
       para @[272,322) [base]
-        text @[272,281) [base] str="After it, " raw=0:0,10:9
+        text @[272,282) [base] str="After it, "
         code @[282,288) [CODEx0.85 color=#a8432a]
           text @[282,288) [CODEx0.85 color=#a8432a] str="code"
-        text @[289,322) [base] str=" is red, to the end of the region." raw=0:0,1:0
+        text @[288,322) [base] str=" is red, to the end of the region."
   para @[332,372) [base]
-    text @[332,349) [base] str="After the region, " raw=0:0,18:17
+    text @[332,350) [base] str="After the region, "
     code @[350,356) [CODEx0.85]
       text @[350,356) [CODEx0.85] str="code"
-    text @[357,372) [base] str=" is plain again." raw=0:0,1:0
+    text @[356,372) [base] str=" is plain again."
   list @[374,485) [base] ordered=false start=1
     item @[374,383) [base]
       para @[376,383) [base]
-        text @[376,379) [base] str="one " raw=0:0,4:3
+        text @[376,380) [base] str="one "
         code @[380,383) [CODEx0.85]
           text @[380,383) [CODEx0.85] str="a"
     item @[384,466) [base]
@@ -35,10 +35,10 @@ doc @[0,485) [base]
         para @[429,466) [base]
           code @[429,432) [EM+CODEx0.85]
             text @[429,432) [EM+CODEx0.85] str="b"
-          text @[433,466) [base] str=" is italic, to the end of the item" raw=0:0,1:0
+          text @[432,466) [base] str=" is italic, to the end of the item"
     item @[467,485) [base]
       para @[469,485) [base]
-        text @[469,474) [base] str="three " raw=0:0,6:5
+        text @[469,475) [base] str="three "
         code @[475,478) [CODEx0.85]
           text @[475,478) [CODEx0.85] str="c"
-        text @[479,485) [base] str=" is not" raw=0:0,1:0
+        text @[478,485) [base] str=" is not"

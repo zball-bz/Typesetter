@@ -10,6 +10,6 @@ doc @[0,624)
   para @[311,570)
     text @[311,570) str="The paragraph beside the floated table wraps around it: its first lines break at the narrowed width, the ones below the float's bottom at the full measure again, as for an image float; the figure is laid out on its own, a flow root, at the width it asked for."
   para @[572,623)
-    text @[572,588) str="After the float, "
+    text @[572,589) str="After the float, "
     ref @[589,599) target="tbl-float"
-    text @[600,623) str=" is referenced as usual."
+    text @[599,623) str=" is referenced as usual."

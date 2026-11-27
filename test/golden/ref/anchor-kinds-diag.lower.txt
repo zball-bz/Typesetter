@@ -10,14 +10,14 @@ block 2 content [97,144) user framed
     PCALL raw [97,144)({"label":"box","h":24}, "<span>raw</span>")
 block 3 content [146,256) user framed
   CALL para [146,256)
-    TEXT "See " [146,149) raw=0:0,4:3
+    TEXT "See " [146,150)
     CALL ref [150,154) target="sep"
-    TEXT " and " [155,158) raw=0:0,1:0,5:3
+    TEXT " and " [154,159)
     CALL ref [159,163) target="box"
-    TEXT "; " [163,164) raw=0:0,2:1
+    TEXT "; " [163,165)
     PCALL link [165,207)({"target":"sep"})
       TEXT "a link to the rule" [188,206)
-    TEXT " and " [208,211) raw=0:0,1:0,5:3
+    TEXT " and " [207,212)
     PCALL link [212,255)({"target":"nowhere"})
       TEXT "one to no label" [239,254)
     TEXT "." [255,256)

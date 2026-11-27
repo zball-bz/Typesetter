@@ -6,10 +6,10 @@ doc @[0,244)
       text @[41,103) str="A pretend figure body line\ncontinuing on a second source line."
   region @[114,197) name="aside"
     para @[122,154)
-      text @[122,136) str="Side note with "
+      text @[122,137) str="Side note with "
       styled @[137,147) marker=*
         text @[138,146) str="emphasis"
-      text @[148,154) str=" inside"
+      text @[147,154) str=" inside"
     list @[155,189) bullet start=1
       item @[155,172)
         para @[157,172)
@@ -18,8 +18,8 @@ doc @[0,244)
         para @[175,189)
           text @[175,189) str="another bullet"
   para @[199,243)
-    text @[199,212) str="The figure is "
+    text @[199,213) str="The figure is "
     ref @[213,218) target="fig1"
-    text @[219,237) str=" and the section is "
+    text @[218,238) str=" and the section is "
     ref @[238,242) target="top"
     text @[242,243) str="."

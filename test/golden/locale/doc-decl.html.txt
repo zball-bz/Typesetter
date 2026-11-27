@@ -13,6 +13,6 @@
 <div class="tsr-line" data-s="0" data-e="16" data-ragged="1" data-track="tag" style="top:4.578px;left:276px;width:24px"><span class="tsr-r" data-syn="eqno">(1)</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="323" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="21" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-fig-a" data-s="4">Fig. 1</a><span class="tsr-r" data-s="11"> and </span><a class="tsr-r" href="#tsr-eq-a" data-s="15">Eq. (1)</a><span class="tsr-r" data-s="20">.</span></div>
+<div class="tsr-line" data-s="0" data-e="21" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-fig-a" data-s="4">Fig. 1</a><span class="tsr-r" data-s="10"> and </span><a class="tsr-r" href="#tsr-eq-a" data-s="15">Eq. (1)</a><span class="tsr-r" data-s="20">.</span></div>
 </div>
 </div>

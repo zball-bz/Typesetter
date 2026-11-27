@@ -1339,48 +1339,86 @@ struct Gen {
   bool value(const AstNode* n) {
     switch (n->kind) {
       case AstKind::Text: {
+        const std::string_view cooked = strs->get(n->str);
         w.op(Lop::TEXT);
-        w.u(w.str(strs->get(n->str)));
+        w.u(w.str(cooked));
         span(n->span);
-        std::string_view m = strs->get(side<TextP>(n).rawmap);
+        const TextP& tp = side<TextP>(n);
         std::vector<u32> pairs;
-        u32 v = 0;
-        bool digit = false;
-        for (char ch : m) {
-          if (ch >= '0' && ch <= '9') {
-            v = v * 10 + (u32)(ch - '0');
-            digit = true;
-          } else if (digit) {
-            pairs.push_back(v);
-            v = 0;
-            digit = false;
+        if (!clamp && !tp.rawmap.empty()) pairs.assign(tp.rawmap.begin(), tp.rawmap.end());
+        std::vector<u32> seps(tp.seps.begin(), tp.seps.end());
+        // Spec 01 §6: sync rawmap & seps cooked offsets when invalid UTF-8 expands to 3-byte U+FFFD.
+        std::string sanitized;
+        appendUtf8Sanitized(sanitized, cooked);
+        if (sanitized.size() != cooked.size()) {
+          std::vector<u32> byteMap(cooked.size() + 1, 0);
+          u32 outOff = 0;
+          for (size_t bi = 0; bi < cooked.size();) {
+            bool ok = false;
+            const size_t k = utf8ValidSeqLen(cooked, bi, ok);
+            for (size_t j = 0; j < k; j++) byteMap[bi + j] = outOff;
+            outOff += ok ? (u32)k : 3u;
+            bi += k;
           }
+          byteMap[cooked.size()] = outOff;
+          if (!clamp && !cooked.empty()) {
+            size_t pi = 0;
+            auto origRaw = [&](size_t c) -> u32 {
+              if (pairs.empty()) return (u32)c;
+              while (pi + 3 < pairs.size() && pairs[pi + 2] <= c) pi += 2;
+              return pairs[pi + 1] + (u32)(c - pairs[pi]);
+            };
+            std::vector<u32> remapped;
+            remapped.reserve(pairs.size() + 8);
+            auto emitAnchor = [&](u32 c, u32 r) {
+              if (!remapped.empty()) {
+                const u32 lc = remapped[remapped.size() - 2];
+                const u32 lr = remapped[remapped.size() - 1];
+                if (r < lr) r = lr;
+                if (c == lc) {
+                  remapped[remapped.size() - 1] = r;
+                  return;
+                }
+                if (lr + (c - lc) == r) return;
+              }
+              remapped.push_back(c);
+              remapped.push_back(r);
+            };
+            u32 curOut = 0;
+            size_t nextPair = 0;
+            for (size_t bi = 0; bi < cooked.size();) {
+              while (nextPair + 1 < pairs.size() && pairs[nextPair] < bi) nextPair += 2;
+              bool ok = false;
+              const size_t k = utf8ValidSeqLen(cooked, bi, ok);
+              const u32 r0 = origRaw(bi);
+              if (remapped.empty()) {
+                emitAnchor(0, 0);
+              } else {
+                emitAnchor(curOut, r0);
+              }
+              while (nextPair + 1 < pairs.size() && pairs[nextPair] < bi + k) {
+                if (ok && pairs[nextPair] > bi) {
+                  emitAnchor(curOut + (u32)(pairs[nextPair] - bi), pairs[nextPair + 1]);
+                }
+                nextPair += 2;
+              }
+              curOut += ok ? (u32)k : 3u;
+              bi += k;
+            }
+            const u32 spanLen = n->span.end - n->span.start;
+            if (!remapped.empty()) {
+              const u32 lc = remapped[remapped.size() - 2];
+              const u32 lr = remapped[remapped.size() - 1];
+              if (lr + (outOff - lc) != spanLen) emitAnchor(outOff, spanLen);
+            }
+            pairs.swap(remapped);
+          }
+          for (u32& x : seps) x = byteMap[std::min<size_t>(x, cooked.size())];
         }
-        if (digit) pairs.push_back(v);
-        if (clamp) pairs.clear();
         w.u((u32)pairs.size() / 2);
         for (u32 x : pairs) w.u(x);
-        std::vector<u32> seps;
-        v = 0;
-        digit = false;
-        for (char ch : std::string_view(strs->get(side<TextP>(n).seps))) {
-          if (ch >= '0' && ch <= '9') {
-            v = v * 10 + (u32)(ch - '0');
-            digit = true;
-          } else if (digit) {
-            seps.push_back(v);
-            v = 0;
-            digit = false;
-          }
-        }
-        if (digit) seps.push_back(v);
         w.u((u32)seps.size());
-        const std::string_view cooked = strs->get(n->str);
-        for (u32 x : seps) {
-          std::string pre;
-          appendUtf8Sanitized(pre, cooked.substr(0, x));
-          w.u((u32)pre.size());
-        }
+        for (u32 x : seps) w.u(x);
         return false;
       }
       case AstKind::Comment:
@@ -1775,28 +1813,21 @@ struct Gen {
       }
       case SugarId::ref: {
         std::string_view target = strs->get(n->str);
-        std::vector<std::string_view> ids;
-        if (target.find(',') != std::string_view::npos) {
-          for (size_t at = 0; at <= target.size();) {
-            size_t comma = target.find(',', at);
-            if (comma == std::string_view::npos) comma = target.size();
-            std::string_view id = target.substr(at, comma - at);
-            while (!id.empty() && (id.front() == ' ' || id.front() == '\t')) id.remove_prefix(1);
-            while (!id.empty() && (id.back() == ' ' || id.back() == '\t')) id.remove_suffix(1);
-            if (!id.empty()) ids.push_back(id);
-            at = comma + 1;
-          }
-        }
-        if (!n->nkids && ids.empty()) return strCall(sugarCtor(n->sugar), n, "target", n->str);
+        const StrSlice tslice = side<RefP>(n).targets;
+        // Spec 01 §3.4: use parsed RefP::targets slice directly so `@[a\,b]` is never re-split on ','.
+        const bool multi = tslice.len > 1;
+        if (!n->nkids && !multi) return strCall(sugarCtor(n->sugar), n, "target", n->str);
         size_t at = callHead(sugarCtor(n->sugar), &n->span, 1);
         key("target");
         w.constStr(target);
-        w.u((u32)ids.size() + (n->nkids ? 1 : 0));
-        for (std::string_view id : ids) {
-          callHead(sugarCtor(SugarId::ref), nullptr, 1);
-          key("target");
-          w.constStr(id);
-          w.u(0);
+        w.u((multi ? tslice.len : 0u) + (n->nkids ? 1u : 0u));
+        if (multi) {
+          for (StrRef idRef : tslice) {
+            callHead(sugarCtor(SugarId::ref), nullptr, 1);
+            key("target");
+            w.constStr(strs->get(idRef));
+            w.u(0);
+          }
         }
         bool a = false;
         if (n->nkids) {
@@ -1849,23 +1880,9 @@ struct Gen {
         const Span body = this->at({f.bodyOffset, f.bodyEnd});
         w.u(body.start);
         w.u(body.end);
-        if (f.lines && !clamp) {
-          std::string_view l = strs->get(f.lines);
-          std::vector<u32> offs;
-          u32 v = 0;
-          bool digit = false;
-          for (char c : l) {
-            if (c >= '0' && c <= '9') {
-              v = v * 10 + (u32)(c - '0');
-              digit = true;
-            } else if (digit) {
-              offs.push_back(v);
-              v = 0;
-              digit = false;
-            }
-          }
-          w.constArrayHead((u32)offs.size());
-          for (u32 o : offs) w.constUint(this->at({o, o}).start);
+        if (!f.lines.empty() && !clamp) {
+          w.constArrayHead(f.lines.len);
+          for (u32 o : f.lines) w.constUint(this->at({o, o}).start);
         } else {
           w.constNull();
         }

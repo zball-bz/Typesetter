@@ -16,6 +16,6 @@ block 3 content [247,273)
 block 4 content [275,322)
   CALL para [275,322)
     CALL ref [275,281) target="fig-a"
-    TEXT " と " [282,285) raw=0:0,1:0,5:3
+    TEXT " と " [281,286)
     CALL ref [286,291) target="eq-a"
-    TEXT " を参照してください。" [292,322) raw=0:0,1:0
+    TEXT " を参照してください。" [291,322)

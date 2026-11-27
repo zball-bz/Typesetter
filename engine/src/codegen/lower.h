@@ -116,6 +116,7 @@ bool readLowerProgram(std::string_view bytes, LowerProgram& p, std::string& why)
 std::string dumpLowerProgram(std::string_view bytes);
 
 u64 fnv1a64(std::string_view s);
+size_t utf8ValidSeqLen(std::string_view s, size_t i, bool& ok);
 void appendUtf8Sanitized(std::string& out, std::string_view s);
 u32 utf16Length(std::string_view s);
 

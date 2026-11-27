@@ -4,13 +4,13 @@ block 0 content [0,14)
     TEXT "Introduction" [2,14)
 block 1 content [24,135)
   CALL para [24,135)
-    TEXT "A Japanese document takes 図/表/式 from its locale terms (plan P1-10): see " [24,101) raw=0:0,78:77
+    TEXT "A Japanese document takes 図/表/式 from its locale terms (plan P1-10): see " [24,102)
     CALL ref [102,108) target="intro"
-    TEXT ", " [108,109) raw=0:0,2:1
+    TEXT ", " [108,110)
     CALL ref [110,116) target="fig-a"
-    TEXT ", " [116,117) raw=0:0,2:1
+    TEXT ", " [116,118)
     CALL ref [118,124) target="tab-a"
-    TEXT " and " [125,128) raw=0:0,1:0,5:3
+    TEXT " and " [124,129)
     CALL ref [129,134) target="eq-a"
     TEXT "." [134,135)
 block 2 content [137,226) async

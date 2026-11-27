@@ -2,36 +2,36 @@ lower v2 abi c879abf3 docEnd 169 holes 1 module f8a33a5c5e16d915
 piece 0 hole 0 js [50,65)
 block 0 content [0,75) user framed
   CALL para [0,75)
-    TEXT "A " [0,1) raw=0:0,2:1
+    TEXT "A " [0,2)
     PCALL strong [2,31)
       TEXT "content\nover a join" [10,30) raw=0:0,8:9
-    TEXT " and " [32,35) raw=0:0,1:0,5:3
+    TEXT " and " [31,36)
     CALL link [36,53) url="u"
       TEXT "a link\ntext" [37,49) raw=0:0,7:8
-    TEXT " and " [54,57) raw=0:0,1:0,5:3
+    TEXT " and " [53,58)
     CALL code [58,70) text="code span"
-    TEXT " end." [71,75) raw=0:0,1:0
+    TEXT " end." [70,75)
 block 1 content [79,125) user framed
   CALL quote [79,125)
     FRAME [81,125) holes 0..0
       CALL para [81,125)
-        TEXT "quoted " [81,87) raw=0:0,7:6
+        TEXT "quoted " [81,88)
         CALL math [88,98)
           CALL mathsrc [89,92) src="a +"
           CALL mathsrc [96,97) src="b"
-        TEXT " math and " [99,107) raw=0:0,1:0,10:8
+        TEXT " math and " [98,108)
         PCALL em [108,119)
           TEXT "x\ny" [112,118) raw=0:0,2:5
-        TEXT " done." [120,125) raw=0:0,1:0
+        TEXT " done." [119,125)
 block 2 content [129,167) user framed holes 0..1
   CALL list [129,167) ordered=false start=1
     CALL item [129,167)
       FRAME [131,167) holes 0..1
         CALL para [131,167)
-          TEXT "item " [131,135) raw=0:0,5:4
+          TEXT "item " [131,136)
           CALL math [136,146)
             CALL mathsrc [137,140) src="c +"
             CALL mathsrc [144,145) src="d"
-          TEXT " and " [147,150) raw=0:0,1:0,5:3
+          TEXT " and " [146,151)
           HOLE 0 [151,162)
-          TEXT " end." [163,167) raw=0:0,1:0
+          TEXT " end." [162,167)

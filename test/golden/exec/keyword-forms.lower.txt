@@ -15,7 +15,7 @@ block 1 stmt [45,59) user framed holes 1..2
   STMT 1
 block 2 content [61,94) user framed holes 2..3
   CALL para [61,94)
-    TEXT "Status: " [61,68) raw=0:0,8:7
+    TEXT "Status: " [61,69)
     IF 2
       when hole 2
         TEXT "yes" [79,82)
@@ -36,10 +36,10 @@ block 3 content [96,212) user framed holes 3..6
             TEXT "\n" [145,146)
             FRAME [148,166) holes 0..1
               STMT 0
-            TEXT "There are " [169,178) raw=0:0,10:9
+            TEXT "There are " [169,179)
             FRAME [179,181) holes 1..2
               HOLE 1 [179,181)
-            TEXT " items." [182,188) raw=0:0,1:0
+            TEXT " items." [181,188)
             TEXT "\n" [188,189)
       else
         CALL seq
@@ -64,18 +64,18 @@ block 6 content [258,298) user framed holes 8..9
         TEXT "\n" [274,275)
         FRAME [277,285) holes 0..1
           STMT 0
-        TEXT "Step " [288,292) raw=0:0,5:4
+        TEXT "Step " [288,293)
         FRAME [293,295) holes 1..2
           HOLE 1 [293,295)
         TEXT "." [295,296)
         TEXT "\n" [296,297)
 block 7 content [300,346) user framed holes 9..10
   CALL para [300,346)
-    TEXT "Inline loop: " [300,312) raw=0:0,13:12
+    TEXT "Inline loop: " [300,313)
     LOOP 9 table 1 [313,340)
       CALL seq
         FRAME [335,337) holes 0..1
           HOLE 0 [335,337)
         TEXT "," [337,338)
         TEXT " " [338,339)
-    TEXT " done." [341,346) raw=0:0,1:0
+    TEXT " done." [340,346)

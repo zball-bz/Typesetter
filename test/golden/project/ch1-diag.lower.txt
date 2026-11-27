@@ -4,9 +4,9 @@ block 0 content [0,19)
     TEXT "The first chapter" [2,19)
 block 1 content [30,190)
   CALL para [30,190)
-    TEXT "A chapter of a book split into files (plan P3-31): it refers to the next chapter's section " [30,120) raw=0:0,91:90
+    TEXT "A chapter of a book split into files (plan P3-31): it refers to the next chapter's section " [30,121)
     CALL ref [121,129) target="sec-two"
-    TEXT " and to its equation " [130,149) raw=0:0,1:0,21:19
+    TEXT " and to its equation " [129,150)
     CALL ref [150,155) target="eq-b"
     TEXT ", and the next chapter refers back." [155,190)
 block 2 content [192,301) async
@@ -19,11 +19,11 @@ block 3 content [303,323)
       CALL mathsrc [305,314) src="a + b = c"
 block 4 content [325,454) user framed
   CALL para [325,454)
-    TEXT "Its own figure is " [325,342) raw=0:0,18:17
+    TEXT "Its own figure is " [325,343)
     CALL ref [343,349) target="fig-a"
-    TEXT "; " [349,350) raw=0:0,2:1
+    TEXT "; " [349,351)
     PCALL link [351,395)({"target":"sec-two"})
       TEXT "the next section" [378,394)
-    TEXT " is a link across files, and " [396,423) raw=0:0,1:0,29:27
+    TEXT " is a link across files, and " [395,424)
     CALL ref [424,432) target="nowhere"
-    TEXT " is no label anywhere." [433,454) raw=0:0,1:0
+    TEXT " is no label anywhere." [432,454)

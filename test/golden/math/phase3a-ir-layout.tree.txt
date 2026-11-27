@@ -1,42 +1,42 @@
 doc @[132,737) [base]
   para @[132,337) [base]
-    text @[132,150) [base] str="Styled primitives: " raw=0:0,19:18
+    text @[132,151) [base] str="Styled primitives: "
     mathinline @[151,171) [base]
       mathsrc @[152,170) [base] src="bold(underline(x))"
-    text @[171,172) [base] str=", " raw=0:0,2:1
+    text @[171,173) [base] str=", "
     mathinline @[173,192) [base]
       mathsrc @[174,191) [base] src="bold(overline(y))"
-    text @[192,193) [base] str=", " raw=0:0,2:1
+    text @[192,194) [base] str=", "
     mathinline @[194,210) [base]
       mathsrc @[195,209) [base] src="bold(quad()) a"
-    text @[210,211) [base] str=", " raw=0:0,2:1
+    text @[210,212) [base] str=", "
     mathinline @[212,228) [base]
       mathsrc @[213,227) [base] src="bold(thin()) b"
-    text @[228,229) [base] str=", " raw=0:0,2:1
+    text @[228,230) [base] str=", "
     mathinline @[230,256) [base]
       mathsrc @[231,255) [base] src="bold(inline(frac(a, b)))"
-    text @[256,257) [base] str=", " raw=0:0,2:1
+    text @[256,258) [base] str=", "
     mathinline @[258,280) [base]
       mathsrc @[259,279) [base] src="bold(smash(x^2)) + 1"
-    text @[280,281) [base] str=", " raw=0:0,2:1
+    text @[280,282) [base] str=", "
     mathinline @[282,307) [base]
       mathsrc @[283,306) [base] src="bold(hphantom(x y)) + z"
-    text @[307,308) [base] str=", " raw=0:0,2:1
+    text @[307,309) [base] str=", "
     mathinline @[309,336) [base]
       mathsrc @[310,335) [base] src="bold(Big(|)) x big()) + 1"
     text @[336,337) [base] str="."
   mathblock @[339,392) [base]
     mathsrc @[341,390) [base] src="bold(cases(x & \"if\" x >= 0; x y z & \"otherwise\"))"
   para @[394,492) [base]
-    text @[394,431) [base] str="Empty calls and always-limits inline: " raw=0:0,38:37
+    text @[394,432) [base] str="Empty calls and always-limits inline: "
     mathinline @[432,491) [base]
       mathsrc @[433,490) [base] src="thin() med() thick() quad() wide() + esssup_(x in X) f(x)"
     text @[491,492) [base] str="."
   para @[494,575) [base]
-    text @[494,542) [base] str="Deep-cloned template arguments and middle fence: " raw=0:0,49:48
+    text @[494,543) [base] str="Deep-cloned template arguments and middle fence: "
     mathinline @[543,555) [base]
       mathsrc @[544,554) [base] src="mix(a + b)"
-    text @[556,559) [base] str=" and " raw=0:0,1:0,5:3
+    text @[555,560) [base] str=" and "
     mathinline @[560,574) [base]
       mathsrc @[561,573) [base] src="symlr(A | B)"
     text @[574,575) [base] str="."

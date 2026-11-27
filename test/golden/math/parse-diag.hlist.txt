@@ -7,10 +7,10 @@ top pid=0 units=1
   glue inter w=0su x=0.6 st=154su r0 @[3,6)
   box Ideo "式" w=1025su wt=0.6 r0 @[6,9)
   pen 0 r0
-  glue word w=257su x=1 st=257su src r1 @[9,9)
+  glue word w=257su x=1 st=257su src r1 @[9,10)
   box object o0 math part=0 asc=963su desc=12su "x^^2" w=1307su r2 @[10,16)
   pen 0 r2
-  glue word w=257su x=1 st=257su src r3 @[17,17)
+  glue word w=257su x=1 st=257su src r3 @[16,17)
   box Ideo "会" w=1025su wt=0.6 r4 @[17,20)
   glue inter w=0su x=0.6 st=154su r4 @[17,20)
   box Ideo "退" w=1025su wt=0.6 r4 @[20,23)

@@ -10,7 +10,7 @@ top pid=0 units=1
   box OpenN "(plan" w=2561su r0 @[14,19)
   glue word w=257su x=1 st=257su kern="n P" src r0 @[19,20)
   box Alpha "P5-02):" w=3585su r0 @[20,27)
-  glue word w=257su x=1 st=257su src r0 @[27,27)
+  glue word w=257su x=1 st=257su src r0 @[27,28)
   box object o0 math part=0 asc=870su desc=358su "binom(n, k) = binom(n, n - k)" w=1230su r1 @[28,59)
   pen 0.85 r2
   glue objspace w=284su x=0 r2 @[28,59)
@@ -19,7 +19,7 @@ top pid=0 units=1
   glue objspace w=284su x=0 r4 @[28,59)
   box object o0 math part=2 asc=870su desc=360su w=2170su r5 @[28,59)
   pen 0 r5
-  glue word w=257su x=1 st=257su src r6 @[60,60)
+  glue word w=257su x=1 st=257su src r6 @[59,60)
   box Alpha "by" w=1025su r6 @[60,62)
   glue word w=257su x=1 st=257su kern="y s" src r6 @[62,63)
   box Alpha "sym" w=1537su r6 @[63,66)

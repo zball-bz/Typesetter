@@ -2,7 +2,7 @@ doc @[0,51)
   para @[0,7)
     text @[0,7) str="Before."
   para @[9,42)
-    text @[9,16) str="Status: "
+    text @[9,17) str="Status: "
     keyword @[17,41) if
       branch @[17,31) head="ok"
         text @[27,30) str="yes"

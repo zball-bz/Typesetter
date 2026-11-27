@@ -1,16 +1,16 @@
 lower v2 abi c879abf3 docEnd 217 holes 0 module none
 block 0 content [0,168)
   CALL para [0,168)
-    TEXT "Three consecutive citations compress: " [0,37) raw=0:0,38:37
+    TEXT "Three consecutive citations compress: " [0,38)
     CALL ref [38,63) target="kp81, liang83, knuth84"
       CALL ref target="kp81"
       CALL ref target="liang83"
       CALL ref target="knuth84"
-    TEXT "; a locator reads inside the bracket: " [63,100) raw=0:0,38:37
+    TEXT "; a locator reads inside the bracket: " [63,101)
     CALL ref [101,112) target="kp81"
       CALL seq slot="extra"
         TEXT "p. 5" [107,111)
-    TEXT ", and a group takes one too: " [112,140) raw=0:0,29:28
+    TEXT ", and a group takes one too: " [112,141)
     CALL ref [141,167) target="liang83, knuth84"
       CALL ref target="liang83"
       CALL ref target="knuth84"

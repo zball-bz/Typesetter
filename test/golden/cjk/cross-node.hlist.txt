@@ -211,7 +211,7 @@ top pid=3 units=1
   box Alpha "so" w=1025su r6 @[265,267)
   glue word w=257su x=1 st=257su kern="o d" src r6 @[267,268)
   box Alpha "does" w=2049su r6 @[268,272)
-  glue word w=257su x=1 st=257su src r6 @[272,272)
+  glue word w=257su x=1 st=257su src r6 @[272,273)
   box object o1 math part=0 asc=600su desc=76su "x+y+z" w=1540su r7 @[273,280)
   pen 0.95 r8
   glue objspace w=228su x=0 r8 @[273,280)
@@ -222,7 +222,7 @@ top pid=3 units=1
   box Infix "," w=513su r12 @[280,281)
   glue word w=257su x=1 st=257su kern=", t" src r12 @[281,282)
   box Alpha "too:" w=2049su r12 @[282,286)
-  glue word w=257su x=1 st=257su src r12 @[286,286)
+  glue word w=257su x=1 st=257su src r12 @[286,287)
   box object o2 math part=0 asc=685su desc=12su "f" w=429su r13 @[287,290)
   box Alpha "th." w=1537su r14 @[290,293)
   obj o0 math parts=3 edges=Alpha/Alpha src="a=b" [w=624su asc=477su desc=12su] [w=774su asc=377su desc=0su glue=284su] [w=602su asc=700su desc=10su glue=284su]

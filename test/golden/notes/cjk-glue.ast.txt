@@ -22,4 +22,4 @@ doc @[0,421)
         text @[367,379) str="English word"
         note @[379,401)
           text @[381,400) str="Latin-context note."
-        text @[402,420) str=" before the marker."
+        text @[401,420) str=" before the marker."

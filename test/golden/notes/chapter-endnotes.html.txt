@@ -3,7 +3,7 @@
 <div class="tsr-line" id="tsr-h-1" data-s="0" data-e="3" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">One</span></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="560" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="90" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Text</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-en-1" id="tsr-enref-1" data-syn="fn-marker" style="top:-5.04px">i</a><span class="tsr-r" data-s="49"> and a footnote</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="89">.</span></div>
+<div class="tsr-line" data-s="0" data-e="90" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Text</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-en-1" id="tsr-enref-1" data-syn="fn-marker" style="top:-5.04px">i</a><span class="tsr-r" data-s="48"> and a footnote</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="89">.</span></div>
 </div>
 <div class="tsr-para" data-role="endnotes" data-pid="2" data-s0="589" style="position:relative;height:67.203px;margin-bottom:19.203px">
 <div class="tsr-rule" data-s="63" data-e="74" style="top:12px;left:0px;width:300px"></div>
@@ -13,7 +13,7 @@
 <div class="tsr-line" id="tsr-h-2" data-s="0" data-e="3" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Two</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="672" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="95" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">More</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-en-2" id="tsr-enref-2" data-syn="fn-marker" style="top:-5.04px">ii</a><span class="tsr-r" data-s="50"> and more</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-en-3" id="tsr-enref-3" data-syn="fn-marker" style="top:-5.04px">iii</a><span class="tsr-r" data-s="94">.</span></div>
+<div class="tsr-line" data-s="0" data-e="95" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">More</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-en-2" id="tsr-enref-2" data-syn="fn-marker" style="top:-5.04px">ii</a><span class="tsr-r" data-s="49"> and more</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-en-3" id="tsr-enref-3" data-syn="fn-marker" style="top:-5.04px">iii</a><span class="tsr-r" data-s="94">.</span></div>
 </div>
 <div class="tsr-para" data-role="endnotes" data-pid="5" data-s0="701" style="position:relative;height:97.594px;margin-bottom:19.203px">
 <div class="tsr-rule" data-s="68" data-e="79" style="top:12px;left:0px;width:300px"></div>

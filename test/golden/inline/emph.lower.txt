@@ -1,10 +1,10 @@
 lower v2 abi c879abf3 docEnd 81 holes 0 module none
 block 0 content [0,80)
   CALL para [0,80)
-    TEXT "Plain " [0,5) raw=0:0,6:5
+    TEXT "Plain " [0,6)
     CALL strong [6,18)
       TEXT "bold words" [7,17)
-    TEXT " and " [19,22) raw=0:0,1:0,5:3
+    TEXT " and " [18,23)
     CALL em [23,31)
       TEXT "italic" [24,30)
-    TEXT " text with *escaped* markers, un*closed at end." [32,80) raw=0:0,1:0,12:12,20:21
+    TEXT " text with *escaped* markers, un*closed at end." [31,80) raw=0:0,12:13,20:22

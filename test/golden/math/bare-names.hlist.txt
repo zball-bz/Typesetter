@@ -65,13 +65,13 @@ top pid=1 units=1
   glue objspace w=228su x=0 r1 @[122,131)
   box object o0 math part=1 asc=516su desc=249su w=620su r2 @[122,131)
   box Infix "," w=513su r3 @[131,132)
-  glue word w=257su x=1 st=257su src r3 @[132,132)
+  glue word w=257su x=1 st=257su src r3 @[132,133)
   box object o1 math part=0 asc=805su desc=76su "hat(x) + hat" w=1540su r4 @[133,147)
   pen 0.95 r5
   glue objspace w=228su x=0 r5 @[133,147)
   box object o1 math part=1 asc=753su desc=0su w=511su r6 @[133,147)
   box Infix "," w=513su r7 @[147,148)
-  glue word w=257su x=1 st=257su src r7 @[148,148)
+  glue word w=257su x=1 st=257su src r7 @[148,149)
   box object o2 math part=0 asc=684su desc=239su "bar(y) = bar" w=607su r8 @[149,163)
   pen 0.85 r9
   glue objspace w=284su x=0 r9 @[149,163)
@@ -80,22 +80,22 @@ top pid=1 units=1
   glue objspace w=284su x=0 r11 @[149,163)
   box object o2 math part=2 asc=717su desc=154su w=1536su r12 @[149,163)
   box Infix "," w=513su r13 @[163,164)
-  glue word w=257su x=1 st=257su src r13 @[164,164)
+  glue word w=257su x=1 st=257su src r13 @[164,165)
   box object o3 math part=0 asc=825su desc=11su "vec(v) times vec" w=1508su r14 @[165,183)
   pen 0.95 r15
   glue objspace w=228su x=0 r15 @[165,183)
   box object o3 math part=1 asc=717su desc=154su w=1536su r16 @[165,183)
   pen 0 r16
-  glue word w=257su x=1 st=257su src r17 @[184,184)
+  glue word w=257su x=1 st=257su src r17 @[183,184)
   box Alpha "and" w=1537su r17 @[184,187)
-  glue word w=257su x=1 st=257su src r17 @[187,187)
+  glue word w=257su x=1 st=257su src r17 @[187,188)
   box object o4 math part=0 asc=717su desc=154su "sqrt x" w=2758su r18 @[188,196)
   pen 0 r18
-  glue word w=257su x=1 st=257su src r19 @[197,197)
+  glue word w=257su x=1 st=257su src r19 @[196,197)
   box Alpha "be" w=1025su r19 @[197,199)
   disc pen=0.7 w=0su pre="-" 513su kern="es" r19 @[199,199)
   box Alpha "side" w=2049su r19 @[199,203)
-  glue word w=257su x=1 st=257su src r19 @[203,203)
+  glue word w=257su x=1 st=257su src r19 @[203,204)
   box object o5 math part=0 asc=821su desc=225su "sqrt(x)" w=1384su r20 @[204,213)
   box Infix "." w=513su r21 @[213,214)
   obj o0 math parts=2 edges=Alpha/Alpha src="p dot q" [w=1115su asc=481su desc=243su] [w=620su asc=516su desc=249su glue=228su]

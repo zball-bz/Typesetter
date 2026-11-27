@@ -66,14 +66,14 @@ top pid=2 units=1
   box Alpha "pear" w=2049su r0 @[147,151)
   glue word w=257su x=1 st=257su kern="r i" src r0 @[151,152)
   box Alpha "in" w=1025su r0 @[152,154)
-  glue word w=257su x=1 st=257su src r0 @[154,154)
+  glue word w=257su x=1 st=257su src r0 @[154,155)
   box Ideo "表" w=1025su wt=0.6 r1 @[155,159)
   pen 0 r1
   glue word w=257su x=1 st=257su src r2 @[155,159)
   box Digit "1" w=513su r2 @[155,159)
-  glue word w=257su x=1 st=257su kern="1 o" src r3 @[160,160)
+  glue word w=257su x=1 st=257su kern="1 o" src r3 @[159,160)
   box Alpha "of" w=1025su r3 @[160,162)
-  glue word w=257su x=1 st=257su kern="f §" src r3 @[162,162)
+  glue word w=257su x=1 st=257su kern="f §" src r3 @[162,163)
   box Alpha "§1" w=1128su r4 @[163,167)
   box Infix "." w=513su r5 @[167,168)
   run r0 plain

@@ -1,12 +1,12 @@
 doc @[0,732) [base]
   para @[0,140) [base]
-    text @[0,81) [base] str="Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; " raw=0:0,82:81
+    text @[0,82) [base] str="Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; "
     styled @[82,88) [BOLD]
       text @[83,87) [BOLD] str="bold"
-    text @[89,92) [base] str=" and " raw=0:0,1:0,5:3
+    text @[88,93) [base] str=" and "
     styled @[93,103) [EM]
       text @[94,102) [EM] str="emphasis"
-    text @[104,123) [base] str=" still pair, as does " raw=0:0,1:0,21:19
+    text @[103,124) [base] str=" still pair, as does "
     styled @[124,135) [EM]
       text @[128,134) [EM] str="inside"
     text @[135,140) [base] str="word."
@@ -31,7 +31,7 @@ doc @[0,732) [base]
   para @[559,636) [base]
     link @[559,622) [base] url="https://example.com"
       text @[560,600) [base] str="A link whose text is https://example.com"
-    text @[623,636) [base] str=" has one link." raw=0:0,1:0
+    text @[622,636) [base] str=" has one link."
   para @[638,732) [base]
     text @[638,665) [base] str="A hard break ends this line"
     hardbreak @[666,668) [base]

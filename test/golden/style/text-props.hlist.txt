@@ -73,7 +73,7 @@ top pid=1 units=1
   box Alpha "tence" w=2561su r0 @[115,120)
   glue word w=257su x=1 st=257su kern="e w" src r0 @[120,121)
   box Alpha "with" w=2049su r0 @[121,125)
-  glue word w=257su x=1 st=257su kern="h a" src r0 @[125,125)
+  glue word w=257su x=1 st=257su kern="h a" src r0 @[125,126)
   box Alpha "a" w=513su r1 @[159,160)
   pen INF r1
   glue word w=257su x=1 st=257su kern="a p" src r1 @[160,161)
@@ -93,7 +93,7 @@ top pid=1 units=1
   pen INF r1
   glue word w=257su x=1 st=257su kern="e i" src r1 @[192,193)
   box Alpha "itself" w=3073su r1 @[193,199)
-  glue word w=257su x=1 st=257su kern="f a" src r2 @[201,201)
+  glue word w=257su x=1 st=257su kern="f a" src r2 @[200,201)
   box Alpha "and" w=1537su r2 @[201,204)
   glue word w=257su x=1 st=257su kern="d m" src r2 @[204,205)
   box Alpha "more" w=2049su r2 @[205,209)
@@ -118,7 +118,7 @@ top pid=2 units=1
  unit text indent=0su
   ju=257su
   box Alpha "keep   these    spaces" w=9473su r0 @[273,300)
-  glue word w=257su x=1 st=257su kern="s a" src r1 @[302,302)
+  glue word w=257su x=1 st=257su kern="s a" src r1 @[301,302)
   box Alpha "as" w=1025su r1 @[302,304)
   glue word w=257su x=1 st=257su kern="s w" src r1 @[304,305)
   box Alpha "writ" w=2049su r1 @[305,309)
@@ -128,11 +128,11 @@ top pid=2 units=1
   box Alpha "out" w=1537su r1 @[314,317)
   disc pen=0.7 w=0su pre="-" 513su kern="ts" r1 @[317,317)
   box Alpha "side," w=2561su r1 @[317,322)
-  glue word w=257su x=1 st=257su kern=", t" src r1 @[322,322)
+  glue word w=257su x=1 st=257su kern=", t" src r1 @[322,323)
   box Alpha "these" w=2561su r1 @[323,342)
   glue word w=257su x=1 st=257su kern="e s" src r1 @[323,342)
   box Alpha "spaces" w=3073su r1 @[323,342)
-  glue word w=257su x=1 st=257su kern="s c" src r1 @[343,343)
+  glue word w=257su x=1 st=257su kern="s c" src r1 @[342,343)
   box Alpha "col" w=1537su r1 @[343,346)
   disc pen=0.7 w=0su pre="-" 513su kern="ll" r1 @[346,346)
   box Alpha "lapse." w=3073su r1 @[346,352)
@@ -144,7 +144,7 @@ top pid=3 units=1
   box Alpha "extraordinarily" w=7681su r0 @[388,403)
   glue word w=257su x=1 st=257su kern="y a" src r0 @[403,404)
   box Alpha "antidisestablishmentarianism" w=14337su r0 @[404,432)
-  glue word w=257su x=1 st=257su kern="m n" src r1 @[434,434)
+  glue word w=257su x=1 st=257su kern="m n" src r1 @[433,434)
   box Alpha "next" w=2049su r1 @[434,438)
   glue word w=257su x=1 st=257su kern="t t" src r1 @[438,439)
   box Alpha "to" w=1025su r1 @[439,441)
@@ -188,9 +188,9 @@ top pid=4 units=1
  unit text indent=0su
   ju=257su
   box Alpha "See" w=1537su r0 @[489,492)
-  glue word w=257su x=1 st=257su kern="e h" src r0 @[492,492)
+  glue word w=257su x=1 st=257su kern="e h" src r0 @[492,493)
   box Alpha "https://example.com/a/very/long/path/that/stays/whole" w=27137su r1 @[534,587)
-  glue word w=257su x=1 st=257su kern="e b" src r2 @[589,589)
+  glue word w=257su x=1 st=257su kern="e b" src r2 @[588,589)
   box Alpha "be" w=1025su r2 @[589,591)
   disc pen=0.7 w=0su pre="-" 513su kern="es" r2 @[591,591)
   box Alpha "side" w=2049su r2 @[591,595)
@@ -212,7 +212,7 @@ top pid=4 units=1
   box Solidus "/may" w=2049su r3 @[637,641)
   disc pen=1.2 w=0su pre=none kern="y/" r3 @[641,641)
   box Solidus "/break" w=3073su r3 @[641,647)
-  glue word w=257su x=1 st=257su kern="k h" src r4 @[648,648)
+  glue word w=257su x=1 st=257su kern="k h" src r4 @[647,648)
   box Alpha "here." w=2561su r4 @[648,653)
   run r0 plain
   run r1 plain LINK link="https://example.com/a/very/long/path/that/stays/whole"

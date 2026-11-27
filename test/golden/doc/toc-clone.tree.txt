@@ -21,16 +21,16 @@ doc @[0,116) [base]
                 text @[0,4) [base] str="1.1 "
                 text @[0,4) [base] str="Second"
   heading @[6,70) [BOLDx1.60] level=1 label="sec-a"
-    text @[8,18) [BOLDx1.60] str="Title with " raw=0:0,11:10
+    text @[8,19) [BOLDx1.60] str="Title with "
     styled @[19,29) [BOLDx1.60]
       text @[20,28) [BOLDx1.60] str="emphasis"
-    text @[29,30) [BOLDx1.60] str=", " raw=0:0,2:1
+    text @[29,31) [BOLDx1.60] str=", "
     mathinline @[31,36) [BOLDx1.60]
       mathsrc @[32,35) [BOLDx1.60] src="x^2"
     text @[36,44) [BOLDx1.60] str=", a note"
     ref @[44,59) [BOLD+SUPx1.12] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[44,59) [BOLD+SUPx1.12] str="1"
-    text @[60,63) [BOLDx1.60] str=" and " raw=0:0,1:0,5:3
+    text @[59,64) [BOLDx1.60] str=" and "
     ref @[64,70) [BOLDx1.60] target="sec-b"
       text @[64,70) [BOLDx1.60] str="§1.1"
   para @[80,85) [base]

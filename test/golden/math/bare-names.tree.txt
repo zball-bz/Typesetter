@@ -4,19 +4,19 @@ doc @[0,214) [base]
   para @[122,214) [base]
     mathinline @[122,131) [base]
       mathsrc @[123,130) [base] src="p dot q"
-    text @[131,132) [base] str=", " raw=0:0,2:1
+    text @[131,133) [base] str=", "
     mathinline @[133,147) [base]
       mathsrc @[134,146) [base] src="hat(x) + hat"
-    text @[147,148) [base] str=", " raw=0:0,2:1
+    text @[147,149) [base] str=", "
     mathinline @[149,163) [base]
       mathsrc @[150,162) [base] src="bar(y) = bar"
-    text @[163,164) [base] str=", " raw=0:0,2:1
+    text @[163,165) [base] str=", "
     mathinline @[165,183) [base]
       mathsrc @[166,182) [base] src="vec(v) times vec"
-    text @[184,187) [base] str=" and " raw=0:0,1:0,5:3
+    text @[183,188) [base] str=" and "
     mathinline @[188,196) [base]
       mathsrc @[189,195) [base] src="sqrt x"
-    text @[197,203) [base] str=" beside " raw=0:0,1:0,8:6
+    text @[196,204) [base] str=" beside "
     mathinline @[204,213) [base]
       mathsrc @[205,212) [base] src="sqrt(x)"
     text @[213,214) [base] str="."

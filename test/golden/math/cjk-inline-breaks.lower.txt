@@ -1,22 +1,22 @@
 lower v2 abi c879abf3 docEnd 452 holes 0 module none
 block 0 content [0,279)
   CALL para [0,279)
-    TEXT "设序列 " [0,9) raw=0:0,10:9
+    TEXT "设序列 " [0,10)
     CALL math [10,30)
       CALL mathsrc [11,29) src="a_1, a_2, ..., a_n"
-    TEXT " 的部分和满足 " [31,49) raw=0:0,1:0,20:18
+    TEXT " 的部分和满足 " [30,50)
     CALL math [50,99)
       CALL mathsrc [51,98) src="S_n = sum_(k=1)^n a_k = a_1 + a_2 + cdots + a_n"
-    TEXT "，在较窄版心中应当能够于二元运算符与关系符处平顺断行，且不破坏行内微商 " [99,204) raw=0:0,106:105
+    TEXT "，在较窄版心中应当能够于二元运算符与关系符处平顺断行，且不破坏行内微商 " [99,205)
     CALL math [205,239)
       CALL mathsrc [206,238) src="f(x + h) - f(x) = g'(x) h + o(h)"
-    TEXT " 与前后中文标点的紧密贴合。" [240,279) raw=0:0,1:0
+    TEXT " 与前后中文标点的紧密贴合。" [239,279)
 block 1 content [281,451)
   CALL para [281,451)
-    TEXT "当约束条件写成 " [281,302) raw=0:0,22:21
+    TEXT "当约束条件写成 " [281,303)
     CALL math [303,350)
       CALL mathsrc [304,349) src="x_1 + x_2 + x_3 + x_4 = y_1 + y_2 + y_3 + y_4"
-    TEXT " 时，关系符号前后可自然折行，而括住的子式 " [351,411) raw=0:0,1:0,62:60
+    TEXT " 时，关系符号前后可自然折行，而括住的子式 " [350,412)
     CALL math [412,423)
       CALL mathsrc [413,422) src="(u + v)^2"
-    TEXT " 保持整体不可拆分。" [424,451) raw=0:0,1:0
+    TEXT " 保持整体不可拆分。" [423,451)

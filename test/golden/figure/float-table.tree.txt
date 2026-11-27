@@ -25,7 +25,7 @@ doc @[0,623) [base]
   para @[311,570) [base]
     text @[311,570) [base] str="The paragraph beside the floated table wraps around it: its first lines break at the narrowed width, the ones below the float's bottom at the full measure again, as for an image float; the figure is laid out on its own, a flow root, at the width it asked for."
   para @[572,623) [base]
-    text @[572,588) [base] str="After the float, " raw=0:0,17:16
+    text @[572,589) [base] str="After the float, "
     ref @[589,599) [base] target="tbl-float"
       text @[589,599) [base] str="表 1"
-    text @[600,623) [base] str=" is referenced as usual." raw=0:0,1:0
+    text @[599,623) [base] str=" is referenced as usual."

@@ -4,11 +4,11 @@
 // and docs/syntax-table.md. Rows are data; behaviour (body modes, ownership,
 // block shapes) is a closed set implemented in code. Never hand-edit the
 // generated files.
-SYNTAX_VERSION(6)
+SYNTAX_VERSION(7)
 
 // ---- character classes ----------------------------------------------------
-CLASS(SpliceHead, "A-Za-z_$")
-CLASS(SpliceCont, "A-Za-z0-9_$")
+CLASS(SpliceHead, "A-Za-z_")
+CLASS(SpliceCont, "A-Za-z0-9_")
 CLASS(IdStart, "A-Za-z_")
 CLASS(IdCont, "A-Za-z0-9_")
 CLASS(IdJoin, "-.:")
@@ -20,13 +20,13 @@ CLASS(LabelChar, "^ <>[]@,;\\")
 CLASS(Escapable, "!-/:-@[-`{-~")
 
 // ---- inline delimiters: id, open, close, body mode, params, guard, prec, slot, capture
-// Guards (plan P3-33): PrevIdent — a '#' bare value head (no '(' or '['
-// after it) and '@' are text right after [A-Za-z0-9_$] (word#todo,
-// user@host); Intraword — '*' and '_' are text between two ASCII letters or
-// digits (snake_case, 2*3*4). A leading placeholder is the lexer's to check
-// behind the literal opener: url's SCHEME (http, https) precedes "://".
+// Guards (plan P3-33; Spec 01 §3): PrevIdent — a '#' bare value head (no '(' or '['
+// after it) and '@' are text right after [A-Za-z0-9_] (word#todo,
+// user@host); Intraword — '*' and '_' are text inside word/operator runs
+// (snake_case, vec<T>_ptr, 2*3*4, (a+b)*c). A leading placeholder is the
+// lexer's to check behind the literal opener: url's SCHEME (http, https) precedes "://".
 INLINE(code,    "`",       "`",        Verbatim,  "pad=Strip",            "-",         Island,  code,      "string")
-INLINE(math,    "$",       "$",        Verbatim,  "esc=$ pad=Display",    "-",         Island,  math,      "embedded")
+INLINE(math,    "$",       "$",        Verbatim,  "esc=$,$$ pad=Display currency-guard", "-", Island, math, "embedded")
 INLINE(comment, "%--",     "--%",      Verbatim,  "nest",                 "-",         Comment, comment,   "comment")
 INLINE(url,     "SCHEME://", "URL_END", Verbatim, "-",                    "-",         Island,  link,      "link")
 INLINE(splice,  "#HEAD",   "HEAD_CHAIN", CallChain, "-",                  "PrevIdent", Markup,  splice,    "function")
@@ -56,6 +56,7 @@ BLOCK(stmt,    Stmt,     "#{",                  Always,    Container, -)
 BLOCK(para,    Leaf,     "DEFAULT",             -,         None,      para)
 
 // ---- keyword forms (P2-12) and words a splice head may not be -------------
+CELLS_REGIONS(table)
 KEYWORD(if, elseChain)
 KEYWORD(for)
 KEYWORD(while)
@@ -80,14 +81,14 @@ SUGAR(terms,   Block,  "",                                  "terms")
 SUGAR(termpart, Inline, "",                                 "term")
 SUGAR(quote,   Block,  "",                                  "quote")
 SUGAR(rule,    Block,  "",                                  "rule")
-SUGAR(fence,   Block,  "lang:str args:src bodyOffset:u32 bodyEnd:u32 lines:str info:str? label:str?", "codeblock lang=\"{lang}\"{?info info=\"{info}\"}{?label label=\"{label}\"} body=\"{$str}\"")
+SUGAR(fence,   Block,  "lang:str args:src bodyOffset:u32 bodyEnd:u32 lines:u32s? info:str? label:str?", "codeblock lang=\"{lang}\"{?info info=\"{info}\"}{?label label=\"{label}\"} body=\"{$str}\"")
 SUGAR(region,  Block,  "args:src label:str?",                "region name=\"{$str}\"{?label label=\"{label}\"}")
 SUGAR(strong,  Inline, "",                                  "styled marker=*")
 SUGAR(em,      Inline, "",                                  "styled marker=_")
 SUGAR(code,    Inline, "",                                  "code str=\"{$str}\"")
 SUGAR(link,    Inline, "url:str",                           "link url=\"{url}\"")
 SUGAR(note,    Inline, "",                                  "note")
-SUGAR(ref,     Inline, "",                                  "ref target=\"{$str}\"")
+SUGAR(ref,     Inline, "targets:strs?",                     "ref target=\"{$str}\"")
 SUGAR(linebreak, Inline, "",                                "linebreak")
 SUGAR(math,    Both,   "display:bool label:str",            "math display={display} src=\"{$str}\"{?label label=\"{label}\"}")
 // legacy shapes until P2-11 (region provenance) / P2-13 (splice bodies)
@@ -99,7 +100,7 @@ NODE(Splice, "expr:str lastCall:u32 named:bool?",           "splice expr=\"{expr
 // stripped (a content literal `#let x = [ … ]`: its name; kids: its body)
 NODE(Stmt,   "let:bool js:str content:bool? exp:bool?",     "{let?code-let:code-block} js=\"{js}\"{content? content:}{exp? export:}")
 NODE(Error,  "message:str",                                 "error code=\"{$str}\" msg=\"{message}\"")
-NODE(Text,   "rawmap:str? seps:str?",                       "text str=\"{$str}\"")
+NODE(Text,   "rawmap:u32s? seps:u32s?",                     "text str=\"{$str}\"")
 // a comment block; front: the document's front matter (plan P3-35, a host option)
 NODE(Comment, "front:bool?",                                "comment body=\"{$str}\"{front? front:}")
 // a keyword form (plan P2-12): $str = the keyword; kids = its Branch nodes

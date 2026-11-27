@@ -1,7 +1,7 @@
 [0,1) keyword "="
 [2,19) function "Typesetting Notes"
 [21,23) keyword "=="
-[24,37) function "Structure and"
+[24,38) function "Structure and "
 [38,39) attribute "*"
 [39,47) attribute "emphasis"
 [47,48) attribute "*"

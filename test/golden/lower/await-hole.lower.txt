@@ -7,9 +7,9 @@ block 0 stmt [0,45) user framed async holes 0..1
   STMT async 0
 block 1 content [47,99) user framed async holes 1..3
   CALL async para [47,99)
-    TEXT "Value: " [47,53) raw=0:0,7:6
+    TEXT "Value: " [47,54)
     HOLE 1 [54,60)
-    TEXT ". Inline: " [60,69) raw=0:0,10:9
+    TEXT ". Inline: " [60,70)
     HOLE async 2 [70,98)
     TEXT "." [98,99)
 block 2 stmt [101,161) user framed async holes 3..4

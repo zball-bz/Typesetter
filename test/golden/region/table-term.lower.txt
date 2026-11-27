@@ -6,15 +6,15 @@ block 1 content [82,192) user framed async
   REGION async "table" args={"cols":2,"label":"parts"} [82,192)
     FRAME [115,184) holes 0..0
       CALL para [115,184)
-        TEXT "Part | Note\nGear | " [115,133) raw=0:0,19:18 seps=5,17
+        TEXT "Part | Note\nGear | " [115,134) seps=5,17
         PCALL term [134,173)
           TEXT "gizmo" [140,145)
           TEXT "a small mechanical device" [147,172)
-        TEXT " in the box" [174,184) raw=0:0,1:0
+        TEXT " in the box" [173,184)
 block 2 content [194,215)
   CALL para [194,215)
-    TEXT "See " [194,197) raw=0:0,4:3
+    TEXT "See " [194,198)
     CALL ref [198,204) target="gizmo"
-    TEXT " in " [205,207) raw=0:0,1:0,4:2
+    TEXT " in " [204,208)
     CALL ref [208,214) target="parts"
     TEXT "." [214,215)

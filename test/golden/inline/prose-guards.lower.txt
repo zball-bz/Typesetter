@@ -1,13 +1,13 @@
 lower v2 abi c879abf3 docEnd 733 holes 0 module none
 block 0 content [0,140) user framed
   CALL para [0,140)
-    TEXT "Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; " [0,81) raw=0:0,82:81
+    TEXT "Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; " [0,82)
     CALL strong [82,88)
       TEXT "bold" [83,87)
-    TEXT " and " [89,92) raw=0:0,1:0,5:3
+    TEXT " and " [88,93)
     CALL em [93,103)
       TEXT "emphasis" [94,102)
-    TEXT " still pair, as does " [104,123) raw=0:0,1:0,21:19
+    TEXT " still pair, as does " [103,124)
     PCALL em [124,135)
       TEXT "inside" [128,134)
     TEXT "word." [135,140)
@@ -36,7 +36,7 @@ block 4 content [559,636)
   CALL para [559,636)
     CALL link [559,622) url="https://example.com"
       TEXT "A link whose text is https://example.com" [560,600)
-    TEXT " has one link." [623,636) raw=0:0,1:0
+    TEXT " has one link." [622,636)
 block 5 content [638,732)
   CALL para [638,732)
     TEXT "A hard break ends this line" [638,665)

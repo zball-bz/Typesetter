@@ -16,10 +16,10 @@ doc @[547,984) [base]
         para @[859,877) [base]
           text @[859,877) [base] str="within the padding"
   para @[889,984) [base]
-    text @[889,903) [base] str="The text after " raw=0:0,15:14
+    text @[889,904) [base] str="The text after "
     ref @[904,910) [base] target="thm-a"
       text @[904,910) [base] str="Theorem 1"
-    text @[911,984) [base] str=" resumes at the paragraph gap or the theorem's space, whichever is larger." raw=0:0,1:0
+    text @[910,984) [base] str=" resumes at the paragraph gap or the theorem's space, whichever is larger."
 decl counter name="thm" flow=0 @[0,545) ext.row="{}"
 decl element name="theorem" flow=0 @[0,545) ext.row="{\"counter\":\"thm\",\"supplement\":{\"en\":\"Theorem \"},\"sites\":[{\"where\":\"prepend\",\"at\":\"first-para\",\"template\":{\"$t\":0}}],\"numbering\":\"always\"}"
   seq @[0,0) [base]

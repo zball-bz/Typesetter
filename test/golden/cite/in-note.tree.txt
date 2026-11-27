@@ -2,35 +2,35 @@ doc @[0,219) [base]
   heading @[0,20) [BOLDx1.60] level=1 label="h-1"
     text @[2,20) [BOLDx1.60] str="Citations in notes"
   para @[22,171) [base]
-    text @[22,38) [base] str="Liang's patterns " raw=0:0,17:16
+    text @[22,39) [base] str="Liang's patterns "
     ref @[39,47) [base] target="liang83"
       text @[39,47) [base] str="["
       link @[39,47) [base] target="bib-liang83"
         text @[39,47) [base] str="1"
       text @[39,47) [base] str="]"
-    text @[48,71) [base] str=" come first in the text." raw=0:0,1:0
+    text @[47,71) [base] str=" come first in the text."
     ref @[71,126) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[71,126) [SUPx0.70] str="1"
-    text @[127,142) [base] str=" Knuth and Plass " raw=0:0,1:0,17:15
+    text @[126,143) [base] str=" Knuth and Plass "
     ref @[143,148) [base] target="kp81"
       text @[143,148) [base] str="["
       link @[143,148) [base] target="bib-kp81"
         text @[143,148) [base] str="3"
       text @[143,148) [base] str="]"
-    text @[149,171) [base] str=" follow after the note." raw=0:0,1:0
+    text @[148,171) [base] str=" follow after the note."
   group @[71,126) [base] role="notes"
     rule @[71,126) [base]
     list @[71,126) [base] ordered=true
       item @[71,126) [base]
         para @[71,126) [base] label="fn-1"
           styled @[71,126) [basex0.85] role="note-body"
-            text @[73,84) [basex0.85] str="The TeXbook " raw=0:0,12:11
+            text @[73,85) [basex0.85] str="The TeXbook "
             ref @[85,93) [basex0.85] target="knuth84"
               text @[85,93) [basex0.85] str="["
               link @[85,93) [basex0.85] target="bib-knuth84"
                 text @[85,93) [basex0.85] str="2"
               text @[85,93) [basex0.85] str="]"
-            text @[94,125) [basex0.85] str=" is cited only inside this note." raw=0:0,1:0
+            text @[93,125) [basex0.85] str=" is cited only inside this note."
             text @[71,126) [basex0.85] str=" "
             ref @[71,126) [basex0.85] target="fnref-1" syn="backlink" copy="omit"
               text @[71,126) [basex0.85] str="↩"

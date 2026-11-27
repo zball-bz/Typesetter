@@ -5,17 +5,17 @@ top pid=1 leaves=1
   stack root gap=1/1 @[172,179)
     replaced rule rule unit=0 @[172,179)
 top pid=2 leaves=1
-  stack root gap=1/1 @[180,240)
-    paragraph para unit=0 cont @[180,240)
+  stack root gap=1/1 @[179,240)
+    paragraph para unit=0 cont @[179,240)
 top pid=3 leaves=1
-  stack root gap=1/1 @[242,392)
-    paragraph para unit=0 @[242,392)
+  stack root gap=1/1 @[242,321)
+    paragraph para unit=0 @[242,321)
 top pid=4 leaves=1
-  stack root gap=1/1 @[322,344)
-    replaced math math unit=0 centered anchor="eq-mid" @[322,344)
+  stack root gap=1/1 @[323,345)
+    replaced math math unit=0 centered anchor="eq-mid" @[323,345)
 top pid=5 leaves=1
-  stack root gap=1/1 @[345,392)
-    paragraph para unit=0 cont @[345,392)
+  stack root gap=1/1 @[347,394)
+    paragraph para unit=0 @[347,394)
 top pid=6 leaves=1
-  stack root gap=1/1 @[394,451)
-    paragraph heading unit=0 ragged nohyphen keep-with-next anchor="h-1" @[394,451)
+  stack root gap=1/1 @[396,453)
+    paragraph heading unit=0 ragged nohyphen keep-with-next anchor="h-1" @[396,453)

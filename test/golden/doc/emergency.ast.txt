@@ -4,11 +4,11 @@ doc @[0,670)
     link @[17,81) url="https://example.com/an/overlong/address/that/must/wrap/somewhere"
       text @[17,81) str="https://example.com/an/overlong/address/that/must/wrap/somewhere"
   para @[83,230)
-    text @[83,120) str="Inline code breaks at its separators: "
+    text @[83,121) str="Inline code breaks at its separators: "
     code @[121,177) str="very_long_identifier_name.with.member_access(argument)"
-    text @[178,181) str=" and "
+    text @[177,182) str=" and "
     code @[182,220) str="/usr/local/share/typesetter/patterns"
-    text @[221,230) str=" in prose."
+    text @[220,230) str=" in prose."
   region @[232,397) name="figure"
     para @[294,388)
       text @[294,388) str="A caption with a long path /usr/local/share/typesetter/patterns/hyphenation/en-us.json inside."

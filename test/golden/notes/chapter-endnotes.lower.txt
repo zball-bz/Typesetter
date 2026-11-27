@@ -15,7 +15,7 @@ block 3 content [560,650) user framed
     TEXT "Text" [560,564)
     PCALL note [564,608)({"role":"endnote"})
       TEXT "The first endnote." [589,607)
-    TEXT " and a footnote" [609,623) raw=0:0,1:0
+    TEXT " and a footnote" [608,623)
     CALL note [623,649)
       TEXT "A footnote, at the end." [625,648)
     TEXT "." [649,650)
@@ -30,7 +30,7 @@ block 6 content [672,767) user framed
     TEXT "More" [672,676)
     PCALL note [676,721)({"role":"endnote"})
       TEXT "The second endnote." [701,720)
-    TEXT " and more" [722,730) raw=0:0,1:0
+    TEXT " and more" [721,730)
     PCALL note [730,766)({"role":"endnote"})
       TEXT "The third." [755,765)
     TEXT "." [766,767)

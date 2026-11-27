@@ -7,7 +7,7 @@
 </div>
 <div class="tsr-para" data-pid="2" data-s0="50" style="position:relative;height:48px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="40" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:1.6px"><span class="tsr-r" data-s="0">An introductory paragraph with a </span><a class="tsr-r" href="https://example.org" data-s="34">useful</a></div>
-<div class="tsr-line" data-s="41" data-e="97" style="top:24px;left:0px;width:300px"><a class="tsr-r" href="https://example.org" data-s="41">link</a><span class="tsr-r" data-s="68"> and some </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23" data-s="77">inline code</span><span class="tsr-r" data-s="91"> in it.</span></div>
+<div class="tsr-line" data-s="41" data-e="97" style="top:24px;left:0px;width:300px"><a class="tsr-r" href="https://example.org" data-s="41">link</a><span class="tsr-r" data-s="67"> and some </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23" data-s="77">inline code</span><span class="tsr-r" data-s="90"> in it.</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="174" style="position:relative;height:132.781px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="38" data-join="space" style="top:0px;left:24px;width:276px;word-spacing:-0.667px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="0">First bullet item with enough words to</span></div>

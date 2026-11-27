@@ -38,7 +38,7 @@ top pid=0 units=1
   box Excl "?width" w=3073su r1 @[97,103)
   disc pen=1.2 w=0su pre=none kern="h=" r1 @[103,103)
   box Alpha "=800" w=2049su r1 @[103,107)
-  glue word w=257su x=1 st=257su kern="0 m" src r2 @[108,108)
+  glue word w=257su x=1 st=257su kern="0 m" src r2 @[107,108)
   box Alpha "must" w=2049su r2 @[108,112)
   glue word w=257su x=1 st=257su kern="t b" src r2 @[112,113)
   box Alpha "be" w=1025su r2 @[113,115)

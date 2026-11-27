@@ -1,8 +1,8 @@
 {
- "version": 6,
+ "version": 7,
  "classes": {
-  "SpliceHead": "A-Za-z_$",
-  "SpliceCont": "A-Za-z0-9_$",
+  "SpliceHead": "A-Za-z_",
+  "SpliceCont": "A-Za-z0-9_",
   "IdStart": "A-Za-z_",
   "IdCont": "A-Za-z0-9_",
   "IdJoin": "-.:",
@@ -26,7 +26,7 @@
    "open": "$",
    "close": "$",
    "body": "Verbatim",
-   "params": "esc=$ pad=Display",
+   "params": "esc=$,$$ pad=Display currency-guard",
    "guard": "-",
    "prec": "Island",
    "slot": "math",
@@ -241,6 +241,9 @@
    "slot": "para"
   }
  ],
+ "cellsRegions": [
+  "table"
+ ],
  "keywords": [
   {
    "keyword": "if",
@@ -395,7 +398,7 @@
     ],
     [
      "lines",
-     "str"
+     "u32s"
     ],
     [
      "info",
@@ -454,7 +457,12 @@
   {
    "id": "ref",
    "form": "Inline",
-   "payload": []
+   "payload": [
+    [
+     "targets",
+     "strs"
+    ]
+   ]
   },
   {
    "id": "linebreak",

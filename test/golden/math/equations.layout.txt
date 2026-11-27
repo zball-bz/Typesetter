@@ -1,4 +1,4 @@
-doc h=41678su
+doc h=42907su
 para pid=0 y=0su w=19200su h=6144su
   L0 y=0su left=0su w=19200su dw=299su dc=0su join=space items=[0,19) @[0,37)
   L1 y=1536su left=0su w=19200su dw=0su dc=0su join=space items=[20,33) @[38,78)
@@ -21,14 +21,14 @@ para pid=4 y=23860su w=19200su h=1536su
   L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[0,15) @[330,364)
 para pid=5 y=26625su w=19200su h=1536su
   L0 math y=0su left=8361su w=2477su
-para pid=6 y=28161su w=19200su h=1536su
-  L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[1,4) @[375,383)
-para pid=7 y=30926su w=19200su h=3379su
+para pid=6 y=29390su w=19200su h=1536su
+  L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[0,3) @[377,385)
+para pid=7 y=32155su w=19200su h=3379su
   L0 math y=0su left=7452su w=4295su
   L1 math y=1843su left=6630su w=5940su
-para pid=8 y=35534su w=19200su h=3379su
+para pid=8 y=36763su w=19200su h=3379su
   L0 math y=0su left=7317su w=4566su
   L1 cell=0 y=211su left=17664su w=1536su items=[0,1)
   L2 math y=1843su left=7317su w=4566su
-para pid=9 y=40142su w=19200su h=1536su
-  L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[0,26) @[509,543)
+para pid=9 y=41371su w=19200su h=1536su
+  L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[0,26) @[511,545)

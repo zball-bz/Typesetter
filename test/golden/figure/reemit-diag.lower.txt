@@ -1,10 +1,10 @@
 lower v2 abi c879abf3 docEnd 226 holes 0 module none
 block 0 content [0,117)
   CALL para [0,117)
-    TEXT "A refused image scheme is reported once, even though the formula " [0,64) raw=0:0,65:64
+    TEXT "A refused image scheme is reported once, even though the formula " [0,65)
     CALL math [65,82)
       CALL mathsrc [66,81) src="f(x) \"if\" x > 0"
-    TEXT " makes emit run twice (plan P0-11)." [83,117) raw=0:0,1:0
+    TEXT " makes emit run twice (plan P0-11)." [82,117)
 block 1 content [119,225) async
   REGION async "figure" args={"src":"javascript:alert(1)","alt":"refused","label":"fig-bad"} [119,225)
     CALL para [190,216)

@@ -5,21 +5,21 @@ doc @[0,397) [base]
     text @[143,152) [base] str="The claim"
     ref @[152,168) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[152,168) [SUPx0.70] str="1"
-    text @[169,188) [base] str=" rests on one source" raw=0:0,1:0
+    text @[168,188) [base] str=" rests on one source"
     ref @[188,240) [SUPx0.70] role="fn-marker" attach="prev" target="src" label="fnref-2" syn="fn-marker" copy="omit"
       text @[188,240) [SUPx0.70] str="2"
-    text @[241,265) [base] str=" that is cited again here" raw=0:0,1:0
+    text @[240,265) [base] str=" that is cited again here"
     ref @[265,294) [SUPx0.70] role="fn-marker" attach="prev" target="src" label="fnref-2.2" syn="fn-marker" copy="omit"
       text @[265,294) [SUPx0.70] str="2"
-    text @[295,308) [base] str=" and once more" raw=0:0,1:0
+    text @[294,308) [base] str=" and once more"
     ref @[308,337) [SUPx0.70] role="fn-marker" attach="prev" target="src" label="fnref-2.3" syn="fn-marker" copy="omit"
       text @[308,337) [SUPx0.70] str="2"
     text @[337,338) [base] str="."
   para @[340,397) [base]
-    text @[340,361) [base] str="The note itself reads " raw=0:0,22:21
+    text @[340,362) [base] str="The note itself reads "
     ref @[362,366) [base] target="src"
       text @[362,366) [base] str="2"
-    text @[366,385) [base] str="; its second marker " raw=0:0,20:19
+    text @[366,386) [base] str="; its second marker "
     ref @[386,396) [base] target="fnref-2.2"
       text @[386,396) [base] str="↩"
     text @[396,397) [base] str="."
@@ -37,7 +37,7 @@ doc @[0,397) [base]
         para @[188,240) [base] label="src"
           styled @[188,240) [basex0.85] role="note-body"
             seq @[188,240) [basex0.85]
-              text @[210,216) [basex0.85] str="Knuth, " raw=0:0,7:6
+              text @[210,217) [basex0.85] str="Knuth, "
               styled @[217,230) [EMx0.85]
                 text @[218,229) [EMx0.85] str="The TeXbook"
               text @[230,239) [basex0.85] str=", p. 101."

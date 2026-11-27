@@ -1,9 +1,9 @@
 lower v2 abi c879abf3 docEnd 168 holes 0 module none
 block 0 content [0,106)
   CALL para [0,106)
-    TEXT "A key that exists nowhere, " [0,26) raw=0:0,27:26
+    TEXT "A key that exists nowhere, " [0,27)
     CALL ref [27,34) target="nosuch"
-    TEXT ", stays unresolved with a warning; a real one, " [34,80) raw=0:0,47:46
+    TEXT ", stays unresolved with a warning; a real one, " [34,81)
     CALL ref [81,89) target="liang83"
     TEXT ", still resolves." [89,106)
 block 1 content [108,167) user framed async

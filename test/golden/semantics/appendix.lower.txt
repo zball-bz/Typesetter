@@ -28,14 +28,14 @@ block 7 content [474,490)
       CALL mathsrc [476,481) src="c = d"
 block 8 content [492,540)
   CALL para [492,540)
-    TEXT "See " [492,495) raw=0:0,4:3
+    TEXT "See " [492,496)
     CALL ref [496,504) target="methods"
-    TEXT ", " [504,505) raw=0:0,2:1
+    TEXT ", " [504,506)
     CALL ref [506,513) target="proofs"
-    TEXT ", " [513,514) raw=0:0,2:1
+    TEXT ", " [513,515)
     CALL ref [515,522) target="lemmas"
-    TEXT ", " [522,523) raw=0:0,2:1
+    TEXT ", " [522,524)
     CALL ref [524,529) target="eq-m"
-    TEXT " and " [530,533) raw=0:0,1:0,5:3
+    TEXT " and " [529,534)
     CALL ref [534,539) target="eq-p"
     TEXT "." [539,540)

@@ -20,10 +20,10 @@
 <div class="tsr-rule" style="top:67.188px;left:0px;width:300px"></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="241" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="89" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Raw </span><span class="tsr-iraw" data-syn="raw" data-s="4" style="width:40px;height:10px">&#9632;</span><span class="tsr-r" data-s="45"> and a node </span><a class="tsr-r" href="#tsr-a1" data-s="56">a1</a><span class="tsr-r" data-s="85"> here</span></div>
+<div class="tsr-line" data-s="0" data-e="89" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Raw </span><span class="tsr-iraw" data-syn="raw" data-s="4" style="width:40px;height:10px">&#9632;</span><span class="tsr-r" data-s="44"> and a node </span><a class="tsr-r" href="#tsr-a1" data-s="56">a1</a><span class="tsr-r" data-s="84"> here</span></div>
 </div>
 <div class="tsr-para" data-pid="5" data-s0="332" style="position:relative;height:48px">
-<div class="tsr-line" data-s="0" data-e="78" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:3.25px"><span class="tsr-r" data-s="0">An image with an unknown option </span><img class="tsr-iimg" data-syn="image" data-s="32" draggable="false" src="x.png" alt="" style="width:10px;height:10px"><span class="tsr-r" data-s="74"> in a</span></div>
+<div class="tsr-line" data-s="0" data-e="78" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:3.25px"><span class="tsr-r" data-s="0">An image with an unknown option </span><img class="tsr-iimg" data-syn="image" data-s="32" draggable="false" src="x.png" alt="" style="width:10px;height:10px"><span class="tsr-r" data-s="73"> in a</span></div>
 <div class="tsr-line" data-s="79" data-e="87" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="79">sentence</span></div>
 </div>
 </div>

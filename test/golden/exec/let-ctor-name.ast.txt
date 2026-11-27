@@ -8,6 +8,6 @@ doc @[0,84)
       para @[46,57)
         text @[46,57) str="second item"
   para @[59,83)
-    text @[59,76) str="The user binding: "
+    text @[59,77) str="The user binding: "
     splice @[77,82) expr="list"
     text @[82,83) str="."

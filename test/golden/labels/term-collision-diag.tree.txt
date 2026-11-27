@@ -14,7 +14,7 @@ doc @[0,395) [base]
     text @[198,214) [base] str="Text with a note"
     ref @[214,223) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[214,223) [SUPx0.70] str="1"
-    text @[224,242) [base] str=" and a reference to " raw=0:0,1:0,20:18
+    text @[223,243) [base] str=" and a reference to "
     ref @[243,247) [base] target="h-1"
       text @[243,247) [base] str="§1"
     text @[247,248) [base] str="."

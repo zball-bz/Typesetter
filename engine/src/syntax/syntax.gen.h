@@ -6,16 +6,18 @@
 
 namespace tsr {
 
-constexpr u32 SYNTAX_VERSION = 6;
+constexpr u32 SYNTAX_VERSION = 7;
 
 // character classes
-inline bool isSpliceHead(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '$'; }
-inline bool isSpliceCont(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '$'; }
+inline bool isSpliceHead(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'; }
+inline bool isSpliceCont(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
 inline bool isIdStart(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'; }
 inline bool isIdCont(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
 inline bool isIdJoin(char c) { return c == '-' || c == '.' || c == ':'; }
 inline bool isLabelChar(char c) { return !((unsigned char)c < 0x20 || c == 0x7f || c == ' ' || c == '<' || c == '>' || c == '[' || c == ']' || c == '@' || c == ',' || c == ';' || c == '\\'); }
 inline bool isEscapable(char c) { return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~'); }
+// built-in regions whose paragraphs treat bare '|' as cell separators (Spec 01 §5.1)
+inline bool isCellsRegion(std::string_view name) { return name == "table"; }
 
 // sugar: a built-in Call's slot (its meaning); the payload struct follows
 enum class SugarId : u16 { para, heading, list, item, terms, termpart, quote, rule, fence, region, strong, em, code, link, note, ref, linebreak, math, arg };
@@ -36,7 +38,7 @@ struct FenceP {
   Span args{};
   u32 bodyOffset = 0;
   u32 bodyEnd = 0;
-  StrRef lines = 0;
+  U32Slice lines{};
   StrRef info = 0;
   StrRef label = 0;
 };
@@ -46,6 +48,9 @@ struct RegionP {
 };
 struct LinkP {
   StrRef url = 0;
+};
+struct RefP {
+  StrSlice targets{};
 };
 struct MathP {
   bool display = 0;
@@ -66,8 +71,8 @@ struct ErrorP {
   StrRef message = 0;
 };
 struct TextP {
-  StrRef rawmap = 0;
-  StrRef seps = 0;
+  U32Slice rawmap{};
+  U32Slice seps{};
 };
 struct CommentP {
   bool front = 0;

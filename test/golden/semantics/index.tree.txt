@@ -2,15 +2,15 @@ doc @[0,532) [base]
   para @[0,110) [base]
     text @[0,110) [base] str="A back-of-book index (plan P3-13): entries anywhere, a key with several occurrences, sorted by their sort key."
   para @[112,261) [base]
-    text @[112,113) [base] str="A " raw=0:0,2:1
+    text @[112,114) [base] str="A "
     entry @[114,160) [base] key="monad" role="index" label="idx-1"
-    text @[160,198) [base] str="monad is a monoid in endofunctors; the " raw=0:0,39:38
+    text @[160,199) [base] str="monad is a monoid in endofunctors; the "
     entry @[199,235) [base] key="zeta" role="index" label="idx-2"
     text @[235,261) [base] str="zeta function comes later."
   para @[263,436) [base]
-    text @[263,268) [base] str="Every " raw=0:0,6:5
+    text @[263,269) [base] str="Every "
     entry @[269,328) [base] key="functor" sortKey="functor" role="index" label="idx-3"
-    text @[328,364) [base] str="functor preserves composition, and a " raw=0:0,37:36
+    text @[328,365) [base] str="functor preserves composition, and a "
     entry @[365,402) [base] key="monad" role="index" label="idx-4"
     text @[402,436) [base] str="monad is a functor with structure."
   para @[438,522) [base]

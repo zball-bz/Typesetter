@@ -8,19 +8,19 @@ block 0 content [0,192) user framed holes 0..1
     HOLE 0 [0,192)
 block 1 content [194,283) user framed
   CALL para [194,283)
-    TEXT "An image with a bad EXT name " [194,222) raw=0:0,29:28
+    TEXT "An image with a bad EXT name " [194,223)
     PCALL image [223,269)("x.png", {"w":10,"h":10,"ext":{"Bad":1}})
-    TEXT " in a sentence" [270,283) raw=0:0,1:0
+    TEXT " in a sentence" [269,283)
 block 2 content [285,349) user framed
   CALL para [285,349)
-    TEXT "Styled by option: " [285,302) raw=0:0,18:17
+    TEXT "Styled by option: " [285,303)
     PCALL em [303,343)({"style":{"color":"#a8432a"}}, "word")
-    TEXT " here." [344,349) raw=0:0,1:0
+    TEXT " here." [343,349)
 block 3 content [351,428) user framed
   CALL para [351,428)
-    TEXT "A field " [351,358) raw=0:0,8:7
+    TEXT "A field " [351,359)
     PCALL field [359,387)("title", {"of":"doc"})
-    TEXT " stays empty until the resolver fills it." [388,428) raw=0:0,1:0
+    TEXT " stays empty until the resolver fills it." [387,428)
 block 4 stmt [430,526) user framed holes 1..2
   STMT 1
 block 5 stmt [528,583) user framed holes 2..3
@@ -29,6 +29,6 @@ block 6 stmt [585,613) user framed holes 3..4
   STMT 3
 block 7 content [615,645)
   CALL para [615,645)
-    TEXT "A reference to the quote: " [615,640) raw=0:0,26:25
+    TEXT "A reference to the quote: " [615,641)
     CALL ref [641,644) target="p1"
     TEXT "." [644,645)

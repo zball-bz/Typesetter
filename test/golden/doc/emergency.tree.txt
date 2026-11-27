@@ -4,13 +4,13 @@ doc @[0,669) [base]
     link @[17,81) [BOLDx1.60] url="https://example.com/an/overlong/address/that/must/wrap/somewhere"
       text @[17,81) [BOLDx1.60] str="https://example.com/an/overlong/address/that/must/wrap/somewhere"
   para @[83,230) [base]
-    text @[83,120) [base] str="Inline code breaks at its separators: " raw=0:0,38:37
+    text @[83,121) [base] str="Inline code breaks at its separators: "
     code @[121,177) [CODEx0.85]
       text @[121,177) [CODEx0.85] str="very_long_identifier_name.with.member_access(argument)"
-    text @[178,181) [base] str=" and " raw=0:0,1:0,5:3
+    text @[177,182) [base] str=" and "
     code @[182,220) [CODEx0.85]
       text @[182,220) [CODEx0.85] str="/usr/local/share/typesetter/patterns"
-    text @[221,230) [base] str=" in prose." raw=0:0,1:0
+    text @[220,230) [base] str=" in prose."
   group @[232,397) [base] role="figure"
     image @[232,397) [base] src="photos/wide.png" alt="wide" w=300 h=100
     para @[294,388) [base] role="caption" slot="caption"

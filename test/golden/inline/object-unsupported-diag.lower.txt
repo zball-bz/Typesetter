@@ -1,8 +1,8 @@
 lower v2 abi c879abf3 docEnd 138 holes 0 module none
 block 0 content [0,137) user framed
   CALL para [0,137)
-    TEXT "A rule " [0,6) raw=0:0,7:6
+    TEXT "A rule " [0,7)
     PCALL rule [7,14)
-    TEXT " in a sentence, and an image whose source is not allowed " [15,70) raw=0:0,1:0,57:55
+    TEXT " in a sentence, and an image whose source is not allowed " [14,71)
     PCALL image [71,116)("javascript:alert(1)", {"w":12,"h":12})
-    TEXT " stays a placeholder." [117,137) raw=0:0,1:0
+    TEXT " stays a placeholder." [116,137)

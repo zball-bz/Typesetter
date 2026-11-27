@@ -42,7 +42,7 @@ top pid=0 units=1
   box Alpha "align" w=2561su r0 @[90,95)
   glue word w=257su x=1 st=257su kern="n a" src r0 @[95,96)
   box Alpha "at" w=1025su r0 @[96,98)
-  glue word w=257su x=1 st=257su src r0 @[98,98)
+  glue word w=257su x=1 st=257su src r0 @[98,99)
   box Alpha "&" w=437su r1 @[99,102)
   box Infix "," w=513su r2 @[102,103)
   glue word w=257su x=1 st=257su kern=", e" src r2 @[103,104)
@@ -121,9 +121,9 @@ top pid=4 units=1
   box Alpha "with" w=2049su r0 @[335,339)
   disc pen=0.7 w=0su pre="-" 513su kern="ho" r0 @[339,339)
   box Alpha "out" w=1537su r0 @[339,342)
-  glue word w=257su x=1 st=257su src r0 @[342,342)
+  glue word w=257su x=1 st=257su src r0 @[342,343)
   box Alpha "&" w=437su r1 @[343,346)
-  glue word w=257su x=1 st=257su src r2 @[347,347)
+  glue word w=257su x=1 st=257su src r2 @[346,347)
   box Alpha "are" w=1537su r2 @[347,350)
   glue word w=257su x=1 st=257su kern="e c" src r2 @[350,351)
   box Alpha "cen" w=1537su r2 @[351,354)
@@ -131,7 +131,6 @@ top pid=4 units=1
   box Alpha "tred" w=2049su r2 @[354,358)
   glue word w=257su x=1 st=257su kern="d e" src r2 @[358,359)
   box Alpha "each:" w=2561su r2 @[359,364)
-  glue word w=257su x=1 st=257su src r2 @[364,364)
   run r0 plain
   run r1 rigid CODE x0.85
   run r2 plain
@@ -140,10 +139,9 @@ top pid=5 units=1
 top pid=6 units=1
  unit text indent=0su
   ju=257su
-  glue word w=257su x=1 st=257su src r0 @[375,375)
-  box Alpha "fol" w=1537su r0 @[375,378)
-  disc pen=0.7 w=0su pre="-" 513su kern="ll" r0 @[378,378)
-  box Alpha "lows." w=2561su r0 @[378,383)
+  box Alpha "fol" w=1537su r0 @[377,380)
+  disc pen=0.7 w=0su pre="-" 513su kern="ll" r0 @[380,380)
+  box Alpha "lows." w=2561su r0 @[380,385)
   run r0 plain
 top pid=7 units=2
  unit math indent=0su w=4295su asc=700su desc=76su centered
@@ -152,38 +150,38 @@ top pid=8 units=2
  unit math indent=0su anchor="eq-u" w=4566su asc=600su desc=76su centered
   cell 0
    ju=257su
-   box OpenN "(4)" w=1537su r0 @[486,507)
+   box OpenN "(4)" w=1537su r0 @[488,509)
    run r0 plain
  unit math indent=0su w=4566su asc=723su desc=11su centered
 top pid=9 units=1
  unit text indent=0su
   ju=257su
-  box Alpha "See" w=1537su r0 @[509,512)
-  glue word w=257su x=1 st=257su src r0 @[512,512)
-  box Ideo "式" w=1025su wt=0.6 r1 @[513,516)
+  box Alpha "See" w=1537su r0 @[511,514)
+  glue word w=257su x=1 st=257su src r0 @[514,515)
+  box Ideo "式" w=1025su wt=0.6 r1 @[515,518)
   pen 0 r1
-  glue word w=257su x=1 st=257su src r2 @[513,516)
-  box OpenN "(1)" w=1537su r2 @[513,516)
-  box Infix "," w=513su r3 @[516,517)
-  glue word w=257su x=1 st=257su src r3 @[517,517)
-  box Ideo "式" w=1025su wt=0.6 r4 @[518,524)
+  glue word w=257su x=1 st=257su src r2 @[515,518)
+  box OpenN "(1)" w=1537su r2 @[515,518)
+  box Infix "," w=513su r3 @[518,519)
+  glue word w=257su x=1 st=257su src r3 @[519,520)
+  box Ideo "式" w=1025su wt=0.6 r4 @[520,526)
   pen 0 r4
-  glue word w=257su x=1 st=257su src r5 @[518,524)
-  box OpenN "(2)" w=1537su r5 @[518,524)
-  box Infix "," w=513su r6 @[524,525)
-  glue word w=257su x=1 st=257su src r6 @[525,525)
-  box Ideo "式" w=1025su wt=0.6 r7 @[526,532)
+  glue word w=257su x=1 st=257su src r5 @[520,526)
+  box OpenN "(2)" w=1537su r5 @[520,526)
+  box Infix "," w=513su r6 @[526,527)
+  glue word w=257su x=1 st=257su src r6 @[527,528)
+  box Ideo "式" w=1025su wt=0.6 r7 @[528,534)
   pen 0 r7
-  glue word w=257su x=1 st=257su src r8 @[526,532)
-  box OpenN "(3)" w=1537su r8 @[526,532)
-  glue word w=257su x=1 st=257su kern=") a" src r9 @[533,533)
-  box Alpha "and" w=1537su r9 @[533,536)
-  glue word w=257su x=1 st=257su src r9 @[536,536)
-  box Ideo "式" w=1025su wt=0.6 r10 @[537,542)
+  glue word w=257su x=1 st=257su src r8 @[528,534)
+  box OpenN "(3)" w=1537su r8 @[528,534)
+  glue word w=257su x=1 st=257su kern=") a" src r9 @[534,535)
+  box Alpha "and" w=1537su r9 @[535,538)
+  glue word w=257su x=1 st=257su src r9 @[538,539)
+  box Ideo "式" w=1025su wt=0.6 r10 @[539,544)
   pen 0 r10
-  glue word w=257su x=1 st=257su src r11 @[537,542)
-  box OpenN "(4)" w=1537su r11 @[537,542)
-  box Infix "." w=513su r12 @[542,543)
+  glue word w=257su x=1 st=257su src r11 @[539,544)
+  box OpenN "(4)" w=1537su r11 @[539,544)
+  box Infix "." w=513su r12 @[544,545)
   run r0 plain
   run r1 letter-spaced ref LINK CJK link="#tsr-sq"
   run r2 plain ref LINK link="#tsr-sq"

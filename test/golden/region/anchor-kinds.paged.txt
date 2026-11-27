@@ -15,7 +15,7 @@
 <div class="tsr-line" data-s="193" data-e="208" style="top:217.625px;left:0px;width:300px"><span class="tsr-r" data-s="193">After the rule.</span></div>
 </div>
 <div class="tsr-band" data-b="4">
-<div class="tsr-line" data-s="218" data-e="258" style="top:260.828px;left:0px;width:300px"><span class="tsr-r" data-s="218">See </span><a class="tsr-r" href="#tsr-lst-a" data-s="222">lst-a</a><span class="tsr-r" data-s="228">, </span><a class="tsr-r" href="#tsr-box-b" data-s="230">box-b</a><span class="tsr-r" data-s="236">, </span><a class="tsr-r" href="#tsr-sec-in" data-s="238">§1.1</a><span class="tsr-r" data-s="246"> and </span><a class="tsr-r" href="#tsr-rule-c" data-s="250">rule-c</a><span class="tsr-r" data-s="257">.</span></div>
+<div class="tsr-line" data-s="218" data-e="258" style="top:260.828px;left:0px;width:300px"><span class="tsr-r" data-s="218">See </span><a class="tsr-r" href="#tsr-lst-a" data-s="222">lst-a</a><span class="tsr-r" data-s="228">, </span><a class="tsr-r" href="#tsr-box-b" data-s="230">box-b</a><span class="tsr-r" data-s="236">, </span><a class="tsr-r" href="#tsr-sec-in" data-s="238">§1.1</a><span class="tsr-r" data-s="245"> and </span><a class="tsr-r" href="#tsr-rule-c" data-s="250">rule-c</a><span class="tsr-r" data-s="257">.</span></div>
 </div>
 </div>
 </div>

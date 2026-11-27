@@ -1,14 +1,14 @@
 doc @[0,509)
   para @[0,197)
-    text @[0,7) str="Stretch "
+    text @[0,8) str="Stretch "
     splice @[8,19) expr="(\"10 km\")"
-    text @[20,23) str=" and "
+    text @[19,24) str=" and "
     splice @[24,34) expr="(\"5 kg\")"
-    text @[35,54) str=" never break; a long "
+    text @[34,55) str=" never break; a long "
     splice @[55,100) expr="(\"super​califragilistic​expialidocious\")"
-    text @[101,133) str=" breaks at its zero-width spaces; "
+    text @[100,134) str=" breaks at its zero-width spaces; "
     splice @[134,160) expr="(\"ex­tra­or­di­nary\")"
-    text @[161,197) str=" hyphenates at its soft hyphens only."
+    text @[160,197) str=" hyphenates at its soft hyphens only."
   para @[199,261)
     text @[199,205) str="中文"
     splice @[205,219) expr="(\"字⁠句\")"

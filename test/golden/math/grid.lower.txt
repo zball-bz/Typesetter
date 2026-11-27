@@ -4,13 +4,13 @@ block 0 stmt [0,60) user framed holes 0..1
   STMT 0
 block 1 content [62,158)
   CALL para [62,158)
-    TEXT "Matrices and cases (plan P3-29): " [62,94) raw=0:0,33:32
+    TEXT "Matrices and cases (plan P3-29): " [62,95)
     CALL math [95,112)
       CALL mathsrc [96,111) src="mat(1, 2; 3, 4)"
-    TEXT ", " [112,113) raw=0:0,2:1
+    TEXT ", " [112,114)
     CALL math [114,132)
       CALL mathsrc [115,131) src="bmat(a, b; c, d)"
-    TEXT " and " [133,136) raw=0:0,1:0,5:3
+    TEXT " and " [132,137)
     CALL math [137,157)
       CALL mathsrc [138,156) src="vmat(x & y; z & w)"
     TEXT "." [157,158)
@@ -28,16 +28,16 @@ block 4 content [260,291)
       CALL mathsrc [262,289) src="sys(a + b &= 1; a - b &= 0)"
 block 5 content [293,427)
   CALL para [293,427)
-    TEXT "Braces and stretches: " [293,314) raw=0:0,22:21
+    TEXT "Braces and stretches: " [293,315)
     CALL math [315,340)
       CALL mathsrc [316,339) src="overbrace(a + b + c, n)"
-    TEXT " and " [341,344) raw=0:0,1:0,5:3
+    TEXT " and " [340,345)
     CALL math [345,379)
       CALL mathsrc [346,378) src="underbrace(x_1 + cdots + x_k, k)"
-    TEXT ", a wide " [379,387) raw=0:0,9:8
+    TEXT ", a wide " [379,388)
     CALL math [388,400)
       CALL mathsrc [389,399) src="hat(x y z)"
-    TEXT " and a long " [401,411) raw=0:0,1:0,12:10
+    TEXT " and a long " [400,412)
     CALL math [412,426)
       CALL mathsrc [413,425) src="vec(A B C D)"
     TEXT "." [426,427)
@@ -47,16 +47,16 @@ block 6 content [429,518)
       CALL mathsrc [431,516) src="attach(Pi, t: alpha, b: beta, tl: 1, tr: 2, bl: 4, br: 6) + big(() x big()) + Bigg(|)"
 block 7 content [520,656)
   CALL para [520,656)
-    TEXT "Room without ink: " [520,537) raw=0:0,18:17
+    TEXT "Room without ink: " [520,538)
     CALL math [538,554)
       CALL mathsrc [539,553) src="x phantom(y) z"
-    TEXT ", " [554,555) raw=0:0,2:1
+    TEXT ", " [554,556)
     CALL math [556,575)
       CALL mathsrc [557,574) src="a hphantom(b c) d"
-    TEXT " and " [576,579) raw=0:0,1:0,5:3
+    TEXT " and " [575,580)
     CALL math [580,598)
       CALL mathsrc [581,597) src="smash(y_1^2) + 1"
-    TEXT "; an alignment point outside a grid sets nothing: " [598,647) raw=0:0,50:49
+    TEXT "; an alignment point outside a grid sets nothing: " [598,648)
     CALL math [648,655)
       CALL mathsrc [649,654) src="a & b"
     TEXT "." [655,656)

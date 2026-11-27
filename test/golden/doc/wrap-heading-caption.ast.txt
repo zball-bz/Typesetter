@@ -5,6 +5,6 @@ doc @[0,330)
     para @[163,271)
       text @[163,271) str="A caption that is long enough to wrap onto a second line at the narrow measure, so copy must join its lines."
   para @[282,329)
-    text @[282,318) str="Body text after the figure refers to "
+    text @[282,319) str="Body text after the figure refers to "
     ref @[319,328) target="fig-wide"
     text @[328,329) str="."

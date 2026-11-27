@@ -11,6 +11,6 @@ doc @[0,256)
     para @[202,231)
       text @[202,231) str="The second caption paragraph."
   para @[242,255)
-    text @[242,245) str="See "
+    text @[242,246) str="See "
     ref @[246,254) target="fig-two"
     text @[254,255) str="."

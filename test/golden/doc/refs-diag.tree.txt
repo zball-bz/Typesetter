@@ -2,14 +2,14 @@ doc @[0,157) [base]
   heading @[0,7) [BOLDx1.60] level=1 label="dup"
     text @[2,7) [BOLDx1.60] str="First"
   para @[15,96) [base]
-    text @[15,29) [base] str="A reference to " raw=0:0,15:14
+    text @[15,30) [base] str="A reference to "
     ref @[30,38) [base] target="missing"
       text @[30,38) [base] str="??"
-    text @[39,96) [base] str=" stays unresolved and a second label reuses the first one." raw=0:0,1:0
+    text @[38,96) [base] str=" stays unresolved and a second label reuses the first one."
   heading @[98,106) [BOLDx1.60] level=1 label="h-2"
     text @[100,106) [BOLDx1.60] str="Second"
   para @[114,157) [base]
-    text @[114,121) [base] str="Back to " raw=0:0,8:7
+    text @[114,122) [base] str="Back to "
     ref @[122,126) [base] target="dup"
       text @[122,126) [base] str="§1"
-    text @[127,157) [base] str=" resolves to the first heading." raw=0:0,1:0
+    text @[126,157) [base] str=" resolves to the first heading."

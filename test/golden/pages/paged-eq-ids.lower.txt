@@ -15,10 +15,10 @@ block 3 content [132,163)
       CALL mathsrc [134,150) src="e^(i pi) + 1 = 0"
 block 4 content [165,200)
   CALL para [165,200)
-    TEXT "See " [165,168) raw=0:0,4:3
+    TEXT "See " [165,169)
     CALL ref [169,175) target="sec-a"
-    TEXT ", " [175,176) raw=0:0,2:1
+    TEXT ", " [175,177)
     CALL ref [177,185) target="eq-pyth"
-    TEXT " and " [186,189) raw=0:0,1:0,5:3
+    TEXT " and " [185,190)
     CALL ref [190,199) target="eq-euler"
     TEXT "." [199,200)

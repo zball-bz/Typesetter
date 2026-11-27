@@ -255,13 +255,17 @@ void jsonAstNode(std::string& out, const AstNode* n, const SourceText& src, cons
       break;
     case AstKind::Text: {
       const TextP& p = side<TextP>(n);
-      if (p.rawmap) {
+      if (!p.rawmap.empty()) {
       out += ",\"rawmap\":";
-      jsonString(out, strs.get(p.rawmap));
+      out += '[';
+      for (u32 i = 0; i < p.rawmap.len; i++) appendf(out, "%s%u", i ? "," : "", (unsigned)p.rawmap.data[i]);
+      out += ']';
       }
-      if (p.seps) {
+      if (!p.seps.empty()) {
       out += ",\"seps\":";
-      jsonString(out, strs.get(p.seps));
+      out += '[';
+      for (u32 i = 0; i < p.seps.len; i++) appendf(out, "%s%u", i ? "," : "", (unsigned)p.seps.data[i]);
+      out += ']';
       }
       break;
     }
@@ -313,8 +317,12 @@ void jsonAstNode(std::string& out, const AstNode* n, const SourceText& src, cons
           appendf(out, "%u", (unsigned)p.bodyOffset);
           out += ",\"bodyEnd\":";
           appendf(out, "%u", (unsigned)p.bodyEnd);
+          if (!p.lines.empty()) {
           out += ",\"lines\":";
-          jsonString(out, strs.get(p.lines));
+          out += '[';
+          for (u32 i = 0; i < p.lines.len; i++) appendf(out, "%s%u", i ? "," : "", (unsigned)p.lines.data[i]);
+          out += ']';
+          }
           if (p.info) {
           out += ",\"info\":";
           jsonString(out, strs.get(p.info));
@@ -349,8 +357,16 @@ void jsonAstNode(std::string& out, const AstNode* n, const SourceText& src, cons
         }
         case SugarId::note:
           break;
-        case SugarId::ref:
+        case SugarId::ref: {
+          const RefP& p = side<RefP>(n);
+          if (!p.targets.empty()) {
+          out += ",\"targets\":";
+          out += '[';
+          for (u32 i = 0; i < p.targets.len; i++) { if (i) out += ','; jsonString(out, strs.get(p.targets.data[i])); }
+          out += ']';
+          }
           break;
+        }
         case SugarId::linebreak:
           break;
         case SugarId::math: {

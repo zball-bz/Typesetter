@@ -13,6 +13,6 @@ block 1 content [15,57)
         TEXT "second item" [46,57)
 block 2 content [59,83) user framed holes 1..2
   CALL para [59,83)
-    TEXT "The user binding: " [59,76) raw=0:0,18:17
+    TEXT "The user binding: " [59,77)
     HOLE 1 [77,82)
     TEXT "." [82,83)

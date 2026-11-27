@@ -18,10 +18,10 @@ doc @[70,344) [base]
     seq @[305,321) [base] slot="tag" syn="eqno" copy="omit"
       text @[305,321) [base] str="(1)"
   para @[323,344) [base]
-    text @[323,326) [base] str="See " raw=0:0,4:3
+    text @[323,327) [base] str="See "
     ref @[327,333) [base] target="fig-a"
       text @[327,333) [base] str="Fig. 1"
-    text @[334,337) [base] str=" and " raw=0:0,1:0,5:3
+    text @[333,338) [base] str=" and "
     ref @[338,343) [base] target="eq-a"
       text @[338,343) [base] str="Eq. (1)"
     text @[343,344) [base] str="."

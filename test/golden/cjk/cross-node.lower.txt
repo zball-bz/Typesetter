@@ -21,16 +21,16 @@ block 2 content [136,234)
     TEXT "这是" [136,142)
     CALL strong [142,150)
       TEXT "强调" [143,149)
-    TEXT "\n中文继续，他说“好”\n然后写到中文结尾\n“引号开头”结束。" [151,234) raw=0:0,1:0
+    TEXT "\n中文继续，他说“好”\n然后写到中文结尾\n“引号开头”结束。" [150,234)
 block 3 content [236,293)
   CALL para [236,293)
     TEXT "The value (" [236,247)
     CALL math [247,252)
       CALL mathsrc [248,251) src="a=b"
-    TEXT ") holds, and so does " [252,272) raw=0:0,21:20
+    TEXT ") holds, and so does " [252,273)
     CALL math [273,280)
       CALL mathsrc [274,279) src="x+y+z"
-    TEXT ", too: " [280,286) raw=0:0,7:6
+    TEXT ", too: " [280,287)
     CALL math [287,290)
       CALL mathsrc [288,289) src="f"
     TEXT "th." [290,293)

@@ -143,9 +143,10 @@ struct TokenWalk : Lines {
   void splice(const AstNode* n, u32 qd) {
     const u32 s = n->span.start;
     u32 headEnd = n->nkids ? n->kids()[0]->span.start - 1 : n->span.end;
-    if (!n->nkids && headEnd > s + 1 && all[headEnd - 1] == ';') headEnd--;
+    if (!n->nkids && headEnd > s + 1 && all[headEnd - 1] == '\\') headEnd--;
     u32 p = s + 1;
-    while (p < headEnd && (isSpliceCont(all[p]) || all[p] == '.')) p++;
+    if (p < headEnd && all[p] == '$') p++;
+    while (p < headEnd && (isSpliceCont(all[p]) || all[p] == '.' || all[p] == '$')) p++;
     tok(s, p, kFunction);
     tok(p, headEnd, kEmbedded);
     for (const AstNode* a : n->kids()) {
@@ -153,6 +154,7 @@ struct TokenWalk : Lines {
       kids(a, kNoTag, qd);
       tok(a->span.end, a->span.end + 1, kPunct);
     }
+    if (!n->nkids && headEnd < n->span.end && all[headEnd] == '\\') tok(headEnd, headEnd + 1, kPunct);
   }
 
   // the '>' of a quote on each of its lines (after the prefixes of the
@@ -192,17 +194,8 @@ struct TokenWalk : Lines {
         bodyEnd = ls > 0 ? ls - 1 : ls;
       }
     }
-    std::string_view lines = f.lines ? strs.get(f.lines) : std::string_view{};
-    if (!lines.empty()) {  // a contained fence: one token per body line
-      u32 v = 0;
-      for (char c : lines) {
-        if (c >= '0' && c <= '9') {
-          v = v * 10 + (u32)(c - '0');
-        } else if (c == ',' || c == ']') {
-          tok(v, std::min(endAt(v), bodyEnd), kEmbedded);
-          v = 0;
-        }
-      }
+    if (!f.lines.empty()) {  // a contained fence: one token per body line (typed U32Slice)
+      for (u32 v : f.lines) tok(v, std::min(endAt(v), bodyEnd), kEmbedded);
     } else if (!strs.get(n->str).empty()) {
       tok(f.bodyOffset, bodyEnd, kEmbedded);
     }
@@ -238,42 +231,31 @@ struct TokenWalk : Lines {
         walk(k, kNoTag, qd);
         continue;
       }
-      // a paragraph's cell cuts (plan P2-11: its Text nodes' seps) are bars
+      // `#!table` paragraph cell cuts (typed U32Slice + O(log K) binary search rawOf)
       for (const AstNode* x : k->kids()) {
-        if (x->kind == AstKind::Text)
-          for (u32 c : numbers(strs.get(side<TextP>(x).seps))) {
-            const u32 r = x->span.start + rawOf(strs.get(side<TextP>(x).rawmap), c);
+        if (x->kind == AstKind::Text) {
+          const TextP& tp = side<TextP>(x);
+          for (u32 c : tp.seps) {
+            const u32 r = x->span.start + rawOf(tp.rawmap, c);
             tok(r, r + 1, kOperator);
           }
+        }
         walk(x, kNoTag, qd);
       }
     }
   }
-  // "a,b,…" / "c:r,…" → the numbers
-  static std::vector<u32> numbers(std::string_view m) {
-    std::vector<u32> out;
-    u32 v = 0;
-    bool digit = false;
-    for (char ch : m) {
-      if (ch >= '0' && ch <= '9') {
-        v = v * 10 + (u32)(ch - '0');
-        digit = true;
-      } else if (digit) {
-        out.push_back(v);
-        v = 0;
-        digit = false;
-      }
+  // O(log K) cooked->raw offset lookup over a typed TextP::rawmap U32Slice (empty: identity).
+  static u32 rawOf(U32Slice map, u32 c) {
+    const u32 npairs = map.len / 2;
+    if (npairs == 0) return c;
+    u32 lo = 0, hi = npairs;
+    while (lo + 1 < hi) {
+      const u32 mid = lo + (hi - lo) / 2;
+      if (map[2 * mid] <= c) lo = mid;
+      else hi = mid;
     }
-    if (digit) out.push_back(v);
-    return out;
-  }
-  // a cooked offset's raw offset (relative to the span start) through a
-  // Text's cooked→raw map (empty: the identity)
-  static u32 rawOf(std::string_view map, u32 c) {
-    const std::vector<u32> m = numbers(map);
-    u32 r = c;
-    for (size_t k = 0; k + 1 < m.size() && m[k] <= c; k += 2) r = m[k + 1] + (c - m[k]);
-    return r;
+    if (map[2 * lo] > c) return c;
+    return map[2 * lo + 1] + (c - map[2 * lo]);
   }
 
   void call(const AstNode* n, u8 textTag, u32 qd) {

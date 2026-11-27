@@ -19,8 +19,8 @@ block 3 content [305,321)
       CALL mathsrc [307,312) src="a = b"
 block 4 content [323,344)
   CALL para [323,344)
-    TEXT "See " [323,326) raw=0:0,4:3
+    TEXT "See " [323,327)
     CALL ref [327,333) target="fig-a"
-    TEXT " and " [334,337) raw=0:0,1:0,5:3
+    TEXT " and " [333,338)
     CALL ref [338,343) target="eq-a"
     TEXT "." [343,344)

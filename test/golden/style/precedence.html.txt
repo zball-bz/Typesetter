@@ -4,11 +4,11 @@
 </div>
 <div class="tsr-para" data-pid="1" data-s0="19" style="position:relative;height:72px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="39" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:1.6px"><span class="tsr-r" data-s="0">Engine defaults, then the host&#39;s rules,</span></div>
-<div class="tsr-line" data-s="40" data-e="83" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:0.686px"><span class="tsr-r" data-s="40">then the document&#39;s: </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23 tsr-p-2388ddeeecf9856e" data-s="61">code</span><span class="tsr-r" data-s="68"> here is blue by</span></div>
+<div class="tsr-line" data-s="40" data-e="83" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:0.686px"><span class="tsr-r" data-s="40">then the document&#39;s: </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23 tsr-p-2388ddeeecf9856e" data-s="61">code</span><span class="tsr-r" data-s="67"> here is blue by</span></div>
 <div class="tsr-line" data-s="84" data-e="96" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="84">a host rule.</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="157" style="position:relative;height:48px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="41" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:2.8px"><span class="tsr-r" data-s="0">After the document&#39;s rule, </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23 tsr-p-91d2e35d75beb370" data-s="27">code</span><span class="tsr-r" data-s="34"> is red;</span></div>
+<div class="tsr-line" data-s="0" data-e="41" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:2.8px"><span class="tsr-r" data-s="0">After the document&#39;s rule, </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23 tsr-p-91d2e35d75beb370" data-s="27">code</span><span class="tsr-r" data-s="33"> is red;</span></div>
 <div class="tsr-line" data-s="42" data-e="115" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="42">its own style wins over both: </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23 tsr-p-1982fd81a89ba320" data-s="72">teal</span><span class="tsr-r" data-s="114">.</span></div>
 </div>
 <div class="tsr-para" data-role="aside" data-pid="3" data-s0="309" style="position:relative;height:48px">

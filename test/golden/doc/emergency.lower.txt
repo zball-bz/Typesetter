@@ -6,11 +6,11 @@ block 0 content [0,81)
       TEXT "https://example.com/an/overlong/address/that/must/wrap/somewhere" [17,81)
 block 1 content [83,230)
   CALL para [83,230)
-    TEXT "Inline code breaks at its separators: " [83,120) raw=0:0,38:37
+    TEXT "Inline code breaks at its separators: " [83,121)
     CALL code [121,177) text="very_long_identifier_name.with.member_access(argument)"
-    TEXT " and " [178,181) raw=0:0,1:0,5:3
+    TEXT " and " [177,182)
     CALL code [182,220) text="/usr/local/share/typesetter/patterns"
-    TEXT " in prose." [221,230) raw=0:0,1:0
+    TEXT " in prose." [220,230)
 block 2 content [232,397) async
   REGION async "figure" args={"src":"photos/wide.png","alt":"wide","w":300,"h":100} [232,397)
     CALL para [294,388)

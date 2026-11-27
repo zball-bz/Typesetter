@@ -23,7 +23,7 @@
 </div>
 <div class="tsr-sheet" style="position:relative;overflow:hidden;height:240px">
 <div class="tsr-band" data-b="3">
-<div class="tsr-line" data-s="889" data-e="925" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:2.286px"><span class="tsr-r" data-s="889">The text after </span><a class="tsr-r" href="#tsr-thm-a" data-s="904">Theorem 1</a><span class="tsr-r" data-s="911"> resumes at the</span></div>
+<div class="tsr-line" data-s="889" data-e="925" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:2.286px"><span class="tsr-r" data-s="889">The text after </span><a class="tsr-r" href="#tsr-thm-a" data-s="904">Theorem 1</a><span class="tsr-r" data-s="910"> resumes at the</span></div>
 <div class="tsr-line" data-s="926" data-e="963" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:4.8px"><span class="tsr-r" data-s="926">paragraph gap or the theorem&#39;s space,</span></div>
 <div class="tsr-line" data-s="964" data-e="984" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="964">whichever is larger.</span></div>
 </div>

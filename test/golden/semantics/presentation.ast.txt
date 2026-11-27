@@ -6,11 +6,11 @@ doc @[0,748)
     para @[613,644)
       text @[613,644) str="Every presentation row is data."
   para @[656,708)
-    text @[656,661) str="Press "
+    text @[656,662) str="Press "
     splice @[662,690) expr="strong({role: 'key'})"
       arg @[685,689)
         text @[685,689) str="Ctrl"
-    text @[691,703) str=" to copy; see "
+    text @[690,704) str=" to copy; see "
     ref @[704,707) target="t1"
     text @[707,708) str="."
   quote @[710,747)

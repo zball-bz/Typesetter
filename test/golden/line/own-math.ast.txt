@@ -1,13 +1,15 @@
 doc @[0,88)
   list @[0,87) bullet start=1
     item @[0,74)
-      para @[2,74)
-        text @[2,28) str="An item with display math:\n"
+      para @[2,28)
+        text @[2,28) str="An item with display math:"
+      para @[31,56)
         math @[31,56) display=1 src="x = a\n- b\n+ c"
           text @[33,38) str="x = a"
           text @[43,46) str="- b"
           text @[51,54) str="+ c"
-        text @[59,74) str="\nand text after."
+      para @[59,74)
+        text @[59,74) str="and text after."
     item @[75,87)
       para @[77,87)
         text @[77,87) str="Next item."

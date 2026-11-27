@@ -215,7 +215,7 @@ top pid=1 units=2
   glue word w=257su x=1 st=257su kern="h w" src r0 @[374,375)
   box Alpha "word" w=2049su r0 @[375,379)
   box Digit "5" w=360su anchor="fnref-5" r1 @[379,401)
-  glue word w=257su x=1 st=257su src r2 @[402,402)
+  glue word w=257su x=1 st=257su src r2 @[401,402)
   box Alpha "be" w=1025su r2 @[402,404)
   disc pen=0.7 w=0su pre="-" 513su kern="ef" r2 @[404,404)
   box Alpha "fore" w=2049su r2 @[404,408)

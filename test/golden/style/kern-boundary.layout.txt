@@ -1,8 +1,9 @@
-doc h=9216su
-para pid=0 y=0su w=19200su h=9216su
-  L0 y=0su left=0su w=19200su dw=704su dc=0su join=space items=[0,15) @[0,35)
-  L1 y=1536su left=0su w=19200su dw=-64su dc=0su join=space items=[16,36) @[36,77)
-  L2 y=3072su left=0su w=19200su dw=-45su dc=0su join=space items=[37,64) @[78,122)
-  L3 y=4608su left=0su w=19200su dw=146su dc=0su join=space items=[65,84) @[123,162)
-  L4 y=6144su left=0su w=19200su dw=0su dc=0su join=space items=[85,106) @[163,204)
-  L5 y=7680su left=0su w=19200su dw=0su dc=0su join=last items=[107,124) @[205,246)
+doc h=10752su
+para pid=0 y=0su w=19200su h=10752su
+  L0 y=0su left=0su w=19200su dw=576su dc=0su join=space items=[0,15) @[0,35)
+  L1 y=1536su left=0su w=19200su dw=192su dc=0su join=none hyphen items=[16,34) @[36,73)
+  L2 y=3072su left=0su w=19200su dw=83su dc=0su join=space items=[34,57) @[73,115)
+  L3 y=4608su left=0su w=19200su dw=73su dc=0su join=space items=[58,81) @[116,156)
+  L4 y=6144su left=0su w=19200su dw=43su dc=0su join=space items=[82,101) @[157,197)
+  L5 y=7680su left=0su w=19200su dw=-32su dc=0su join=space items=[102,121) @[198,240)
+  L6 y=9216su left=0su w=19200su dw=0su dc=0su join=last items=[122,123) @[241,246)

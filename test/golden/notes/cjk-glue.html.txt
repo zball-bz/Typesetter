@@ -7,7 +7,7 @@
 </div>
 <div class="tsr-para" data-pid="1" data-s0="280" style="position:relative;height:54.391px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="84" style="top:0px;left:24px;width:276px;word-spacing:-1px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r tsr-cjk" data-s="0" style="letter-spacing:-0.6px;margin-right:0.6px">列表项里的脚注</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-4" id="tsr-fnref-4" data-syn="fn-marker" style="top:-5.04px">4</a><span class="tsr-r tsr-cjk" data-s="51" style="letter-spacing:-0.6px">也进入同一个编号序列</span><span class="tsr-r tsr-cjk" data-s="81" style="margin-right:-8px">。</span></div>
-<div class="tsr-line" data-s="87" data-e="140" style="top:30.391px;left:24px;width:276px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="87">English word</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-5" id="tsr-fnref-5" data-syn="fn-marker" style="top:-5.04px">5</a><span class="tsr-r" data-s="122"> before the marker.</span></div>
+<div class="tsr-line" data-s="87" data-e="140" style="top:30.391px;left:24px;width:276px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="87">English word</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-5" id="tsr-fnref-5" data-syn="fn-marker" style="top:-5.04px">5</a><span class="tsr-r" data-s="121"> before the marker.</span></div>
 </div>
 <div class="tsr-para" data-role="notes" data-pid="2" data-s0="24" style="position:relative;height:188.766px">
 <div class="tsr-rule" data-s="0" data-e="377" style="top:12px;left:0px;width:300px"></div>

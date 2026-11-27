@@ -1,19 +1,19 @@
 lower v2 abi c879abf3 docEnd 285 holes 0 module none
 block 0 content [0,224)
   CALL para [0,224)
-    TEXT "Under math.referenceInk (plan P5-01; D-M03) a formula's names take their style's reference ink, not its line metrics: " [0,117) raw=0:0,118:117
+    TEXT "Under math.referenceInk (plan P5-01; D-M03) a formula's names take their style's reference ink, not its line metrics: " [0,118)
     CALL math [118,141)
       CALL mathsrc [119,140) src="sin^2 x + cos^2 x = 1"
-    TEXT ", " [141,142) raw=0:0,2:1
+    TEXT ", " [141,143)
     CALL math [143,166)
       CALL mathsrc [144,165) src="lim_(n -> oo) log_2 n"
-    TEXT " and " [167,170) raw=0:0,1:0,5:3
+    TEXT " and " [166,171)
     CALL math [171,187)
       CALL mathsrc [172,186) src="\"area\"_\"max\"^2"
-    TEXT " carry their scripts as " [188,210) raw=0:0,1:0,24:22
+    TEXT " carry their scripts as " [187,211)
     CALL math [211,218)
       CALL mathsrc [212,217) src="x_i^2"
-    TEXT " does." [219,224) raw=0:0,1:0
+    TEXT " does." [218,224)
 block 1 content [226,284)
   CALL para [226,284)
     CALL math [226,284) display=true

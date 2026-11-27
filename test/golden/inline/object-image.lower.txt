@@ -1,10 +1,10 @@
 lower v2 abi c879abf3 docEnd 227 holes 0 module none
 block 0 content [0,226) user framed
   CALL para [0,226)
-    TEXT "Text before " [0,11) raw=0:0,12:11
+    TEXT "Text before " [0,12)
     PCALL image [12,43)("x.png", {"w":20,"h":16})
-    TEXT " text after, and in CJK 中文" [44,73) raw=0:0,1:0
+    TEXT " text after, and in CJK 中文" [43,73)
     PCALL image [73,104)("y.png", {"w":16,"h":16})
-    TEXT "中文。An image with only its width declared " [104,150) raw=0:0,47:46
+    TEXT "中文。An image with only its width declared " [104,151)
     PCALL image [151,194)("/test/e2e/img/w40h20.png", {"w":24})
-    TEXT " takes its height from the file." [195,226) raw=0:0,1:0
+    TEXT " takes its height from the file." [194,226)

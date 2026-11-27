@@ -8,6 +8,6 @@ doc @[0,135)
     para @[88,114)
       text @[88,114) str="and the paragraph goes on."
   para @[124,134)
-    text @[124,127) str="See "
+    text @[124,128) str="See "
     ref @[128,133) target="eq-r"
     text @[133,134) str="."

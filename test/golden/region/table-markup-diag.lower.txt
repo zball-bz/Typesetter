@@ -4,9 +4,9 @@ block 0 content [0,79) async
     CALL para [17,71)
       CALL strong [17,24)
         TEXT "a | b" [18,23)
-      TEXT " | c\n" [25,28) raw=0:0,1:0,5:3 seps=1
+      TEXT " | c\n" [24,29) seps=1
       CALL code [29,36) text="x | y"
-      TEXT " | | literal\n" [37,49) raw=0:0,1:0,4:4,13:12 seps=1
+      TEXT " | | literal\n" [36,50) raw=0:0,4:5 seps=1
       CALL strong [50,67)
         TEXT "a line\ncrossing" [51,66)
-      TEXT " | d" [68,71) raw=0:0,1:0 seps=1
+      TEXT " | d" [67,71) seps=1

@@ -184,12 +184,21 @@ inline i32 scanContentBracketMode(std::string_view src, u32 open, bool islandAwa
         continue;
       }
       if (c == '$') {
-        u32 q = p + 1;
-        while (q < n && src[q] != '$') {
-          if (src[q] == '\\' && q + 1 < n) q++;
-          q++;
+        if (p + 1 < n && src[p + 1] == '$') { p += 2; continue; }
+        if (p + 1 < n && src[p + 1] != ' ' && src[p + 1] != '\t' && src[p + 1] != '\n' && src[p + 1] != '\r') {
+          u32 q = p + 1;
+          while (q < n && src[q] != '$') {
+            if (src[q] == '\n' && q + 1 < n && src[q + 1] == '\n') { q = n; break; }
+            if (src[q] == '\\' && q + 1 < n) q++;
+            q++;
+          }
+          if (q < n && q > p + 1 &&
+              src[q - 1] != ' ' && src[q - 1] != '\t' && src[q - 1] != '\n' && src[q - 1] != '\r' &&
+              !(q + 1 < n && src[q + 1] >= '0' && src[q + 1] <= '9')) {
+            p = q + 1;
+            continue;
+          }
         }
-        if (q < n && q > p + 1) { p = q + 1; continue; }
       }
       if (c == '%' && p + 2 < n && src[p + 1] == '-' && src[p + 2] == '-') {
         u32 q = p + 3;

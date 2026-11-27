@@ -18,6 +18,6 @@
 <div class="tsr-line" data-s="0" data-e="9" style="top:24px;left:24px;width:276px"><span class="tsr-r" data-s="0">on the way to a larger one.</span></div>
 </div>
 <div class="tsr-para" data-pid="5" data-s0="486" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="22" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-intro" data-s="4">§1</a><span class="tsr-r" data-s="11"> and </span><a class="tsr-r" href="#tsr-lemma" data-s="15">lemma</a><span class="tsr-r" data-s="21">.</span></div>
+<div class="tsr-line" data-s="0" data-e="22" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-intro" data-s="4">§1</a><span class="tsr-r" data-s="10"> and </span><a class="tsr-r" href="#tsr-lemma" data-s="15">lemma</a><span class="tsr-r" data-s="21">.</span></div>
 </div>
 </div>

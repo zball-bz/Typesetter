@@ -11,10 +11,10 @@ block 2 content [590,654) async
       TEXT "Every presentation row is data." [613,644)
 block 3 content [656,708) user framed
   CALL para [656,708)
-    TEXT "Press " [656,661) raw=0:0,6:5
+    TEXT "Press " [656,662)
     PCALL strong [662,690)({"role":"key"})
       TEXT "Ctrl" [685,689)
-    TEXT " to copy; see " [691,703) raw=0:0,1:0,14:12
+    TEXT " to copy; see " [690,704)
     CALL ref [704,707) target="t1"
     TEXT "." [707,708)
 block 4 content [710,747)

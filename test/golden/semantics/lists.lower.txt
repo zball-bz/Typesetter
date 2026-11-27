@@ -21,10 +21,10 @@ block 5 content [622,633) user framed holes 2..3
 block 6 content [635,763) async
   REGION async "figure" args={"src":"photos/a.png","alt":"a","w":200,"h":100,"label":"fig-a"} [635,763)
     CALL para [707,754)
-      TEXT "A first figure, with " [707,727) raw=0:0,21:20
+      TEXT "A first figure, with " [707,728)
       CALL strong [728,738)
         TEXT "emphasis" [729,737)
-      TEXT " in its caption." [739,754) raw=0:0,1:0
+      TEXT " in its caption." [738,754)
 block 7 content [765,823) async
   REGION async "table" args={"cols":2,"label":"tbl-b"} [765,823)
     CALL para [798,815)

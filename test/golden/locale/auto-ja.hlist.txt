@@ -134,15 +134,15 @@ top pid=4 units=1
   pen 0 r0
   glue word w=257su x=1 st=257su src r1 @[275,281)
   box Digit "1" w=513su r1 @[275,281)
-  glue word w=257su x=1 st=257su src r2 @[282,282)
+  glue word w=257su x=1 st=257su src r2 @[281,282)
   box Kana "と" w=1025su wt=0.6 r3 @[282,285)
   pen 0 r3
-  glue word w=257su x=1 st=257su src r4 @[285,285)
+  glue word w=257su x=1 st=257su src r4 @[285,286)
   box Ideo "式" w=1025su wt=0.6 r5 @[286,291)
   pen 0 r5
   glue word w=257su x=1 st=257su src r6 @[286,291)
   box OpenN "(1)" w=1537su r6 @[286,291)
-  glue word w=257su x=1 st=257su src r7 @[292,292)
+  glue word w=257su x=1 st=257su src r7 @[291,292)
   box Kana "を" w=1025su wt=0.6 r8 @[292,295)
   glue inter w=0su x=0.6 st=154su r8 @[292,295)
   box Ideo "参" w=1025su wt=0.6 r8 @[295,298)

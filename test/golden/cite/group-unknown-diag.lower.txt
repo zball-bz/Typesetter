@@ -1,12 +1,12 @@
 lower v2 abi c879abf3 docEnd 144 holes 0 module none
 block 0 content [0,95)
   CALL para [0,95)
-    TEXT "A grouped citation with one unknown key " [0,39) raw=0:0,40:39
+    TEXT "A grouped citation with one unknown key " [0,40)
     CALL ref [40,67) target="kp81, nosuchkey, liang83"
       CALL ref target="kp81"
       CALL ref target="nosuchkey"
       CALL ref target="liang83"
-    TEXT " still links the known keys." [68,95) raw=0:0,1:0
+    TEXT " still links the known keys." [67,95)
 block 1 content [97,143) user framed async
   CALL async para [97,143)
     PCALL async bibliography [97,143)("/test/fixtures/cite/refs.json")

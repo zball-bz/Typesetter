@@ -10,6 +10,7 @@ const __h = [
  (o, ...c) => group({role: "card", label: o.label}, para(...c))
 ); },
 (__k) => (card(({label: "c1", tone: "cool"}), ...__k())),
+() => ({cols}),
 ];
 await __rt.run(__h, 0);
 })();

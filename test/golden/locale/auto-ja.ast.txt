@@ -11,6 +11,6 @@ doc @[0,323)
       text @[249,264) str="a^2 + b^2 = c^2"
   para @[275,322)
     ref @[275,281) target="fig-a"
-    text @[282,285) str=" と "
+    text @[281,286) str=" と "
     ref @[286,291) target="eq-a"
-    text @[292,322) str=" を参照してください。"
+    text @[291,322) str=" を参照してください。"

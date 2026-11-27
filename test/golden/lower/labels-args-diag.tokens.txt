@@ -28,3 +28,5 @@
 [647,648) keyword "="
 [649,661) function "Introduction"
 [662,673) label "<sec:intro>"
+[786,799) function "#!aside(cols)"
+[825,832) function "#aside!"

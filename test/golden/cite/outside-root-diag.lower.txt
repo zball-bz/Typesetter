@@ -1,7 +1,7 @@
 lower v2 abi c879abf3 docEnd 115 holes 0 module none
 block 0 content [0,74)
   CALL para [0,74)
-    TEXT "A bibliography file outside the document root is refused (plan P0-11): " [0,70) raw=0:0,71:70
+    TEXT "A bibliography file outside the document root is refused (plan P0-11): " [0,71)
     CALL ref [71,73) target="k"
     TEXT "." [73,74)
 block 1 content [76,114) user framed async

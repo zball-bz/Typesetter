@@ -1,9 +1,9 @@
 doc @[0,80) [base]
   para @[0,80) [base]
-    text @[0,5) [base] str="Plain " raw=0:0,6:5
+    text @[0,6) [base] str="Plain "
     styled @[6,18) [BOLD]
       text @[7,17) [BOLD] str="bold words"
-    text @[19,22) [base] str=" and " raw=0:0,1:0,5:3
+    text @[18,23) [base] str=" and "
     styled @[23,31) [EM]
       text @[24,30) [EM] str="italic"
-    text @[32,80) [base] str=" text with *escaped* markers, un*closed at end." raw=0:0,1:0,12:12,20:21
+    text @[31,80) [base] str=" text with *escaped* markers, un*closed at end." raw=0:0,12:13,20:22

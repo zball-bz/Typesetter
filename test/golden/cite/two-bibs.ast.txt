@@ -1,8 +1,8 @@
 doc @[0,189)
   para @[0,26)
-    text @[0,6) str="Cited: "
+    text @[0,7) str="Cited: "
     ref @[7,12) target="kp81"
-    text @[13,16) str=" and "
+    text @[12,17) str=" and "
     ref @[17,25) target="liang83"
     text @[25,26) str="."
   para @[28,74)

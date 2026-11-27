@@ -65,10 +65,10 @@ top pid=1 units=7
   glue inter w=0su x=0.6 st=154su r2 @[132,135)
   box Ideo "摊" w=1025su wt=0.6 r2 @[135,138)
   pen 0 r2
-  glue word w=257su x=1 st=257su src r3 @[138,138)
+  glue word w=257su x=1 st=257su src r3 @[138,139)
   box object o0 math part=0 asc=727su desc=209su "O(1)" w=2005su r4 @[139,145)
   pen 0 r4
-  glue word w=257su x=1 st=257su src r5 @[146,146)
+  glue word w=257su x=1 st=257su src r5 @[145,146)
   box Ideo "查" w=1025su wt=0.6 r6 @[146,149)
   glue inter w=0su x=0.6 st=154su r6 @[146,149)
   box Ideo "询" w=1025su wt=0.6 r6 @[149,152)
@@ -100,7 +100,7 @@ top pid=1 units=7
   glue objspace w=284su x=0 r5 @[210,218)
   box object o0 math part=2 asc=727su desc=7su w=511su r6 @[210,218)
   pen 0 r6
-  glue word w=257su x=1 st=257su src r7 @[219,219)
+  glue word w=257su x=1 st=257su src r7 @[218,219)
   box Ideo "时" w=1025su wt=0.6 r8 @[219,222)
   glue inter w=0su x=0.6 st=154su r8 @[219,222)
   box Ideo "直" w=1025su wt=0.6 r8 @[222,225)
@@ -118,7 +118,7 @@ top pid=1 units=7
   glue inter w=0su x=0.6 st=154su r10 @[237,240)
   box Ideo "见" w=1025su wt=0.6 r10 @[240,243)
   pen 0 r10
-  glue word w=257su x=1 st=257su src r11 @[243,243)
+  glue word w=257su x=1 st=257su src r11 @[243,244)
   box Alpha "§1" w=1128su r12 @[244,249)
   box Digit "1" w=360su anchor="fnref-1" r13 @[249,291)
   obj o0 math parts=3 edges=Alpha/Alpha src="n <= 1" [w=680su asc=482su desc=10su] [w=819su asc=665su desc=153su glue=284su] [w=511su asc=727su desc=7su glue=284su]

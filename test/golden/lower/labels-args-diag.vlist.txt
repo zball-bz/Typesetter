@@ -27,6 +27,6 @@ vlist pid=8 y=28367su h=3072su
 vlist pid=9 y=32668su h=4608su
   glue 1229su
   box unit=0 para y=0su h=4608su
-vlist pid=10 y=38505su h=3072su
+vlist pid=10 y=38505su h=1536su
   glue 1229su
-  box unit=0 error y=0su h=3072su
+  box unit=0 error y=0su h=1536su

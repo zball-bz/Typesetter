@@ -5,7 +5,7 @@ block 0 stmt [0,87) user framed holes 0..1
   STMT 0
 block 1 content [89,155) user framed holes 1..2
   CALL para [89,155)
-    TEXT "Equal footing (plan P5-02): " [89,116) raw=0:0,28:27
+    TEXT "Equal footing (plan P5-02): " [89,117)
     HOLE 1 [117,139)
       TEXT "a strong phrase" [123,138)
-    TEXT " in a paragraph." [140,155) raw=0:0,1:0
+    TEXT " in a paragraph." [139,155)

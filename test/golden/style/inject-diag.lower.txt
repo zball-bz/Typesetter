@@ -1,10 +1,10 @@
 lower v2 abi c879abf3 docEnd 161 holes 0 module none
 block 0 content [0,160) user framed
   CALL para [0,160)
-    TEXT "Injected paint value: " [0,21) raw=0:0,22:21
+    TEXT "Injected paint value: " [0,22)
     PCALL style [22,107)({"color":"red;letter-spacing:5px","font":"x}; body{display:none"})
       TEXT "styled text" [95,106)
-    TEXT " and a valid one " [108,123) raw=0:0,1:0,17:15
+    TEXT " and a valid one " [107,124)
     PCALL style [124,159)({"color":"#a8432a"})
       TEXT "colored" [151,158)
     TEXT "." [159,160)

@@ -19,15 +19,15 @@ doc @[0,363) [base]
     text @[136,142) [base] str="这是"
     styled @[142,150) [BOLD]
       text @[143,149) [BOLD] str="强调"
-    text @[151,234) [base] str="中文继续，他说“好”然后写到中文结尾“引号开头”结束。" raw=0:0,30:31,54:56
+    text @[150,234) [base] str="中文继续，他说“好”然后写到中文结尾“引号开头”结束。" raw=0:1,30:32,54:57
   para @[236,293) [base]
     text @[236,247) [base] str="The value ("
     mathinline @[247,252) [base]
       mathsrc @[248,251) [base] src="a=b"
-    text @[252,272) [base] str=") holds, and so does " raw=0:0,21:20
+    text @[252,273) [base] str=") holds, and so does "
     mathinline @[273,280) [base]
       mathsrc @[274,279) [base] src="x+y+z"
-    text @[280,286) [base] str=", too: " raw=0:0,7:6
+    text @[280,287) [base] str=", too: "
     mathinline @[287,290) [base]
       mathsrc @[288,289) [base] src="f"
     text @[290,293) [base] str="th."

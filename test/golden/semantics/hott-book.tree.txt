@@ -78,25 +78,25 @@ doc @[1125,1425) [base]
     seq @[1345,1361) [base] slot="tag" syn="eqno" copy="omit"
       text @[1345,1361) [base] str="(A.1)"
   para @[1363,1425) [base]
-    text @[1363,1366) [base] str="See " raw=0:0,4:3
+    text @[1363,1367) [base] str="See "
     ref @[1367,1374) [base] target="part-f"
       text @[1367,1374) [base] str="Part I"
-    text @[1374,1375) [base] str=", " raw=0:0,2:1
+    text @[1374,1376) [base] str=", "
     ref @[1376,1384) [base] target="ch-hott"
       text @[1376,1384) [base] str="Chapter 2"
-    text @[1384,1385) [base] str=", " raw=0:0,2:1
+    text @[1384,1386) [base] str=", "
     ref @[1386,1392) [base] target="sec-j"
       text @[1386,1392) [base] str="§1.1"
-    text @[1392,1393) [base] str=", " raw=0:0,2:1
+    text @[1392,1394) [base] str=", "
     ref @[1394,1399) [base] target="eq-j"
       text @[1394,1399) [base] str="式 (1.1)"
-    text @[1399,1400) [base] str=", " raw=0:0,2:1
+    text @[1399,1401) [base] str=", "
     ref @[1401,1406) [base] target="ch-n"
       text @[1401,1406) [base] str="Appendix A"
-    text @[1406,1407) [base] str=", " raw=0:0,2:1
+    text @[1406,1408) [base] str=", "
     ref @[1408,1414) [base] target="sec-s"
       text @[1408,1414) [base] str="§A.1"
-    text @[1415,1418) [base] str=" and " raw=0:0,1:0,5:3
+    text @[1414,1419) [base] str=" and "
     ref @[1419,1424) [base] target="eq-s"
       text @[1419,1424) [base] str="式 (A.1)"
     text @[1424,1425) [base] str="."

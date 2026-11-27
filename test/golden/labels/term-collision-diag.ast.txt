@@ -11,7 +11,7 @@ doc @[0,396)
     text @[198,214) str="Text with a note"
     note @[214,223)
       text @[216,222) str="a note"
-    text @[224,242) str=" and a reference to "
+    text @[223,243) str=" and a reference to "
     ref @[243,247) target="h-1"
     text @[247,248) str="."
   para @[250,302)

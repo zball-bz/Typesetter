@@ -4,62 +4,62 @@ block 0 content [0,66)
     TEXT "Notes close at their own bracket: a" [0,35)
     CALL note [35,44)
       TEXT "a ] b" [37,43) raw=0:0,3:4
-    TEXT " and the text goes on." [45,66) raw=0:0,1:0
+    TEXT " and the text goes on." [44,66)
 block 1 content [68,119)
   CALL para [68,119)
-    TEXT "A link around math: " [68,87) raw=0:0,20:19
+    TEXT "A link around math: " [68,88)
     CALL link [88,106) url="u"
-      TEXT "range " [89,94) raw=0:0,6:5
+      TEXT "range " [89,95)
       CALL math [95,102)
         CALL mathsrc [96,101) src="[0,1)"
-    TEXT " is one link." [107,119) raw=0:0,1:0
+    TEXT " is one link." [106,119)
 block 2 content [121,184) user framed
   CALL para [121,184)
     PCALL strong [121,145)
       CALL seq
-        TEXT "code " [129,133) raw=0:0,5:4
+        TEXT "code " [129,134)
         CALL code [134,139) text="a]b"
-        TEXT " here" [140,144) raw=0:0,1:0
-    TEXT " and the body ends after the code span." [146,184) raw=0:0,1:0
+        TEXT " here" [139,144)
+    TEXT " and the body ends after the code span." [145,184)
 block 3 content [186,278)
   CALL para [186,278)
-    TEXT "Code spans by run length: " [186,211) raw=0:0,26:25
+    TEXT "Code spans by run length: " [186,212)
     CALL code [212,219) text="a`b"
-    TEXT ", " [219,220) raw=0:0,2:1
+    TEXT ", " [219,221)
     CALL code [221,233) text="`tick`"
-    TEXT " and " [234,237) raw=0:0,1:0,5:3
+    TEXT " and " [233,238)
     CALL code [238,243) text="x"
     TEXT "; an unclosed `` run stays literal." [243,278)
 block 4 content [280,345)
   CALL para [280,345)
-    TEXT "Pairs skip stray brackets: " [280,306) raw=0:0,27:26
+    TEXT "Pairs skip stray brackets: " [280,307)
     CALL strong [307,326)
       TEXT "range [0, 1) only" [308,325)
-    TEXT " and " [327,330) raw=0:0,1:0,5:3
+    TEXT " and " [326,331)
     CALL em [331,341)
       TEXT "see [sic" [332,340)
-    TEXT " ok." [342,345) raw=0:0,1:0
+    TEXT " ok." [341,345)
 block 5 content [347,406)
   CALL para [347,406)
-    TEXT "Math decodes only the dollar escape: " [347,383) raw=0:0,37:36
+    TEXT "Math decodes only the dollar escape: " [347,384)
     CALL math [384,392)
       CALL mathsrc [385,391) src="a \\$ b"
-    TEXT " and " [393,396) raw=0:0,1:0,5:3
+    TEXT " and " [392,397)
     CALL math [397,405)
       CALL mathsrc [398,404) src="x \\, y"
     TEXT "." [405,406)
 block 6 content [408,495) user framed
   CALL para [408,495)
-    TEXT "Islands that would swallow a closer: " [408,444) raw=0:0,37:36
+    TEXT "Islands that would swallow a closer: " [408,445)
     CALL link [445,458) url="u"
       TEXT "price $5" [446,454)
-    TEXT " and " [459,462) raw=0:0,1:0,5:3
+    TEXT " and " [458,463)
     PCALL strong [463,479)
       TEXT "cost $3" [471,478)
-    TEXT " then " [480,484) raw=0:0,1:0,6:4
+    TEXT " then " [479,485)
     CALL math [485,488)
       CALL mathsrc [486,487) src="x"
-    TEXT " after." [489,495) raw=0:0,1:0
+    TEXT " after." [488,495)
 block 7 content [497,506)
   CALL heading [497,506) level=1 label="tgt"
     TEXT "Targets" [499,506)
@@ -69,8 +69,8 @@ block 8 content [514,546) user framed
       TEXT "An odd label" [533,545)
 block 9 content [548,593)
   CALL para [548,593)
-    TEXT "References: " [548,559) raw=0:0,12:11
+    TEXT "References: " [548,560)
     CALL ref [560,568) target="tgt"
-    TEXT " and " [569,572) raw=0:0,1:0,5:3
+    TEXT " and " [568,573)
     CALL ref [573,580) target="a]b"
-    TEXT " in brackets." [581,593) raw=0:0,1:0
+    TEXT " in brackets." [580,593)

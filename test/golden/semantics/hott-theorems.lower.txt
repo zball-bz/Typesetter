@@ -21,16 +21,16 @@ block 5 content [728,809) async
       TEXT "Transport along a path is an equivalence." [760,801)
 block 6 content [811,981) user framed
   CALL para [811,981)
-    TEXT "By " [811,813) raw=0:0,3:2
+    TEXT "By " [811,814)
     CALL ref [814,821) target="thm-ua"
-    TEXT " and " [822,825) raw=0:0,1:0,5:3
+    TEXT " and " [821,826)
     CALL ref [826,840) target="lem-transport"
-    TEXT " in " [841,843) raw=0:0,1:0,4:2
+    TEXT " in " [840,844)
     CALL ref [844,850) target="ch-ua"
-    TEXT "; " [850,851) raw=0:0,2:1
+    TEXT "; " [850,852)
     PCALL ref [852,883)("thm-ua", {"form":"title"})
-    TEXT " is " [884,886) raw=0:0,1:0,4:2
+    TEXT " is " [883,887)
     PCALL ref [887,919)("thm-ua", {"form":"number"})
-    TEXT ", and " [919,924) raw=0:0,6:5
+    TEXT ", and " [919,925)
     PCALL ref [925,969)("lem-transport", {"supplement":"Lem. "})
-    TEXT " follows it." [970,981) raw=0:0,1:0
+    TEXT " follows it." [969,981)

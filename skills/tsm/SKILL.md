@@ -8,7 +8,7 @@ description: Syntax of .tsm, the Typesetter markup language — blocks, inline m
 # .tsm syntax
 
 A `.tsm` file is UTF-8 text. CRLF reads as LF; a tab advances to the next
-multiple of 4 columns. Syntax version 6. Tables of every
+multiple of 4 columns. Syntax version 7. Tables of every
 constructor, style key, math function and math symbol: [reference.md](reference.md).
 
 ## Paragraphs and line breaks

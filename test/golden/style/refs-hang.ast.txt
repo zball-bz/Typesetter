@@ -2,9 +2,9 @@ doc @[0,614)
   code-block @[0,213) js="\n  // a hanging-indent reference list (plan P3-14): par.hang is inherited, so\n  // the bibliography's entries hang their turnover lines 2em in\n  $.set({role: 'bibliography'}, {par: {hang: '2em', indent: '0'}})\n"
   code-let @[214,269) js=" refs = $.collector('refs', {like: 'bibliography'})"
   para @[271,297)
-    text @[271,277) str="Cited: "
+    text @[271,278) str="Cited: "
     ref @[278,283) target="kp81"
-    text @[284,287) str=" and "
+    text @[283,288) str=" and "
     ref @[288,296) target="knuth84"
     text @[296,297) str="."
   para @[299,306)

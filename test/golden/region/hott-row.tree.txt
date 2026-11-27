@@ -16,13 +16,13 @@ doc @[0,125) [base]
           mathsrc @[53,59) [base] src="Id_(A)"
       tcell @[0,125) [base]
       tcell @[0,125) [base]
-        text @[66,74) [base] str="equality " raw=0:0,9:8
+        text @[66,75) [base] str="equality "
         mathinline @[75,78) [base]
           mathsrc @[76,77) [base] src="="
       tcell @[0,125) [base]
         mathinline @[81,98) [base]
           mathsrc @[82,97) [base] src="(x,x) | x ∈ A"
       tcell @[0,125) [base]
-        text @[101,111) [base] str="path space " raw=0:0,11:10
+        text @[101,112) [base] str="path space "
         mathinline @[112,117) [base]
           mathsrc @[113,116) [base] src="A^I"

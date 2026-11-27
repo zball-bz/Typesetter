@@ -1,9 +1,9 @@
 doc @[0,167) [base]
   para @[0,106) [base]
-    text @[0,26) [base] str="A key that exists nowhere, " raw=0:0,27:26
+    text @[0,27) [base] str="A key that exists nowhere, "
     ref @[27,34) [base] target="nosuch"
       text @[27,34) [base] str="??"
-    text @[34,80) [base] str=", stays unresolved with a warning; a real one, " raw=0:0,47:46
+    text @[34,81) [base] str=", stays unresolved with a warning; a real one, "
     ref @[81,89) [base] target="liang83"
       text @[81,89) [base] str="["
       link @[81,89) [base] target="bib-liang83"

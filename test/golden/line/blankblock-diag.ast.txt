@@ -1,7 +1,7 @@
 doc @[0,193)
   code-block @[0,29) js="\n  let a = 1\n\n  let b = 2\n"
   para @[30,78)
-    text @[30,68) str="A root statement may hold blank lines: "
+    text @[30,69) str="A root statement may hold blank lines: "
     splice @[69,77) expr="(a + b)"
     text @[77,78) str="."
   list @[80,136) bullet start=1

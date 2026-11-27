@@ -28,7 +28,7 @@ top pid=0 units=1
   box Infix ".org" w=2049su r1 @[56,60)
   disc pen=1.2 w=0su pre=none kern="g/" r1 @[60,60)
   box Solidus "/aVeryLongPathSegmentWithoutAnySeparatorsThatCannotBreakAnywhere" w=32769su r1 @[60,124)
-  glue word w=257su x=1 st=257su kern="e a" src r2 @[125,125)
+  glue word w=257su x=1 st=257su kern="e a" src r2 @[124,125)
   box Alpha "and" w=1537su r2 @[125,128)
   glue word w=257su x=1 st=257su kern="d h" src r2 @[128,129)
   box Alpha "https://" w=4097su r3 @[129,137)
@@ -38,7 +38,7 @@ top pid=0 units=1
   box Infix ".org" w=2049su r3 @[144,148)
   disc pen=1.2 w=0su pre=none kern="g/" r3 @[148,148)
   box Solidus "/anotherExtremelyLongSegmentThatAlsoRefusesToBreakAtTheMeasure" w=31745su r3 @[148,210)
-  glue word w=257su x=1 st=257su kern="e e" src r4 @[211,211)
+  glue word w=257su x=1 st=257su kern="e e" src r4 @[210,211)
   box Alpha "end." w=2049su r4 @[211,215)
   run r0 plain
   run r1 plain LINK link="https://example.org/aVeryLongPathSegmentWithoutAnySeparatorsThatCannotBreakAnywhere"

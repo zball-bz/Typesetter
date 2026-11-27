@@ -1,6 +1,8 @@
 doc @[0,88)
   list bullet start=1 @[0,87)
     item @[0,74)
-      para @[2,74) lines=5
+      para @[2,28) lines=1
+      para @[31,56) lines=3
+      para @[59,74) lines=1
     item @[75,87)
       para @[77,87) lines=1

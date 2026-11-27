@@ -7,10 +7,10 @@ doc @[0,747) [base]
       text @[613,644) [base] str=" "
       text @[613,644) [base] str="Every presentation row is data."
   para @[656,708) [base]
-    text @[656,661) [base] str="Press " raw=0:0,6:5
+    text @[656,662) [base] str="Press "
     styled @[662,690) [BOLD] role="key"
       text @[685,689) [BOLD] str="Ctrl"
-    text @[691,703) [base] str=" to copy; see " raw=0:0,1:0,14:12
+    text @[690,704) [base] str=" to copy; see "
     ref @[704,707) [base] target="t1"
       text @[704,707) [base] str="Theorem 1"
     text @[707,708) [base] str="."

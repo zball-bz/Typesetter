@@ -2,17 +2,17 @@ doc @[0,481) [base]
   heading @[0,19) [BOLDx1.60] level=1 label="h-1"
     text @[2,19) [BOLDx1.60] str="Typesetting Notes"
   heading @[21,48) [BOLDx1.35] level=2 label="h-1.1"
-    text @[24,37) [BOLDx1.35] str="Structure and " raw=0:0,14:13
+    text @[24,38) [BOLDx1.35] str="Structure and "
     styled @[38,48) [BOLDx1.35]
       text @[39,47) [BOLDx1.35] str="emphasis"
   para @[50,170) [base]
-    text @[50,82) [base] str="An introductory paragraph with a " raw=0:0,33:32
+    text @[50,83) [base] str="An introductory paragraph with a "
     link @[83,117) [base] url="https://example.org"
       text @[84,95) [base] str="useful link"
-    text @[118,126) [base] str=" and some " raw=0:0,1:0,10:8
+    text @[117,127) [base] str=" and some "
     code @[127,140) [CODEx0.85]
       text @[127,140) [CODEx0.85] str="inline code"
-    text @[141,147) [base] str=" in it." raw=0:0,1:0
+    text @[140,147) [base] str=" in it."
     comment @[148,170) [base]
       text @[148,170) [base] str=" invisible note "
   list @[172,296) [base] ordered=false start=1

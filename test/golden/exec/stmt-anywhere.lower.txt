@@ -24,11 +24,11 @@ block 0 content [0,54) user framed holes 0..1
     CALL seq
       CALL strong [16,23)
         TEXT "Card:" [17,22)
-      TEXT " a reusable piece of content." [24,52) raw=0:0,1:0
+      TEXT " a reusable piece of content." [23,52)
 block 1 content [56,79) user framed holes 1..3
   CALL para [56,79)
     HOLE 1 [56,61)
-    TEXT " Then again: " [62,73) raw=0:0,1:0,13:11
+    TEXT " Then again: " [61,74)
     HOLE 2 [74,79)
 block 2 content [81,158) user framed holes 3..6
   CALL list [81,158) ordered=false start=1
@@ -39,13 +39,13 @@ block 2 content [81,158) user framed holes 3..6
         STMT 3
       FRAME [113,132) holes 4..5
         CALL para [113,132)
-          TEXT "holds " [113,118) raw=0:0,6:5
+          TEXT "holds " [113,119)
           HOLE 4 [119,125)
-          TEXT " things" [126,132) raw=0:0,1:0
+          TEXT " things" [125,132)
     CALL item [133,158)
       FRAME [135,158) holes 5..6
         CALL para [135,158)
-          TEXT "second item sees " [135,151) raw=0:0,17:16
+          TEXT "second item sees " [135,152)
           HOLE 5 [152,158)
 block 3 content [160,206) user framed holes 6..8
   CALL quote [160,206)
@@ -55,7 +55,7 @@ block 3 content [160,206) user framed holes 6..8
       STMT 6
     FRAME [198,206) holes 7..8
       CALL para [198,206)
-        TEXT "by " [198,200) raw=0:0,3:2
+        TEXT "by " [198,201)
         HOLE 7 [201,205)
         TEXT "." [205,206)
 block 4 stmt [208,218) user framed holes 8..9
@@ -69,12 +69,12 @@ block 5 content [219,285) user framed holes 9..12
             TEXT "\n" [232,233)
             FRAME [235,246) holes 0..1
               STMT 0
-            TEXT "Inside, n is " [249,261) raw=0:0,13:12
+            TEXT "Inside, n is " [249,262)
             FRAME [262,264) holes 1..2
               HOLE 1 [262,264)
             TEXT "." [264,265)
             TEXT "\n" [265,266)
-    TEXT "\nOutside, n is " [268,281) raw=0:0,1:0,15:13
+    TEXT "\nOutside, n is " [267,282)
     HOLE 11 [282,284)
     TEXT "." [284,285)
 block 6 content [287,346) user framed holes 12..13
@@ -85,7 +85,7 @@ block 6 content [287,346) user framed holes 12..13
         FRAME [316,336) holes 0..2
           LET 0
             CALL seq
-              TEXT "Row " [329,332) raw=0:0,4:3
+              TEXT "Row " [329,333)
               FRAME [333,335) holes 1..2
                 HOLE 1 [333,335)
         FRAME [339,344) holes 2..3
@@ -97,7 +97,7 @@ block 7 content [348,427) user framed async holes 13..15
       STMT 13
     FRAME [386,419) holes 14..15
       CALL para [386,419)
-        TEXT "A region holds statements: " [386,412) raw=0:0,27:26
+        TEXT "A region holds statements: " [386,413)
         HOLE 14 [413,418)
         TEXT "." [418,419)
 block 8 stmt [429,443) user framed holes 15..16
@@ -112,8 +112,8 @@ block 10 content [458,616) user framed holes 17..20
           STMT 0
         FRAME [523,540) holes 1..2
           STMT 1
-    TEXT "\nEach pass starts from the outer tally (" [543,582) raw=0:0,1:0
+    TEXT "\nEach pass starts from the outer tally (" [542,582)
     HOLE 18 [582,588)
-    TEXT "): the last pass made " [588,609) raw=0:0,22:21
+    TEXT "): the last pass made " [588,610)
     HOLE 19 [610,615)
     TEXT "." [615,616)

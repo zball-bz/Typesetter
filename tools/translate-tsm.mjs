@@ -183,7 +183,7 @@ function shape(n) {
   // the same ones, in any order — blocks keep theirs
   if (n.kind === 'call' && INLINE_HOLDERS.has(n.sugar)) kids = kids.map((k) => [JSON.stringify(k), k]).sort().map(([, k]) => k);
   if (kids.length) o.kids = kids;
-  const cuts = (n.kids ?? []).reduce((c, k) => c + (k.kind === 'text' && k.seps ? k.seps.split(',').length : 0), 0);
+  const cuts = (n.kids ?? []).reduce((c, k) => c + (k.kind === 'text' && k.seps ? (Array.isArray(k.seps) ? k.seps.length : k.seps.split(',').length) : 0), 0);
   if (cuts) o.cuts = cuts;
   return o;
 }

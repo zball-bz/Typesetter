@@ -6,8 +6,8 @@ block 0 stmt [0,11) user framed holes 0..1
   STMT 0
 block 1 content [12,63) user framed holes 1..3
   CALL para [12,63)
-    TEXT "The value is " [12,24) raw=0:0,13:12
+    TEXT "The value is " [12,25)
     HOLE 1 [25,27)
-    TEXT ". Next sentence follows " [27,50) raw=0:0,24:23
+    TEXT ". Next sentence follows " [27,51)
     HOLE 2 [51,58)
-    TEXT " too." [59,63) raw=0:0,1:0
+    TEXT " too." [58,63)

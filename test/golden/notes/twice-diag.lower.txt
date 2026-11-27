@@ -4,7 +4,7 @@ block 0 content [0,51)
     TEXT "A note." [0,7)
     CALL note [7,27)
       TEXT "Body of the note." [9,26)
-    TEXT " Another." [28,36) raw=0:0,1:0
+    TEXT " Another." [27,36)
     CALL note [36,51)
       TEXT "Second body." [38,50)
 block 1 content [53,61) user framed

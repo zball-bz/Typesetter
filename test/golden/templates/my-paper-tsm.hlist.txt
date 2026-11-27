@@ -95,7 +95,7 @@ top pid=3 units=1
   glue inter w=0su x=0.6 st=154su r0 @[158,161)
   box Ideo "式" w=1025su wt=0.6 r0 @[161,164)
   pen 0 r0
-  glue word w=257su x=1 st=257su src r1 @[164,164)
+  glue word w=257su x=1 st=257su src r1 @[164,165)
   box object o0 math part=0 asc=967su desc=76su "a^2 + b^2 = c^2" w=2034su r2 @[165,182)
   pen 0.95 r3
   glue objspace w=228su x=0 r3 @[165,182)
@@ -107,7 +107,7 @@ top pid=3 units=1
   glue objspace w=284su x=0 r7 @[165,182)
   box object o0 math part=3 asc=967su desc=19su w=907su r8 @[165,182)
   pen 0 r8
-  glue word w=257su x=1 st=257su src r9 @[183,183)
+  glue word w=257su x=1 st=257su src r9 @[182,183)
   box Ideo "与" w=1025su wt=0.6 r10 @[183,186)
   glue inter w=0su x=0.6 st=154su r10 @[183,186)
   box Ideo "脚" w=1025su wt=0.6 r10 @[186,189)
@@ -212,7 +212,7 @@ top pid=6 units=1
   glue inter w=0su x=0.6 st=154su r0 @[372,375)
   box Ideo "考" w=1025su wt=0.6 r0 @[375,378)
   pen 0 r0
-  glue word w=257su x=1 st=257su src r1 @[378,378)
+  glue word w=257su x=1 st=257su src r1 @[378,379)
   box Ideo "定" w=1025su wt=0.6 r2 @[379,388)
   glue inter w=0su x=0.6 st=154su r2 @[379,388)
   box Ideo "理" w=1025su wt=0.6 r2 @[379,388)
@@ -261,7 +261,7 @@ top pid=8 units=1
   glue inter w=0su x=0.6 st=154su r0 @[469,472)
   box Ideo "见" w=1025su wt=0.6 r0 @[472,475)
   pen 0 r0
-  glue word w=257su x=1 st=257su src r1 @[475,475)
+  glue word w=257su x=1 st=257su src r1 @[475,476)
   box Ideo "式" w=1025su wt=0.6 r2 @[476,483)
   pen 0 r2
   glue word w=257su x=1 st=257su src r3 @[476,483)

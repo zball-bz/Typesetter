@@ -6,4 +6,4 @@ doc @[0,148) [base]
     text @[69,84) [base] str="然后离开。"
     styled @[84,114) [base lang=zh] lang="zh"
       text @[105,113) [base lang=zh] str="“OK”"
-    text @[115,148) [base] str=" 不在中文旁边也是全角。" raw=0:0,1:0
+    text @[114,148) [base] str=" 不在中文旁边也是全角。"

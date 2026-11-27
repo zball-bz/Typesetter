@@ -1,4 +1,4 @@
-doc h=41577su
+doc h=40041su
 para pid=0 y=0su w=19200su h=1536su
   L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[0,17) @[206,238)
 para pid=1 y=2765su w=19200su h=3072su
@@ -27,6 +27,5 @@ para pid=9 y=32668su w=19200su h=4608su
   L0 y=0su left=0su w=19200su dw=184su dc=0su join=none hyphen items=[0,20) @[740,783)
   L1 y=1536su left=0su w=19200su dw=512su dc=0su join=space items=[20,35) @[757,783)
   L2 y=3072su left=0su w=19200su dw=0su dc=0su join=last items=[36,44) @[757,784)
-para pid=10 y=38505su w=19200su h=3072su
-  L0 y=0su left=0su w=19200su dw=0su dc=0su join=space items=[0,19) @[786,832)
-  L1 y=1536su left=0su w=19200su dw=0su dc=0su join=last items=[20,29) @[786,832)
+para pid=10 y=38505su w=19200su h=1536su
+  L0 y=0su left=0su w=19200su dw=0su dc=0su join=last items=[0,19) @[786,832)

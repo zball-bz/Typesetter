@@ -18,7 +18,7 @@
 <div class="tsr-line" data-s="189" data-e="207" style="top:176px;left:38.797px;width:248.406px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="189">within the padding</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="889" style="position:relative;height:72px">
-<div class="tsr-line" data-s="0" data-e="36" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:2.286px"><span class="tsr-r" data-s="0">The text after </span><a class="tsr-r" href="#tsr-thm-a" data-s="15">Theorem 1</a><span class="tsr-r" data-s="22"> resumes at the</span></div>
+<div class="tsr-line" data-s="0" data-e="36" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:2.286px"><span class="tsr-r" data-s="0">The text after </span><a class="tsr-r" href="#tsr-thm-a" data-s="15">Theorem 1</a><span class="tsr-r" data-s="21"> resumes at the</span></div>
 <div class="tsr-line" data-s="37" data-e="74" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:4.8px"><span class="tsr-r" data-s="37">paragraph gap or the theorem&#39;s space,</span></div>
 <div class="tsr-line" data-s="75" data-e="95" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="75">whichever is larger.</span></div>
 </div>

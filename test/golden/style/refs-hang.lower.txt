@@ -8,9 +8,9 @@ block 1 stmt [214,269) user framed holes 1..2
   STMT 1
 block 2 content [271,297)
   CALL para [271,297)
-    TEXT "Cited: " [271,277) raw=0:0,7:6
+    TEXT "Cited: " [271,278)
     CALL ref [278,283) target="kp81"
-    TEXT " and " [284,287) raw=0:0,1:0,5:3
+    TEXT " and " [283,288)
     CALL ref [288,296) target="knuth84"
     TEXT "." [296,297)
 block 3 content [299,306) user framed holes 2..3

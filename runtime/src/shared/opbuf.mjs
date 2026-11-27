@@ -35,6 +35,8 @@ export class OpBuf {
     this.nextId = 0;
     this.opCount = 0;
     this.spans = new Map();
+    this.rawmaps = new Map();
+    this.textBytes = new Map();
     this.prov = new Map();
     this.version = OPS_MIN_COMPAT;
     this.declCount = 0;
@@ -105,6 +107,7 @@ export class OpBuf {
     this.u8(OP.MAKE_TEXT);
     this.vint(this.strRef(str));
     const id = this.nextId++;
+    this.textBytes.set(id, UTF8_ENC.encode(str).length);
     const node = nodeValue({ kind: 17 /* text */, args: Object.freeze({}), children: Object.freeze([]), opId: id, text: str });
     const cur = this.currentSource();
     if (cur) {
@@ -243,6 +246,7 @@ export class OpBuf {
     this.vint(text.opId);
     this.vint(pairs.length / 2);
     for (const x of pairs) this.vint(x);
+    this.rawmaps.set(text.opId, pairs);
   }
 
   diag(sev, code, message, s = 0, e = s) {

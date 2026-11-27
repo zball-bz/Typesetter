@@ -9,10 +9,10 @@ doc @[0,833)
       text @[272,322) str="A label: argument and a suffix: the argument wins."
   codeblock @[332,382) lang="js" info="a title" label="code1" body="let x = 1;"
   para @[384,456)
-    text @[384,401) str="An inline formula "
+    text @[384,402) str="An inline formula "
     math @[402,416) display=0 src="x^2"
       text @[403,406) str="x^2"
-    text @[417,456) str=" keeps no label; a display formula does:"
+    text @[416,456) str=" keeps no label; a display formula does:"
   para @[458,477)
     math @[458,477) display=1 src="E = m c^2" label="emc"
       text @[460,469) str="E = m c^2"
@@ -21,19 +21,19 @@ doc @[0,833)
       arg @[512,556)
         text @[512,556) str="A named argument list is one options object."
   para @[559,645)
-    text @[559,570) str="References: "
+    text @[559,571) str="References: "
     ref @[571,574) target="b1"
-    text @[574,575) str=", "
+    text @[574,576) str=", "
     ref @[576,579) target="a1"
-    text @[579,580) str=", "
+    text @[579,581) str=", "
     ref @[581,587) target="code1"
-    text @[587,588) str=", "
+    text @[587,589) str=", "
     ref @[589,593) target="emc"
-    text @[593,594) str=", "
+    text @[593,595) str=", "
     ref @[595,598) target="c1"
-    text @[599,602) str=" and "
+    text @[598,603) str=" and "
     ref @[603,613) target="sec:intro"
-    text @[613,633) str=". With a supplement: "
+    text @[613,634) str=". With a supplement: "
     ref @[634,644) target="emc"
       text @[639,643) str="p. 5"
     text @[644,645) str="."
@@ -42,7 +42,9 @@ doc @[0,833)
   para @[675,738)
     text @[675,738) str="A paragraph ending in something label-like <looks-like-a-label>"
   para @[740,784)
-    text @[740,756) str="Mixed arguments: "
+    text @[740,757) str="Mixed arguments: "
     error @[757,783) code="mixed-args" msg="named and positional arguments mixed: name every one, card(label: \"x\", name: 3)"
     text @[783,784) str="."
-  error @[786,832) code="header-positional" msg="region arguments must be named (key: value): write #!aside(cols: cols)"
+  region @[786,832) name="aside"
+    para @[800,824)
+      text @[800,824) str="A shorthand-only header."

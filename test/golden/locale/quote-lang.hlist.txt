@@ -46,7 +46,7 @@ top pid=0 units=1
   box Alpha "OK" w=1025su r11 @[108,110)
   box AmbCloseQuote "”" w=104su blank=R r12 @[110,113)
   glue blank w=512su x=0 r12 @[110,113)
-  glue word w=257su x=1 st=257su src r13 @[115,115)
+  glue word w=257su x=1 st=257su src r13 @[114,115)
   box Ideo "不" w=1025su wt=0.6 r14 @[115,118)
   glue inter w=0su x=0.6 st=154su r14 @[115,118)
   box Ideo "在" w=1025su wt=0.6 r14 @[118,121)

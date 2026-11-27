@@ -38,10 +38,10 @@ doc @[565,1005) [base]
     para @[707,754) [base] role="caption" slot="caption"
       styled @[707,754) [BOLD] role="caption-label"
         text @[707,754) [BOLD] str="图 1："
-      text @[707,727) [base] str="A first figure, with " raw=0:0,21:20
+      text @[707,728) [base] str="A first figure, with "
       styled @[728,738) [BOLD]
         text @[729,737) [BOLD] str="emphasis"
-      text @[739,754) [base] str=" in its caption." raw=0:0,1:0
+      text @[738,754) [base] str=" in its caption."
   table @[765,823) [base] cols=2 label="tbl-b"
     trow @[765,823) [base]
       tcell @[765,823) [base]

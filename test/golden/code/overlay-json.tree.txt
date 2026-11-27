@@ -4,10 +4,10 @@ doc @[0,664) [base]
   codeblock @[130,224) [CODEx0.85] lang="json" overlays="noweb"
     text @[159,220) [CODEx0.85] str="<<config>>=\n{\"name\": \"<<the name>>\", \"n\": 1, <<more fields>>}"
   para @[226,341) [base]
-    text @[226,298) [base] str="A rule turns it on for every JSON block; a CJK name keeps its bytes, and " raw=0:0,73:72
+    text @[226,299) [base] str="A rule turns it on for every JSON block; a CJK name keeps its bytes, and "
     code @[299,303) [CODEx0.85]
       text @[299,303) [CODEx0.85] str="<<"
-    text @[304,341) [base] str=" with no close on its line stays code:" raw=0:0,1:0
+    text @[303,341) [base] str=" with no close on its line stays code:"
   codeblock @[424,477) [CODEx0.85] lang="json"
     text @[432,473) [CODEx0.85] str="<<定义>>+=\n{\"a\": [1, 2], \"b\": \"x << y\"}"
   para @[479,548) [base]

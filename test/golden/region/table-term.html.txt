@@ -15,6 +15,6 @@
 <div class="tsr-rule" style="top:115.188px;left:0px;width:300px"></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="194" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="21" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-gizmo" data-s="4">gizmo</a><span class="tsr-r" data-s="11"> in </span><a class="tsr-r tsr-cjk" href="#tsr-parts" data-s="14">表</a><a class="tsr-r" href="#tsr-parts" data-s="14"> 1</a><span class="tsr-r" data-s="20">.</span></div>
+<div class="tsr-line" data-s="0" data-e="21" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="#tsr-gizmo" data-s="4">gizmo</a><span class="tsr-r" data-s="10"> in </span><a class="tsr-r tsr-cjk" href="#tsr-parts" data-s="14">表</a><a class="tsr-r" href="#tsr-parts" data-s="14"> 1</a><span class="tsr-r" data-s="20">.</span></div>
 </div>
 </div>

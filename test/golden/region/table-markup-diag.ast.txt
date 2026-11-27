@@ -3,9 +3,9 @@ doc @[0,80)
     para @[17,71)
       styled @[17,24) marker=*
         text @[18,23) str="a | b"
-      text @[25,28) str=" | c\n"
+      text @[24,29) str=" | c\n"
       code @[29,36) str="x | y"
-      text @[37,49) str=" | | literal\n"
+      text @[36,50) str=" | | literal\n"
       styled @[50,67) marker=*
         text @[51,66) str="a line\ncrossing"
-      text @[68,71) str=" | d"
+      text @[67,71) str=" | d"

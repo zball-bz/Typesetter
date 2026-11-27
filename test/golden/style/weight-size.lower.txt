@@ -1,17 +1,17 @@
 lower v2 abi c879abf3 docEnd 272 holes 0 module none
 block 0 content [0,271) user framed
   CALL para [0,271)
-    TEXT "Both pages show what was measured (plan P3-23): a " [0,49) raw=0:0,50:49
+    TEXT "Both pages show what was measured (plan P3-23): a " [0,50)
     PCALL style [50,81)({"weight":600})
       TEXT "semibold" [72,80)
-    TEXT " and a " [82,87) raw=0:0,1:0,7:5
+    TEXT " and a " [81,88)
     PCALL style [88,116)({"weight":300})
       TEXT "light" [110,115)
-    TEXT " run keep their weights, and a " [117,146) raw=0:0,1:0,31:29
+    TEXT " run keep their weights, and a " [116,147)
     PCALL style [147,179)({"size":"0.8em"})
       TEXT "smaller" [171,178)
-    TEXT " run and a " [180,189) raw=0:0,1:0,11:9
+    TEXT " run and a " [179,190)
     PCALL style [190,249)({"sizePx":20})
       PCALL style [211,248)({"size":"50%"})
         TEXT "half of twenty" [233,247)
-    TEXT " run keep their sizes." [250,271) raw=0:0,1:0
+    TEXT " run keep their sizes." [249,271)

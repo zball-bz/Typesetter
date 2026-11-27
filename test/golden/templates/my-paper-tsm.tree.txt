@@ -26,10 +26,10 @@ doc @[0,118) [base]
   heading @[120,129) [BOLDx1.35] level=2 label="h-1.1"
     text @[123,129) [BOLDx1.35] str="引言"
   para @[131,246) [base]
-    text @[131,164) [base] str="第一段正文包含行内公式 " raw=0:0,34:33
+    text @[131,165) [base] str="第一段正文包含行内公式 "
     mathinline @[165,182) [base]
       mathsrc @[166,181) [base] src="a^2 + b^2 = c^2"
-    text @[183,192) [base] str=" 与脚注" raw=0:0,1:0
+    text @[182,192) [base] str=" 与脚注"
     ref @[192,243) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[192,243) [SUPx0.70] str="1"
     text @[243,246) [base] str="。"
@@ -41,7 +41,7 @@ doc @[0,118) [base]
   heading @[355,370) [BOLDx1.35] level=2 label="h-1.2"
     text @[358,370) [BOLDx1.35] str="数学推导"
   para @[372,418) [base]
-    text @[372,378) [base] str="参考 " raw=0:0,7:6
+    text @[372,379) [base] str="参考 "
     ref @[379,388) [base] target="thm-pyth"
       text @[379,388) [base] str="定理1.1"
     text @[388,418) [base] str="，展示块级求积公式："
@@ -50,7 +50,7 @@ doc @[0,118) [base]
     seq @[420,467) [base] slot="tag" syn="eqno" copy="omit"
       text @[420,467) [base] str="(1)"
   para @[469,486) [base]
-    text @[469,475) [base] str="参见 " raw=0:0,7:6
+    text @[469,476) [base] str="参见 "
     ref @[476,483) [base] target="eq-sum"
       text @[476,483) [base] str="式 (1)"
     text @[483,486) [base] str="。"

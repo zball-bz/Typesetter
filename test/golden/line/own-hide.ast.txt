@@ -2,11 +2,11 @@ doc @[0,360)
   para @[0,113)
     text @[0,25) str="A comment opened mid-line"
     comment @[26,86) body=" hides what follows\n= not a heading\n- not a list item\n"
-    text @[87,113) str=" and the paragraph goes on."
+    text @[25,113) str=" and the paragraph goes on."
   para @[115,147)
-    text @[115,126) str="A code span "
+    text @[115,127) str="A code span "
     code @[127,132) str="%--"
-    text @[133,147) str=" hides nothing:"
+    text @[132,147) str=" hides nothing:"
   heading @[148,171) level=1
     text @[150,171) str="This heading survives"
   para @[173,198)
@@ -25,6 +25,6 @@ doc @[0,360)
   heading @[268,299) level=1
     text @[270,299) str="The heading after it survives"
   para @[301,359)
-    text @[301,307) str="A call "
+    text @[301,308) str="A call "
     splice @[308,346) expr="strong(text(\"left\" +\n- 1 + \" right\"))"
-    text @[347,359) str=" spans lines."
+    text @[346,359) str=" spans lines."

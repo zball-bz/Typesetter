@@ -16,7 +16,7 @@ top pid=0 units=1
   box Alpha "blank" w=2561su r0 @[56,61)
   glue word w=257su x=1 st=257su kern="k l" src r0 @[61,62)
   box Alpha "lines:" w=3073su r0 @[62,68)
-  glue word w=257su x=1 st=257su kern=": 3" src r0 @[68,68)
+  glue word w=257su x=1 st=257su kern=": 3" src r0 @[68,69)
   box Digit "3" w=513su r0 @[69,77)
   box Infix "." w=513su r0 @[77,78)
   run r0 plain

@@ -8,10 +8,10 @@ doc @[181,832) [base]
   codeblock @[332,382) [CODEx0.85] lang="js" lineNo=1 label="code1"
     text @[368,378) [CODEx0.85] str="let x = 1;"
   para @[384,456) [base]
-    text @[384,401) [base] str="An inline formula " raw=0:0,18:17
+    text @[384,402) [base] str="An inline formula "
     mathinline @[402,416) [base]
       mathsrc @[403,406) [base] src="x^2"
-    text @[417,456) [base] str=" keeps no label; a display formula does:" raw=0:0,1:0
+    text @[416,456) [base] str=" keeps no label; a display formula does:"
   mathblock @[458,477) [base] label="emc"
     mathsrc @[460,469) [base] src="E = m c^2"
     seq @[458,477) [base] slot="tag" syn="eqno" copy="omit"
@@ -20,25 +20,25 @@ doc @[181,832) [base]
     para @[479,557) [base]
       text @[512,556) [base] str="A named argument list is one options object."
   para @[559,645) [base]
-    text @[559,570) [base] str="References: " raw=0:0,12:11
+    text @[559,571) [base] str="References: "
     ref @[571,574) [base] target="b1"
       text @[571,574) [base] str="b1"
-    text @[574,575) [base] str=", " raw=0:0,2:1
+    text @[574,576) [base] str=", "
     ref @[576,579) [base] target="a1"
       text @[576,579) [base] str="a1"
-    text @[579,580) [base] str=", " raw=0:0,2:1
+    text @[579,581) [base] str=", "
     ref @[581,587) [base] target="code1"
       text @[581,587) [base] str="code1"
-    text @[587,588) [base] str=", " raw=0:0,2:1
+    text @[587,589) [base] str=", "
     ref @[589,593) [base] target="emc"
       text @[589,593) [base] str="式 (1)"
-    text @[593,594) [base] str=", " raw=0:0,2:1
+    text @[593,595) [base] str=", "
     ref @[595,598) [base] target="c1"
       text @[595,598) [base] str="c1"
-    text @[599,602) [base] str=" and " raw=0:0,1:0,5:3
+    text @[598,603) [base] str=" and "
     ref @[603,613) [base] target="sec:intro"
       text @[603,613) [base] str="§1"
-    text @[613,633) [base] str=". With a supplement: " raw=0:0,21:20
+    text @[613,634) [base] str=". With a supplement: "
     ref @[634,644) [base] target="emc"
       text @[639,643) [base] str="p. 5"
       text @[634,644) [base] str=" (1)"
@@ -48,7 +48,7 @@ doc @[181,832) [base]
   para @[675,738) [base]
     text @[675,738) [base] str="A paragraph ending in something label-like <looks-like-a-label>"
   para @[740,784) [base]
-    text @[740,756) [base] str="Mixed arguments: " raw=0:0,17:16
+    text @[740,757) [base] str="Mixed arguments: "
     error @[757,783) [CODE] message="named and positional arguments mixed: name every one, card(label: \"x\", name: 3)" code="mixed-args"
     text @[783,784) [base] str="."
-  error @[786,832) [CODE] message="region arguments must be named (key: value): write #!aside(cols: cols)" code="header-positional"
+  error @[786,832) [CODE] message="ReferenceError: cols is not defined" code="script-error"

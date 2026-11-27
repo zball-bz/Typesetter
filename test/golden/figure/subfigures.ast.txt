@@ -11,10 +11,10 @@ doc @[0,545)
     para @[475,498)
       text @[475,498) str="Two views of one thing."
   para @[509,544)
-    text @[509,512) str="See "
+    text @[509,513) str="See "
     ref @[513,519) target="fig-a"
-    text @[520,523) str=" and "
+    text @[519,524) str=" and "
     ref @[524,530) target="fig-b"
-    text @[531,533) str=" of "
+    text @[530,534) str=" of "
     ref @[534,543) target="fig-pair"
     text @[543,544) str="."

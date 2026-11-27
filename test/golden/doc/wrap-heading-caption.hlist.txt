@@ -118,7 +118,7 @@ top pid=2 units=1
   box Alpha "refers" w=3073su r0 @[309,315)
   glue word w=257su x=1 st=257su kern="s t" src r0 @[315,316)
   box Alpha "to" w=1025su r0 @[316,318)
-  glue word w=257su x=1 st=257su src r0 @[318,318)
+  glue word w=257su x=1 st=257su src r0 @[318,319)
   box Ideo "图" w=1025su wt=0.6 r1 @[319,328)
   pen 0 r1
   glue word w=257su x=1 st=257su src r2 @[319,328)

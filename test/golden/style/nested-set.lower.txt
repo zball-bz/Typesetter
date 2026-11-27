@@ -16,25 +16,25 @@ block 3 content [169,187)
 block 4 content [189,330) user framed async holes 1..2
   REGION async "aside" [189,330)
     CALL para [197,230)
-      TEXT "Before the rule, " [197,213) raw=0:0,17:16
+      TEXT "Before the rule, " [197,214)
       CALL code [214,220) text="code"
-      TEXT " is plain." [221,230) raw=0:0,1:0
+      TEXT " is plain." [220,230)
     FRAME [232,270) holes 1..2
       STMT 1
     CALL para [272,322)
-      TEXT "After it, " [272,281) raw=0:0,10:9
+      TEXT "After it, " [272,282)
       CALL code [282,288) text="code"
-      TEXT " is red, to the end of the region." [289,322) raw=0:0,1:0
+      TEXT " is red, to the end of the region." [288,322)
 block 5 content [332,372)
   CALL para [332,372)
-    TEXT "After the region, " [332,349) raw=0:0,18:17
+    TEXT "After the region, " [332,350)
     CALL code [350,356) text="code"
-    TEXT " is plain again." [357,372) raw=0:0,1:0
+    TEXT " is plain again." [356,372)
 block 6 content [374,485) user framed holes 2..3
   CALL list [374,485) ordered=false start=1
     CALL item [374,383)
       CALL para [376,383)
-        TEXT "one " [376,379) raw=0:0,4:3
+        TEXT "one " [376,380)
         CALL code [380,383) text="a"
     CALL item [384,466)
       CALL para [386,389)
@@ -43,9 +43,9 @@ block 6 content [374,485) user framed holes 2..3
         STMT 2
       CALL para [429,466)
         CALL code [429,432) text="b"
-        TEXT " is italic, to the end of the item" [433,466) raw=0:0,1:0
+        TEXT " is italic, to the end of the item" [432,466)
     CALL item [467,485)
       CALL para [469,485)
-        TEXT "three " [469,474) raw=0:0,6:5
+        TEXT "three " [469,475)
         CALL code [475,478) text="c"
-        TEXT " is not" [479,485) raw=0:0,1:0
+        TEXT " is not" [478,485)

@@ -1,6 +1,6 @@
-doc @[0,543) [base]
+doc @[0,545) [base]
   para @[0,126) [base]
-    text @[0,98) [base] str="Display lines one after the other are one equations block (plan P3-29, D-S11): their rows align at " raw=0:0,99:98
+    text @[0,99) [base] str="Display lines one after the other are one equations block (plan P3-29, D-S11): their rows align at "
     code @[99,102) [CODEx0.85]
       text @[99,102) [CODEx0.85] str="&"
     text @[102,126) [base] str=", each its own equation."
@@ -22,38 +22,38 @@ doc @[0,543) [base]
     mathsrc @[306,318) [base] src="&= (1 + x)^n"
     seq @[264,328) [base] slot="tag" syn="eqno" copy="omit"
       text @[264,328) [base] str="(3)"
-  para @[330,383) [base]
-    text @[330,342) [base] str="Rows without " raw=0:0,13:12
+  para @[330,364) [base]
+    text @[330,343) [base] str="Rows without "
     code @[343,346) [CODEx0.85]
       text @[343,346) [CODEx0.85] str="&"
-    text @[347,364) [base] str=" are centred each: " raw=0:0,1:0,19:17
-  mathblock @[365,374) [base]
-    mathsrc @[367,372) [base] src="a = 1"
-  para @[375,383) [base] cont=true
-    text @[375,383) [base] str=" follows." raw=0:0,1:0
-  equations @[385,416) [base]
-    mathblock @[385,398) [base]
-      mathsrc @[387,396) [base] src="a + b = c"
-    mathblock @[399,416) [base]
-      mathsrc @[401,414) [base] src="d = e - f + g"
-  equations @[486,507) [base]
-    mathblock @[486,507) [base] label="eq-u"
-      mathsrc @[486,507) [base] src="u &= v + w"
-      seq @[486,507) [base] slot="tag" syn="eqno" copy="omit"
-        text @[486,507) [base] str="(4)"
-    mathblock @[486,507) [base]
-      mathsrc @[486,507) [base] src="v &= 2 w"
-  para @[509,543) [base]
-    text @[509,512) [base] str="See " raw=0:0,4:3
-    ref @[513,516) [base] target="sq"
-      text @[513,516) [base] str="式 (1)"
-    text @[516,517) [base] str=", " raw=0:0,2:1
-    ref @[518,524) [base] target="bound"
-      text @[518,524) [base] str="式 (2)"
-    text @[524,525) [base] str=", " raw=0:0,2:1
-    ref @[526,532) [base] target="binom"
-      text @[526,532) [base] str="式 (3)"
-    text @[533,536) [base] str=" and " raw=0:0,1:0,5:3
-    ref @[537,542) [base] target="eq-u"
-      text @[537,542) [base] str="式 (4)"
-    text @[542,543) [base] str="."
+    text @[346,364) [base] str=" are centred each:"
+  mathblock @[366,375) [base]
+    mathsrc @[368,373) [base] src="a = 1"
+  para @[377,385) [base]
+    text @[377,385) [base] str="follows."
+  equations @[387,418) [base]
+    mathblock @[387,400) [base]
+      mathsrc @[389,398) [base] src="a + b = c"
+    mathblock @[401,418) [base]
+      mathsrc @[403,416) [base] src="d = e - f + g"
+  equations @[488,509) [base]
+    mathblock @[488,509) [base] label="eq-u"
+      mathsrc @[488,509) [base] src="u &= v + w"
+      seq @[488,509) [base] slot="tag" syn="eqno" copy="omit"
+        text @[488,509) [base] str="(4)"
+    mathblock @[488,509) [base]
+      mathsrc @[488,509) [base] src="v &= 2 w"
+  para @[511,545) [base]
+    text @[511,515) [base] str="See "
+    ref @[515,518) [base] target="sq"
+      text @[515,518) [base] str="式 (1)"
+    text @[518,520) [base] str=", "
+    ref @[520,526) [base] target="bound"
+      text @[520,526) [base] str="式 (2)"
+    text @[526,528) [base] str=", "
+    ref @[528,534) [base] target="binom"
+      text @[528,534) [base] str="式 (3)"
+    text @[534,539) [base] str=" and "
+    ref @[539,544) [base] target="eq-u"
+      text @[539,544) [base] str="式 (4)"
+    text @[544,545) [base] str="."

@@ -108,9 +108,14 @@ static void unitSpliceHead() {
   std::string body = "[code `a]b` here] tail";
   BracketMatcher bm(body);
   CHECK(bm.body(0) == 16);
+  // v2 currency guard already aborts `$5](u) and $` on space before '$', so IslandAware matches ']' directly;
+  // a real code span swallowing ']' still exercises the IslandAware -> Plain fallback.
   std::string price = "[price $5](u) and $x$";
   BracketMatcher pm(price);
-  CHECK(pm.match(0, BracketMatcher::IslandAware) < 0 && pm.match(0, BracketMatcher::Plain) == 9);
+  CHECK(pm.match(0, BracketMatcher::IslandAware) == 9 && pm.match(0, BracketMatcher::Plain) == 9);
+  std::string codeSwallow = "[code `a](u) and `x`";
+  BracketMatcher cm(codeSwallow);
+  CHECK(cm.match(0, BracketMatcher::IslandAware) < 0 && cm.match(0, BracketMatcher::Plain) == 8);
   std::string deep(20000, '[');
   BracketMatcher dm(deep);
   for (u32 k = 0; k < deep.size(); k++) CHECK(dm.body(k) < 0);  // linear: one scan
@@ -1275,10 +1280,10 @@ static void unitRawMaps(const fs::path& root) {
       if (n->kind != AstKind::Text) continue;
       texts++;
       std::string_view cooked = doc.strs.get(n->str);
-      std::string_view m = doc.strs.get(side<TextP>(n).rawmap);
+      const U32Slice rm = side<TextP>(n).rawmap;
       const std::string where = fs::relative(e.path(), root).string() + " @" + std::to_string(n->span.start);
       std::vector<std::pair<u32, u32>> pairs;
-      if (m.empty()) {
+      if (rm.empty()) {
         if (cooked.size() != n->span.end - n->span.start) {
           printf("FAIL raw map: %s: unmapped text is not its slice's length\n", where.c_str());
           failures++;
@@ -1287,14 +1292,7 @@ static void unitRawMaps(const fs::path& root) {
         pairs.push_back({0, 0});
       } else {
         mapped++;
-      }
-      for (size_t p = 0; p < m.size();) {
-        u32 c = 0, r = 0;
-        while (p < m.size() && m[p] != ':') c = c * 10 + (u32)(m[p++] - '0');
-        p++;
-        while (p < m.size() && m[p] != ',') r = r * 10 + (u32)(m[p++] - '0');
-        p++;
-        pairs.push_back({c, r});
+        for (u32 p = 0; p + 1 < rm.len; p += 2) pairs.push_back({rm[p], rm[p + 1]});
       }
       bool ok = !pairs.empty() && pairs[0].first == 0;
       size_t k = 0;
@@ -1308,10 +1306,11 @@ static void unitRawMaps(const fs::path& root) {
         if (c == ' ' || c == '\n') continue;  // blanks or a line join (a soft break, plan P2-10)
         if (raw < all.size() && all[raw] == c) continue;
         if (raw + 1 < all.size() && all[raw] == '\\' && all[raw + 1] == c) continue;
+        if (c == '$' && raw + 1 < all.size() && all[raw] == '$' && all[raw + 1] == '$') continue;
         ok = false;
       }
       if (!ok) {
-        printf("FAIL raw map: %s: map %.*s does not place \"%.*s\"\n", where.c_str(), (int)m.size(), m.data(),
+        printf("FAIL raw map: %s: map (len=%u) does not place \"%.*s\"\n", where.c_str(), rm.len,
                (int)cooked.size(), cooked.data());
         failures++;
       }
@@ -2164,7 +2163,7 @@ static void unitNestLimit() {
     return s + "\n";
   };
   const std::string srcs[] = {
-      rep(">", "", 100000),            // quotes: one per level
+      rep("> ", "", 100000),           // quotes: one per level (v2 requires space/tab/EOL after '>')
       rep("- ", "", 5000),             // list items
       rep("*_", "_*", 20000),          // inline pairs
       rep("#emph[", "]", 20000),       // content arguments
@@ -7215,6 +7214,209 @@ static void unitPhase3B(const fs::path& root) {
   }
 }
 
+// Phase 4 (Spec 01 §2–§6): comprehensive v2 syntax, Arena U32Slice/StrSlice,
+// O(N) coalesce, UTF-8 rawmap/seps sync, and lexical determinism checks.
+static void unitPhase4() {
+  auto compileSrc = [](std::string_view s) {
+    struct Out {
+      Doc doc;
+      std::string dump;
+      std::string json;
+      std::string low;
+    };
+    auto o = std::make_unique<Out>();
+    o->doc.compile(std::string(s));
+    o->dump = o->doc.product("ast");
+    o->json = o->doc.product("astjson");
+    o->low = o->doc.product("lower");
+    return o;
+  };
+  auto hasDiagCode = [](const DiagSink& d, std::string_view code) {
+    for (const auto& x : d.items) if (x.code == code) return true;
+    return false;
+  };
+
+  // §2.1 Quote `>` requires ASCII blank or EOL; `>100ms` and `>= 0` are prose
+  {
+    auto o = compileSrc(">100ms latency\n>= 0 is true\n\n> real quote\n>\n>\ttab quote\n");
+    CHECK(o->dump.find("quote") != std::string::npos);
+    CHECK(o->doc.ast->kids().size() == 2);
+    CHECK(o->doc.ast->kids()[0]->sugar == SugarId::para);
+    CHECK(o->doc.ast->kids()[1]->sugar == SugarId::quote);
+  }
+
+  // §2.2 CommonMark fence info backtick guard & closing indent <= 3
+  {
+    auto o = compileSrc("```a`b``` is code\n\n```js(lineNo: 1) <lbl>\nlet x = 1;\n   ```\n");
+    CHECK(o->doc.ast->kids().size() == 2);
+    CHECK(o->doc.ast->kids()[0]->sugar == SugarId::para);
+    CHECK(o->dump.find("code ") != std::string::npos && o->dump.find("str=\"a`b\"") != std::string::npos);
+    CHECK(o->doc.ast->kids()[1]->sugar == SugarId::fence);
+    CHECK(o->doc.strs.get(side<FenceP>(o->doc.ast->kids()[1]).lang) == "js");
+    CHECK(o->doc.strs.get(side<FenceP>(o->doc.ast->kids()[1]).label) == "lbl");
+    // 4-space indented closing fence does NOT close a col-0 fence
+    auto unclosed = compileSrc("```js\nlet a = 1;\n    ```\nlet b = 2;\n```\n");
+    CHECK(unclosed->doc.ast->kids().size() == 1);
+    CHECK(unclosed->doc.strs.get(unclosed->doc.ast->kids()[0]->str).find("let b = 2;") != std::string::npos);
+  }
+
+  // §2.3 Control-flow newlines (`#if (c)\n[`, `]\nelse [`, multiline `else if`) & indented chained body
+  {
+    auto o = compileSrc("#if (a)\n[yes]\nelse if (\n  b && c\n)\n[mid]\nelse\n[no]\n");
+    CHECK(o->doc.diags.items.empty());
+    CHECK(o->json.find("\"kind\":\"keyword\"") != std::string::npos);
+    CHECK(o->json.find("\"str\":\"if\"") != std::string::npos);
+    CHECK(o->json.find("\"head\":\"a\"") != std::string::npos);
+    CHECK(o->json.find("b && c") != std::string::npos);
+    // Indented list item containing chained `#if` / `else`
+    auto ind = compileSrc("- #if (ok) [\n    yes\n  ]\n  else [\n    no\n  ]\n");
+    CHECK(ind->doc.diags.items.empty());
+    CHECK(ind->json.find("\"kind\":\"keyword\"") != std::string::npos);
+    CHECK(ind->dump.find("\"yes\"") != std::string::npos);
+    CHECK(ind->dump.find("\"no\"") != std::string::npos);
+  }
+
+  // §3.1 Math `$` / `$$` / `\$` / `$$$x$` / `$$$$` / `$x$$y$` / `$ $` / currency / abort-on-first-invalid-closer / `$x$2` / `<eq>`
+  {
+    auto o1 = compileSrc("Price $$100 and \\$50 and $$$x$ and $$$$ and $x$$y$ and $ $.\n");
+    CHECK(o1->dump.find("src=\"x\"") != std::string::npos);
+    CHECK(o1->dump.find("src=\"y\"") != std::string::npos);
+    CHECK(o1->dump.find("Price $100 and $50 and $") != std::string::npos);
+    CHECK(o1->dump.find(" and $$ and ") != std::string::npos);
+    CHECK(o1->dump.find(" and $ $.") != std::string::npos);
+
+    auto o2 = compileSrc("Costs $5/mo or $50/yr. Costs $5 or $x$. Also $ 100 to $ 200 and $a$2.\n");
+    size_t pos = o2->dump.find("math @[");
+    CHECK(pos != std::string::npos);
+    CHECK(o2->dump.find("src=\"x\"") != std::string::npos);
+    CHECK(o2->dump.find("math @[", pos + 7) == std::string::npos);
+
+    // Standalone display math with arbitrary spaces/tabs before `<eq>` vs mid-paragraph `$ x $`
+    auto o3 = compileSrc("Mid $ x $ text.\n\n$ E = m c^2 $   \t<eq1>\n");
+    CHECK(o3->doc.ast->kids().size() == 2);
+    CHECK(o3->dump.find("Mid $ x $ text.") != std::string::npos);
+    CHECK(o3->dump.find("display=1 src=\"E = m c^2\" label=\"eq1\"") != std::string::npos);
+
+    // Consecutive standalone display math lines stay grouped in one equations para
+    auto o4 = compileSrc("Before.\n$ a = 1 $ <e1>\n$ b = 2 $ <e2>\nAfter.\n");
+    CHECK(o4->doc.ast->kids().size() == 3);
+    CHECK(o4->dump.find("display=1 src=\"a = 1\" label=\"e1\"") != std::string::npos);
+    CHECK(o4->dump.find("display=1 src=\"b = 2\" label=\"e2\"") != std::string::npos);
+
+    // Regression: truncated `#if` / `#if (a)` / `]\nelse` / `#if (!ok) [#{\n...\n] else if \n\n` at EOF must terminate in O(N)
+    for (const char* edge : {
+        "#if", "#if (a)", "#if (a)\n", "#if (a) [x]\nelse", "#if (a) [x]\nelse if",
+        "#if (!ok) [#{\n  Hidden.\n] else if \n\n(xs.len)\n"}) {
+      auto oe = compileSrc(edge);
+      CHECK(oe->doc.ast != nullptr);
+    }
+  }
+
+  // §3.2 Splice `#$`, removed `$` from SpliceCont, freed `;`, and complete `\` terminator table + math exemption
+  {
+    auto o1 = compileSrc("Root #$ and #$.meta and #n$x$ and #n; next.\n\nBare #$x stays prose.\n");
+    CHECK(o1->dump.find("expr=\"$\"") != std::string::npos);
+    CHECK(o1->dump.find("expr=\"$.meta\"") != std::string::npos);
+    CHECK(o1->dump.find("expr=\"n\"") != std::string::npos);
+    CHECK(o1->dump.find("src=\"x\"") != std::string::npos);
+    CHECK(o1->dump.find("\"; next.\"") != std::string::npos);
+    CHECK(o1->dump.find("expr=\"$x\"") == std::string::npos);
+    CHECK(o1->dump.find("Bare #$x stays prose.") != std::string::npos);
+
+    auto o2 = compileSrc("#n\\s #n\\2nd #n\\\\ #n\\(a) #n\\[a] #n\\.txt #n\\* #n\\\nline2 #n\\ 的 #n\\");
+    CHECK(o2->dump.find("\"s \"") != std::string::npos);
+    CHECK(o2->dump.find("\"2nd \"") != std::string::npos);
+    CHECK(o2->dump.find("\"\\\\ \"") != std::string::npos);
+    CHECK(o2->dump.find("\"(a) \"") != std::string::npos);
+    CHECK(o2->dump.find("\"[a] \"") != std::string::npos);
+    CHECK(o2->dump.find("\".txt \"") != std::string::npos);
+    CHECK(o2->dump.find("\"* \"") != std::string::npos);
+    CHECK(o2->dump.find("linebreak") != std::string::npos);
+    CHECK(o2->dump.find("\"\\\\ 的 \"") != std::string::npos);
+    CHECK(o2->dump.find("\"\\\\\"") != std::string::npos);
+
+    // Math exemption: `$#x\in S$` keeps `\in` inside math
+    auto o3 = compileSrc("$#x\\in S$\n");
+    CHECK(o3->dump.find("math @[") != std::string::npos);
+    CHECK(o3->dump.find("expr=\"x\"") != std::string::npos);
+    CHECK(o3->dump.find("\"\\\\in S\"") != std::string::npos);
+  }
+
+  // §3.3 Extended intraword emphasis, `*_bold italic_*`, non-LIFO closing, double-emphasis warning
+  {
+    auto o1 = compileSrc("snake_case vec<T>_ptr 2*3*4 (a+b)*c 2*(a+b) *_bold italic_* *call _init()*.\n");
+    CHECK(o1->dump.find("snake_case vec<T>_ptr 2*3*4 (a+b)*c 2*(a+b)") != std::string::npos);
+    CHECK(o1->dump.find("marker=*") != std::string::npos);
+    CHECK(o1->dump.find("marker=_") != std::string::npos);
+    CHECK(o1->dump.find("\"bold italic\"") != std::string::npos);
+    CHECK(o1->dump.find("\"call _init()\"") != std::string::npos);
+
+    auto o2 = compileSrc("Tight **bold** and __italic__ warn.\n");
+    CHECK(hasDiagCode(o2->doc.diags, "double-emphasis"));
+  }
+
+  // §3.4 `@[a\,b]` StrSlice targets, `@[bad space]` rejection, PrevIdent parity, trailingLabel backslash parity
+  {
+    auto o1 = compileSrc("See @[a\\,b] and @[x, y] and @[bad space] and foo#bar$x.\n\n= Title \\\\ <id1>\n\n= Title \\ <id2>\n");
+    CHECK(o1->json.find("\"targets\":[\"a,b\"]") != std::string::npos);
+    CHECK(o1->json.find("\"targets\":[\"x\",\"y\"]") != std::string::npos);
+    CHECK(o1->dump.find("@[bad space]") != std::string::npos);
+    CHECK(o1->dump.find("foo#bar") != std::string::npos);
+    CHECK(o1->json.find("\"level\":1,\"label\":\"id1\"") != std::string::npos);
+    CHECK(o1->json.find("\"label\":\"id2\"") == std::string::npos);
+  }
+
+  // §4.2 jsArgList pure shorthand/spread/mixed/comment-before-colon + jslex regex & `#[price $5]`
+  {
+    auto o1 = compileSrc("#!figure(src)\nCap\n#figure!\n\n#!figure(...opts)\nCap\n#figure!\n");
+    CHECK(!hasDiagCode(o1->doc.diags, "header-positional"));
+    CHECK(!hasDiagCode(o1->doc.diags, "mixed-args"));
+
+    auto o2 = compileSrc("#!aside(123)\nBody\n#aside!\n\n#f(a /* c */ : 1, b: 2)[hi]\n\n#f(a: 1, true)[bad]\n");
+    CHECK(hasDiagCode(o2->doc.diags, "header-positional"));
+    CHECK(hasDiagCode(o2->doc.diags, "mixed-args"));
+
+    CHECK(scanJs("(re.test(/\\)/) && /}/.test('}'))", 0, true).ok);
+    CHECK(scanJs("({ a: #[price $5], b: #[price $10] })", 0, true).ok);
+  }
+
+  // §5.1 Non-#!table region `|` removed; `#!table` `|` preserved as Arena U32Slice
+  {
+    auto o = compileSrc("#!aside\na | b\n#aside!\n\n#!table\nc | d\n#table!\n");
+    CHECK(o->doc.ast->kids().size() == 2);
+    const AstNode* asidePara = o->doc.ast->kids()[0]->kids()[0];
+    CHECK(side<TextP>(asidePara->kids()[0]).seps.empty());
+    const AstNode* tablePara = o->doc.ast->kids()[1]->kids()[0];
+    CHECK(side<TextP>(tablePara->kids()[0]).seps.len == 1);
+    CHECK(side<TextP>(tablePara->kids()[0]).seps[0] == 2);
+    CHECK(o->json.find("\"seps\":[2]") != std::string::npos);
+  }
+
+  // §6 O(N) coalesce on 2000 unclosed markers + UTF-8 rawmap/seps sync + keyword CRLF rawmap
+  {
+    std::string many;
+    many.reserve(4000);
+    for (int k = 0; k < 2000; k++) many += "*a ";
+    many += "\n";
+    auto o = compileSrc(many);
+    CHECK(o->doc.ast->kids().size() == 1);
+    CHECK(o->doc.ast->kids()[0]->kids().size() == 1);
+    CHECK(o->doc.ast->kids()[0]->kids()[0]->kind == AstKind::Text);
+
+    // Invalid UTF-8 byte before `|` inside `#!table` expands 1 byte -> 3 bytes U+FFFD;
+    // lower() must shift TextP::seps and TextP::rawmap in sync!
+    // Cooked "A\xEF\xBF\xBDB | C": '|' is at cooked byte 6 (1+3+1+1), raw byte 4 (1+1+1+1).
+    std::string badUtf8 = "#!table\nA\xFF" "B | C\n#table!\n";
+    auto oU = compileSrc(badUtf8);
+    CHECK(oU->low.find("seps=6") != std::string::npos);
+    CHECK(oU->low.find("raw=0:0,4:2") != std::string::npos);
+
+    // Keyword CRLF edge whitespace node keeps accurate rawmap
+    auto oKw = compileSrc("#if (true) [\r\n  hi\r\n]\r\n");
+    CHECK(oKw->doc.diags.items.empty());
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -7258,6 +7460,7 @@ int main(int argc, char** argv) {
   unitPhase3AContent(fs::path(root));
   unitPhase3AMath(fs::path(root));
   unitPhase3B(fs::path(root));
+  unitPhase4();
 
   if (root.empty()) {
     printf("%s\n", failures ? "UNIT FAILURES" : "unit ok (no fixture root given)");

@@ -4,18 +4,18 @@ block 0 content [0,110)
     TEXT "A back-of-book index (plan P3-13): entries anywhere, a key with several occurrences, sorted by their sort key." [0,110)
 block 1 content [112,261) user framed
   CALL para [112,261)
-    TEXT "A " [112,113) raw=0:0,2:1
+    TEXT "A " [112,114)
     PCALL entry [114,160)({"role":"index","key":"monad"})
       CALL strong [152,159)
         TEXT "monad" [153,158)
-    TEXT "monad is a monoid in endofunctors; the " [160,198) raw=0:0,39:38
+    TEXT "monad is a monoid in endofunctors; the " [160,199)
     PCALL entry [199,235)({"role":"index","key":"zeta"})
     TEXT "zeta function comes later." [235,261)
 block 2 content [263,436) user framed
   CALL para [263,436)
-    TEXT "Every " [263,268) raw=0:0,6:5
+    TEXT "Every " [263,269)
     PCALL entry [269,328)({"role":"index","key":"functor","sortKey":"functor"})
-    TEXT "functor preserves composition, and a " [328,364) raw=0:0,37:36
+    TEXT "functor preserves composition, and a " [328,365)
     PCALL entry [365,402)({"role":"index","key":"monad"})
     TEXT "monad is a functor with structure." [402,436)
 block 3 content [438,522) user framed

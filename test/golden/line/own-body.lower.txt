@@ -16,10 +16,10 @@ block 1 content [38,140) user framed holes 1..2
             CALL para [64,76)
               TEXT "second point" [64,76)
         CALL para [78,138)
-          TEXT "A paragraph after a blank line, with a " [78,116) raw=0:0,39:38
+          TEXT "A paragraph after a blank line, with a " [78,117)
           PCALL strong [117,132)
             TEXT "nested" [125,131)
-          TEXT " call." [133,138) raw=0:0,1:0
+          TEXT " call." [132,138)
 block 2 content [142,296) user framed holes 2..3
   CALL para [142,296)
     HOLE 2 [142,296)
@@ -43,7 +43,7 @@ block 3 content [298,391)
         CALL item [349,365)
           CALL para [351,365)
             TEXT "a listed point" [351,365)
-    TEXT " continues the sentence." [368,391) raw=0:0,1:0
+    TEXT " continues the sentence." [367,391)
 block 4 content [393,436) user framed
   CALL para [393,436)
     PCALL quote [393,436)

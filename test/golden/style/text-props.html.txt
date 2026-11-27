@@ -9,18 +9,18 @@
 <div class="tsr-line" data-s="91" data-e="130" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="91">and more words after it to wrap around.</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="273" style="position:relative;height:48px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="49" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:-1.333px"><span class="tsr-r tsr-pre" data-s="0" style="word-spacing:0">keep   these    spaces</span><span class="tsr-r" data-s="29"> as written; outside,</span></div>
+<div class="tsr-line" data-s="0" data-e="49" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:-1.333px"><span class="tsr-r tsr-pre" data-s="0" style="word-spacing:0">keep   these    spaces</span><span class="tsr-r" data-s="28"> as written; outside,</span></div>
 <div class="tsr-line" data-s="50" data-e="79" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="50">these spaces collapse.</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="388" style="position:relative;height:96px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="15" data-join="space" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">extraordinarily</span></div>
-<div class="tsr-line" data-s="16" data-e="53" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:10px"><span class="tsr-r" data-s="16">antidisestablishmentarianism</span><span class="tsr-r" data-s="46"> next to</span></div>
+<div class="tsr-line" data-s="16" data-e="53" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:10px"><span class="tsr-r" data-s="16">antidisestablishmentarianism</span><span class="tsr-r" data-s="45"> next to</span></div>
 <div class="tsr-line" data-s="54" data-e="89" data-join="none" style="top:48px;left:0px;width:300px;word-spacing:16px"><span class="tsr-r" data-s="54">extraordinarily antidisestablishmen</span><span class="tsr-r" data-syn="hyphen">-</span></div>
 <div class="tsr-line" data-s="89" data-e="99" style="top:72px;left:0px;width:300px"><span class="tsr-r" data-s="89">tarianism.</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="489" style="position:relative;height:72px">
 <div class="tsr-line" data-s="0" data-e="98" data-join="space" data-overfull="1" style="top:0px;left:0px;width:300px;word-spacing:-1.48px"><span class="tsr-r" data-s="0">See </span><a class="tsr-r" href="https://example.com/a/very/long/path/that/stays/whole" data-s="45">https://example.com/a/very/long/path/that/stays/whole</a></div>
 <div class="tsr-line" data-s="100" data-e="138" data-join="none" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="100">beside </span><a class="tsr-r" href="https://example.com/a/very/long/path/that/may/break" data-s="107">https://example.com/a/very/long</a></div>
-<div class="tsr-line" data-s="138" data-e="164" style="top:48px;left:0px;width:300px"><a class="tsr-r" href="https://example.com/a/very/long/path/that/may/break" data-s="138">/path/that/may/break</a><span class="tsr-r" data-s="159"> here.</span></div>
+<div class="tsr-line" data-s="138" data-e="164" style="top:48px;left:0px;width:300px"><a class="tsr-r" href="https://example.com/a/very/long/path/that/may/break" data-s="138">/path/that/may/break</a><span class="tsr-r" data-s="158"> here.</span></div>
 </div>
 </div>

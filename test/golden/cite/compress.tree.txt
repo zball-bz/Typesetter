@@ -1,6 +1,6 @@
 doc @[0,216) [base]
   para @[0,168) [base]
-    text @[0,37) [base] str="Three consecutive citations compress: " raw=0:0,38:37
+    text @[0,38) [base] str="Three consecutive citations compress: "
     ref @[38,63) [base] target="kp81, liang83, knuth84"
       text @[38,63) [base] str="["
       link @[38,63) [base] target="bib-kp81"
@@ -9,7 +9,7 @@ doc @[0,216) [base]
       link @[38,63) [base] target="bib-knuth84"
         text @[38,63) [base] str="3"
       text @[38,63) [base] str="]"
-    text @[63,100) [base] str="; a locator reads inside the bracket: " raw=0:0,38:37
+    text @[63,101) [base] str="; a locator reads inside the bracket: "
     ref @[101,112) [base] target="kp81"
       text @[101,112) [base] str="["
       link @[101,112) [base] target="bib-kp81"
@@ -17,7 +17,7 @@ doc @[0,216) [base]
       text @[101,112) [base] str=", "
       text @[107,111) [base] str="p. 5"
       text @[101,112) [base] str="]"
-    text @[112,140) [base] str=", and a group takes one too: " raw=0:0,29:28
+    text @[112,141) [base] str=", and a group takes one too: "
     ref @[141,167) [base] target="liang83, knuth84"
       text @[141,167) [base] str="["
       link @[141,167) [base] target="bib-liang83"

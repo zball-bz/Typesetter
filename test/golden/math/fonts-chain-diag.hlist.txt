@@ -25,7 +25,7 @@ top pid=0 units=1
   glue objspace w=284su x=0 r7 @[18,44)
   box object o0 math part=3 asc=723su desc=5su w=1135su r8 @[18,44)
   pen 0 r8
-  glue word w=257su x=1 st=257su src r9 @[45,45)
+  glue word w=257su x=1 st=257su src r9 @[44,45)
   box Ideo "的" w=1025su wt=0.6 r10 @[45,48)
   pen 0 r10
   glue word w=257su x=1 st=257su src r11 @[48,49)
@@ -82,10 +82,10 @@ top pid=0 units=1
   glue inter w=0su x=0.6 st=154su r20 @[130,133)
   box Ideo "的" w=1025su wt=0.6 r20 @[133,136)
   pen 0 r20
-  glue word w=257su x=1 st=257su src r21 @[136,136)
+  glue word w=257su x=1 st=257su src r21 @[136,137)
   box object o1 math part=0 asc=717su desc=154su "中" w=1024su r22 @[137,142)
   pen 0 r22
-  glue word w=257su x=1 st=257su src r23 @[143,143)
+  glue word w=257su x=1 st=257su src r23 @[142,143)
   box Ideo "仍" w=1025su wt=0.6 r24 @[143,146)
   glue inter w=0su x=0.6 st=154su r24 @[143,146)
   box Ideo "是" w=1025su wt=0.6 r24 @[146,149)

@@ -15,8 +15,8 @@ block 5 content [431,485) async
   FENCE async "plot" body="<svg width=\"10em\" viewBox=\"0 0 4 3\"></svg>" at=[439,481) lines=null [431,485)
 block 6 content [487,672) user framed
   CALL para [487,672)
-    TEXT "Inline, a box " [487,500) raw=0:0,14:13
+    TEXT "Inline, a box " [487,501)
     PCALL raw [501,569)("<b>wide inline text that wraps</b>", {"w":60,"measure":"host"})
-    TEXT " sits on its measured baseline; one " [570,604) raw=0:0,1:0,36:34
+    TEXT " sits on its measured baseline; one " [569,605)
     PCALL raw [605,640)("<i>x</i>", {"measure":"host"})
-    TEXT " without a width keeps its size." [641,672) raw=0:0,1:0
+    TEXT " without a width keeps its size." [640,672)

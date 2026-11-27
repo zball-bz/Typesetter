@@ -1,12 +1,12 @@
 // GENERATED from engine/src/syntax/syntax.def by tools/gen-syntax.mjs — do not edit.
-export const SYNTAX_VERSION = 6;
+export const SYNTAX_VERSION = 7;
 export const TOKEN_TAGS = Object.freeze(["keyword","string","number","comment","function","type","constant","variable","operator","punctuation","property","attribute","label","embedded"]);
 // (plan P3-35) the whole table, as syntax.gen.json holds it (the printer, escapeTsm)
 export const SYNTAX = Object.freeze({
- "version": 6,
+ "version": 7,
  "classes": {
-  "SpliceHead": "A-Za-z_$",
-  "SpliceCont": "A-Za-z0-9_$",
+  "SpliceHead": "A-Za-z_",
+  "SpliceCont": "A-Za-z0-9_",
   "IdStart": "A-Za-z_",
   "IdCont": "A-Za-z0-9_",
   "IdJoin": "-.:",
@@ -30,7 +30,7 @@ export const SYNTAX = Object.freeze({
    "open": "$",
    "close": "$",
    "body": "Verbatim",
-   "params": "esc=$ pad=Display",
+   "params": "esc=$,$$ pad=Display currency-guard",
    "guard": "-",
    "prec": "Island",
    "slot": "math",
@@ -245,6 +245,9 @@ export const SYNTAX = Object.freeze({
    "slot": "para"
   }
  ],
+ "cellsRegions": [
+  "table"
+ ],
  "keywords": [
   {
    "keyword": "if",
@@ -399,7 +402,7 @@ export const SYNTAX = Object.freeze({
     ],
     [
      "lines",
-     "str"
+     "u32s"
     ],
     [
      "info",
@@ -458,7 +461,12 @@ export const SYNTAX = Object.freeze({
   {
    "id": "ref",
    "form": "Inline",
-   "payload": []
+   "payload": [
+    [
+     "targets",
+     "strs"
+    ]
+   ]
   },
   {
    "id": "linebreak",

@@ -28,16 +28,16 @@ block 3 content [365,582) async
       TEXT "Two views of one thing." [550,573)
 block 4 content [584,663)
   CALL para [584,663)
-    TEXT "See " [584,587) raw=0:0,4:3
+    TEXT "See " [584,588)
     CALL ref [588,596) target="fig-tab"
-    TEXT " (and " [597,601) raw=0:0,1:0,6:4
+    TEXT " (and " [596,602)
     CALL ref [602,609) target="tab-in"
-    TEXT ", its table), " [609,622) raw=0:0,14:13
+    TEXT ", its table), " [609,623)
     CALL ref [623,632) target="fig-kept"
-    TEXT ", " [632,633) raw=0:0,2:1
+    TEXT ", " [632,634)
     CALL ref [634,643) target="fig-pair"
-    TEXT ", " [643,644) raw=0:0,2:1
+    TEXT ", " [643,645)
     CALL ref [645,651) target="fig-a"
-    TEXT " and " [652,655) raw=0:0,1:0,5:3
+    TEXT " and " [651,656)
     CALL ref [656,662) target="fig-b"
     TEXT "." [662,663)

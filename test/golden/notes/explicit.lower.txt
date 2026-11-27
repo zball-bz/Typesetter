@@ -7,12 +7,12 @@ block 1 content [22,119)
     TEXT "First note here" [22,37)
     CALL note [37,44)
       TEXT "One." [39,43)
-    TEXT " and another" [45,56) raw=0:0,1:0
+    TEXT " and another" [44,56)
     CALL note [56,89)
-      TEXT "Two, with a reference to " [58,82) raw=0:0,25:24
+      TEXT "Two, with a reference to " [58,83)
       CALL ref [83,87) target="top"
       TEXT "." [87,88)
-    TEXT " before the section is placed." [90,119) raw=0:0,1:0
+    TEXT " before the section is placed." [89,119)
 block 2 content [121,129) user framed
   CALL para [121,129)
     PCALL notes [121,129)

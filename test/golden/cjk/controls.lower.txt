@@ -6,15 +6,15 @@ piece 3 hole 3 js [137,166)
 piece 4 hole 4 js [168,183)
 block 0 content [0,197) user framed holes 0..4
   CALL para [0,197)
-    TEXT "Stretch " [0,7) raw=0:0,8:7
+    TEXT "Stretch " [0,8)
     HOLE 0 [8,19)
-    TEXT " and " [20,23) raw=0:0,1:0,5:3
+    TEXT " and " [19,24)
     HOLE 1 [24,34)
-    TEXT " never break; a long " [35,54) raw=0:0,1:0,21:19
+    TEXT " never break; a long " [34,55)
     HOLE 2 [55,100)
-    TEXT " breaks at its zero-width spaces; " [101,133) raw=0:0,1:0,34:32
+    TEXT " breaks at its zero-width spaces; " [100,134)
     HOLE 3 [134,160)
-    TEXT " hyphenates at its soft hyphens only." [161,197) raw=0:0,1:0
+    TEXT " hyphenates at its soft hyphens only." [160,197)
 block 1 content [199,261) user framed holes 4..5
   CALL para [199,261)
     TEXT "中文" [199,205)

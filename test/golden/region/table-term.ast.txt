@@ -3,16 +3,16 @@ doc @[0,216)
     text @[0,80) str="A term defined inside a table cell keeps its anchor, so a reference to it lands."
   region @[82,192) name="table"
     para @[115,184)
-      text @[115,133) str="Part | Note\nGear | "
+      text @[115,134) str="Part | Note\nGear | "
       splice @[134,173) expr="term"
         arg @[140,145)
           text @[140,145) str="gizmo"
         arg @[147,172)
           text @[147,172) str="a small mechanical device"
-      text @[174,184) str=" in the box"
+      text @[173,184) str=" in the box"
   para @[194,215)
-    text @[194,197) str="See "
+    text @[194,198) str="See "
     ref @[198,204) target="gizmo"
-    text @[205,207) str=" in "
+    text @[204,208) str=" in "
     ref @[208,214) target="parts"
     text @[214,215) str="."

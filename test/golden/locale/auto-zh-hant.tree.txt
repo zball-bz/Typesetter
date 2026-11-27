@@ -14,10 +14,10 @@ doc @[0,325) [base]
     seq @[268,294) [base] slot="tag" syn="eqno" copy="omit"
       text @[268,294) [base] str="(1)"
   para @[296,325) [base]
-    text @[296,305) [base] str="請參見 " raw=0:0,10:9
+    text @[296,306) [base] str="請參見 "
     ref @[306,312) [base] target="fig-a"
       text @[306,312) [base] str="圖 1"
-    text @[313,316) [base] str=" 與 " raw=0:0,1:0,5:3
+    text @[312,317) [base] str=" 與 "
     ref @[317,322) [base] target="eq-a"
       text @[317,322) [base] str="式 (1)"
     text @[322,325) [base] str="。"

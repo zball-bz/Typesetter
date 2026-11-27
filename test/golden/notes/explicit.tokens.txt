@@ -4,7 +4,7 @@
 [39,43) attribute "One."
 [43,44) attribute "]"
 [56,58) attribute "^["
-[58,82) attribute "Two, with a reference to"
+[58,83) attribute "Two, with a reference to "
 [83,87) constant "@top"
 [87,88) attribute "."
 [88,89) attribute "]"

@@ -13,15 +13,15 @@
 </div>
 <div class="tsr-para" data-pid="3" data-s0="127" style="position:relative;height:48px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="6" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:4.114px"><span class="tsr-r tsr-code tsr-err" title="#while needs (…) and a body: #while (condition) [ … ]" data-syn="error">⚠ #while needs (…) and a body: #while</span></div>
-<div class="tsr-line" data-s="0" data-e="27" style="top:24px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="#while needs (…) and a body: #while (condition) [ … ]" data-syn="error">(condition) [ … ]</span><span class="tsr-r" data-s="7"> (( [ broken head ]</span></div>
+<div class="tsr-line" data-s="0" data-e="27" style="top:24px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="#while needs (…) and a body: #while (condition) [ … ]" data-syn="error">(condition) [ … ]</span><span class="tsr-r" data-s="6"> (( [ broken head ]</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="156" style="position:relative;height:48px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="3" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:2.1px"><span class="tsr-r tsr-code tsr-err" title="#if needs (…) and a body: #if (condition) [ … ]" data-syn="error">⚠ #if needs (…) and a body: #if (condi</span><span class="tsr-r tsr-code tsr-err" title="#if needs (…) and a body: #if (condition) [ … ]" data-syn="hyphen">-</span></div>
-<div class="tsr-line" data-s="0" data-e="18" style="top:24px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="#if needs (…) and a body: #if (condition) [ … ]" data-syn="error">tion) [ … ]</span><span class="tsr-r" data-s="4"> [no condition]</span></div>
+<div class="tsr-line" data-s="0" data-e="18" style="top:24px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="#if needs (…) and a body: #if (condition) [ … ]" data-syn="error">tion) [ … ]</span><span class="tsr-r" data-s="3"> [no condition]</span></div>
 </div>
 <div class="tsr-para" data-pid="5" data-s0="176" style="position:relative;height:48px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="5" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:0.08px"><span class="tsr-r tsr-code tsr-err" title="#else follows a body: #if (c) [ … ] else [ … ]" data-syn="error">⚠ #else follows a body: #if (c) [ … ] else</span></div>
-<div class="tsr-line" data-s="0" data-e="14" style="top:24px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="#else follows a body: #if (c) [ … ] else [ … ]" data-syn="error">[ … ]</span><span class="tsr-r" data-s="6"> [orphan]</span></div>
+<div class="tsr-line" data-s="0" data-e="14" style="top:24px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="#else follows a body: #if (c) [ … ] else [ … ]" data-syn="error">[ … ]</span><span class="tsr-r" data-s="5"> [orphan]</span></div>
 </div>
 <div class="tsr-para" data-pid="6" data-s0="194" style="position:relative;height:54.391px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="19" data-join="para" style="top:0px;left:24px;width:276px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><span class="tsr-r" data-s="0">a nested style push</span></div>

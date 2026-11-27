@@ -7,4 +7,4 @@ block 0 content [0,148) user framed
     TEXT "然后离开。" [69,84)
     PCALL style [84,114)({"lang":"zh"})
       TEXT "“OK”" [105,113)
-    TEXT " 不在中文旁边也是全角。" [115,148) raw=0:0,1:0
+    TEXT " 不在中文旁边也是全角。" [114,148)

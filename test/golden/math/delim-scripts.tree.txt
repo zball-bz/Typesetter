@@ -1,39 +1,39 @@
 doc @[0,476) [base]
   para @[0,437) [base]
-    text @[0,142) [base] str="A matched pair takes the size its content's core needs, and its scripts grow it by one size at most, when their reach is nearer the next size: " raw=0:0,143:142
+    text @[0,143) [base] str="A matched pair takes the size its content's core needs, and its scripts grow it by one size at most, when their reach is nearer the next size: "
     mathinline @[143,150) [base]
       mathsrc @[144,149) [base] src="(n^2)"
-    text @[150,151) [base] str=", " raw=0:0,2:1
+    text @[150,152) [base] str=", "
     mathinline @[152,169) [base]
       mathsrc @[153,168) [base] src="(x_i^2 + y_i^2)"
-    text @[169,170) [base] str=", " raw=0:0,2:1
+    text @[169,171) [base] str=", "
     mathinline @[171,182) [base]
       mathsrc @[172,181) [base] src="(e^(x^2))"
-    text @[183,186) [base] str=" and " raw=0:0,1:0,5:3
+    text @[182,187) [base] str=" and "
     mathinline @[187,198) [base]
       mathsrc @[188,197) [base] src="((x+1)^2)"
-    text @[199,237) [base] str=" take the next size, not the one after; " raw=0:0,1:0,40:38
+    text @[198,238) [base] str=" take the next size, not the one after; "
     mathinline @[238,245) [base]
       mathsrc @[239,244) [base] src="(2^n)"
-    text @[245,246) [base] str=", " raw=0:0,2:1
+    text @[245,247) [base] str=", "
     mathinline @[247,254) [base]
       mathsrc @[248,253) [base] src="(x_i)"
-    text @[255,258) [base] str=" and " raw=0:0,1:0,5:3
+    text @[254,259) [base] str=" and "
     mathinline @[259,271) [base]
       mathsrc @[260,270) [base] src="O(n log n)"
-    text @[272,296) [base] str=" keep theirs, and so does " raw=0:0,1:0,26:24
+    text @[271,297) [base] str=" keep theirs, and so does "
     mathinline @[297,306) [base]
       mathsrc @[298,305) [base] src="(f'(x))"
-    text @[307,358) [base] str=" — a prime is the symbol's. A fraction grows them, " raw=0:0,1:0,53:51
+    text @[306,359) [base] str=" — a prime is the symbol's. A fraction grows them, "
     mathinline @[359,366) [base]
       mathsrc @[360,365) [base] src="(a/b)"
-    text @[367,370) [base] str=" and " raw=0:0,1:0,5:3
+    text @[366,371) [base] str=" and "
     mathinline @[371,390) [base]
       mathsrc @[372,389) [base] src="lfloor x/2 rfloor"
-    text @[390,391) [base] str="; " raw=0:0,2:1
+    text @[390,392) [base] str="; "
     code @[392,396) [CODEx0.85]
       text @[392,396) [CODEx0.85] str="lr"
-    text @[397,420) [base] str=" covers the scripts too, " raw=0:0,1:0,25:23
+    text @[396,421) [base] str=" covers the scripts too, "
     mathinline @[421,436) [base]
       mathsrc @[422,435) [base] src="lr((, n^2, ))"
     text @[436,437) [base] str="."

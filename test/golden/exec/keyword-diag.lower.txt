@@ -20,20 +20,20 @@ block 2 content [56,125) user framed holes 1..2
           CALL item [88,123)
             FRAME [90,123) holes 0..1
               CALL para [90,123)
-                TEXT "item " [90,94) raw=0:0,5:4
+                TEXT "item " [90,95)
                 HOLE 0 [95,123)
 block 3 content [127,154)
   CALL para [127,154)
     CALL error [127,133) code="keyword-form" message="#while needs (…) and a body: #while (condition) [ … ]"
-    TEXT " (( [\nbroken head\n]" [134,154) raw=0:0,1:0,6:7
+    TEXT " (( [\nbroken head\n]" [133,154) raw=0:0,6:8
 block 4 content [156,174)
   CALL para [156,174)
     CALL error [156,159) code="keyword-form" message="#if needs (…) and a body: #if (condition) [ … ]"
-    TEXT " [no condition]" [160,174) raw=0:0,1:0
+    TEXT " [no condition]" [159,174)
 block 5 content [176,190)
   CALL para [176,190)
     CALL error [176,181) code="keyword-unsupported" message="#else follows a body: #if (c) [ … ] else [ … ]"
-    TEXT " [orphan]" [182,190) raw=0:0,1:0
+    TEXT " [orphan]" [181,190)
 block 6 content [192,274) user framed holes 2..3
   CALL list [192,274) ordered=false start=1
     CALL item [192,274)

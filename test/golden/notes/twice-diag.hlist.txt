@@ -5,7 +5,7 @@ top pid=0 units=1
   glue word w=257su x=1 st=257su kern="A n" src r0 @[1,2)
   box Alpha "note." w=2561su r0 @[2,7)
   box Digit "1" w=360su anchor="fnref-1" r1 @[7,27)
-  glue word w=257su x=1 st=257su src r2 @[28,28)
+  glue word w=257su x=1 st=257su src r2 @[27,28)
   box Alpha "An" w=1025su r2 @[28,30)
   disc pen=0.7 w=0su pre="-" 513su kern="no" r2 @[30,30)
   box Alpha "oth" w=1537su r2 @[30,33)

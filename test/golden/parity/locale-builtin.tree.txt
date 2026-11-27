@@ -1,6 +1,6 @@
 doc @[26,104) [base]
   para @[26,62) [base]
-    text @[26,57) [base] str="Equal footing (plan P5-02): see " raw=0:0,32:31
+    text @[26,58) [base] str="Equal footing (plan P5-02): see "
     ref @[58,61) [base] target="f1"
       text @[58,61) [base] str="Figure 1"
     text @[61,62) [base] str="."

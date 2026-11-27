@@ -28,7 +28,7 @@ doc @[0,438) [base]
         codeblock @[104,420) [CODEx0.85] lang="js"
           text @[104,420) [CODEx0.85] str="let a = 1;\nlet b = 2;"
   para @[422,438) [base]
-    text @[422,425) [base] str="See " raw=0:0,4:3
+    text @[422,426) [base] str="See "
     ref @[426,437) [base] target="tbl-blocks"
       text @[426,437) [base] str="表 1"
     text @[437,438) [base] str="."

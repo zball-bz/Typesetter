@@ -17,7 +17,7 @@
 </div>
 <div class="tsr-para" data-role="figure" data-pid="4" data-s0="635" style="position:relative;height:167.203px;margin-bottom:19.203px">
 <img class="tsr-img" draggable="false" data-syn="image" id="tsr-fig-a" data-s="0" data-e="128" src="photos/a.png" alt="a" style="top:0px;left:50px;width:200px;height:100px">
-<div class="tsr-line" data-s="72" data-e="119" data-join="space" style="top:119.203px;left:0px;width:300px;word-spacing:-1.143px"><span class="tsr-r tsr-b tsr-cjk" data-s="72">图</span><span class="tsr-r tsr-b" data-s="72"> 1</span><span class="tsr-r tsr-b tsr-cjk" data-s="72">：</span><span class="tsr-r" data-s="72">A first figure, with </span><span class="tsr-r tsr-b" data-s="94">emphasis</span><span class="tsr-r" data-s="104"> in its</span></div>
+<div class="tsr-line" data-s="72" data-e="119" data-join="space" style="top:119.203px;left:0px;width:300px;word-spacing:-1.143px"><span class="tsr-r tsr-b tsr-cjk" data-s="72">图</span><span class="tsr-r tsr-b" data-s="72"> 1</span><span class="tsr-r tsr-b tsr-cjk" data-s="72">：</span><span class="tsr-r" data-s="72">A first figure, with </span><span class="tsr-r tsr-b" data-s="94">emphasis</span><span class="tsr-r" data-s="103"> in its</span></div>
 <div class="tsr-line" data-s="111" data-e="119" style="top:143.203px;left:0px;width:300px"><span class="tsr-r" data-s="111">caption.</span></div>
 </div>
 <div class="tsr-para" data-pid="5" data-s0="798" style="position:relative;height:67.188px;margin-bottom:19.203px">

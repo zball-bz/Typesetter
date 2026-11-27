@@ -12,7 +12,7 @@
 </div>
 <div class="tsr-para" data-pid="2" data-s0="226" style="position:relative;height:72px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="40" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:1.5px"><span class="tsr-r" data-s="0">A rule turns it on for every JSON block;</span></div>
-<div class="tsr-line" data-s="41" data-e="85" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:0.267px"><span class="tsr-r" data-s="41">a CJK name keeps its bytes, and </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23" data-s="73">&lt;&lt;</span><span class="tsr-r" data-s="78"> with no</span></div>
+<div class="tsr-line" data-s="41" data-e="85" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:0.267px"><span class="tsr-r" data-s="41">a CJK name keeps its bytes, and </span><span class="tsr-r tsr-code tsr-pre tsr-s-b626fe9245cd3e23" data-s="73">&lt;&lt;</span><span class="tsr-r" data-s="77"> with no</span></div>
 <div class="tsr-line" data-s="86" data-e="115" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="86">close on its line stays code:</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="432" style="position:relative;height:48px;margin-bottom:19.203px">

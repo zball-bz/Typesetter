@@ -24,7 +24,7 @@ top pid=0 units=1
   glue inter w=0su x=0.6 st=154su r2 @[27,30)
   box Ideo "链" w=1025su wt=0.6 r2 @[30,33)
   pen 0 r2
-  glue word w=257su x=1 st=257su src r3 @[33,33)
+  glue word w=257su x=1 st=257su src r3 @[33,34)
   box object o0 math part=0 asc=600su desc=162su "a_1 + a_2 + a_3 = b_1 + b_2 <= c^2 + d^2" w=2034su r4 @[34,76)
   pen 0.95 r5
   glue objspace w=228su x=0 r5 @[34,76)
@@ -51,7 +51,7 @@ top pid=0 units=1
   glue objspace w=228su x=0 r19 @[34,76)
   box object o0 math part=8 asc=967su desc=19su w=1026su r20 @[34,76)
   pen 0 r20
-  glue word w=257su x=1 st=257su src r21 @[77,77)
+  glue word w=257su x=1 st=257su src r21 @[76,77)
   box Ideo "必" w=1025su wt=0.6 r22 @[77,80)
   glue inter w=0su x=0.6 st=154su r22 @[77,80)
   box Ideo "须" w=1025su wt=0.6 r22 @[80,83)

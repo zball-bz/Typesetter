@@ -76,7 +76,7 @@
     "tsm": {
       "$comment": "our own markup: the engine answers it itself (plan P1-09); the grammar is the editor's cold start and the native conformance check",
       "textmate": "source.tsm",
-      "grammar": {"src": "third_party/grammars/tsm", "files": ["parser.c"],
+      "grammar": {"src": "third_party/grammars/tsm", "files": ["parser.c", "scanner.c"],
                   "scm": ["grammar/tree-sitter-tsm/highlights.scm"]},
       "native": true
     }

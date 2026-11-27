@@ -5,21 +5,21 @@ doc @[275,916) [base]
     text @[286,321) [base] str="The first sheet carries a note here"
     ref @[321,375) [SUPx0.70] role="fn-marker" attach="prev" target="fn-1" label="fnref-1" syn="fn-marker" copy="omit"
       text @[321,375) [SUPx0.70] str="1"
-    text @[376,476) [base] str=" and its running text continues with ordinary words to fill the measure and push the paragraphs down." raw=0:0,1:0
+    text @[375,476) [base] str=" and its running text continues with ordinary words to fill the measure and push the paragraphs down."
   para @[478,588) [base]
     text @[478,588) [base] str="Filler paragraph two continues to push the content down the page by a few more lines of ordinary running text."
   para @[590,753) [base]
     text @[590,626) [base] str="A note in the middle of the document"
     ref @[626,682) [SUPx0.70] role="fn-marker" attach="prev" target="fn-2" label="fnref-2" syn="fn-marker" copy="omit"
       text @[626,682) [SUPx0.70] str="2"
-    text @[683,753) [base] str=" goes with the line that holds its marker, wherever the page cut falls." raw=0:0,1:0
+    text @[682,753) [base] str=" goes with the line that holds its marker, wherever the page cut falls."
   para @[755,866) [base]
     text @[755,866) [base] str="Filler paragraph four continues to push the content down the page by a few more lines of ordinary running text."
   para @[868,916) [base]
     text @[868,881) [base] str="The last note"
     ref @[881,899) [SUPx0.70] role="fn-marker" attach="prev" target="fn-3" label="fnref-3" syn="fn-marker" copy="omit"
       text @[881,899) [SUPx0.70] str="3"
-    text @[900,916) [base] str=" closes the text." raw=0:0,1:0
+    text @[899,916) [base] str=" closes the text."
   group @[321,899) [base] role="notes"
     rule @[321,899) [base]
     list @[321,899) [base] ordered=true

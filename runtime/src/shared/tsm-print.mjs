@@ -54,7 +54,7 @@ function lineStartEscape(s) {
   if (/^={1,6}( |$)/.test(s)) return 0;            // a heading
   if (/^[-+]( |\t|$)/.test(s)) return 0;           // a list item
   if (/^\d{1,9}\.( |\t|$)/.test(s)) return s.indexOf('.');  // N.
-  if (/^>/.test(s)) return 0;                      // a quote
+  if (/^>( |\t|$)/.test(s)) return 0;              // a quote (Spec 01 §2.1: space/tab/EOL only)
   if (/^\/( |\t)/.test(s)) return 0;               // a description item
   if (/^---/.test(s)) return 0;                    // a rule
   return -1;
@@ -101,7 +101,7 @@ export function escapeTsm(text, ctx = 'para', { before = '', after = '', lineSta
       case '\\': esc = next === '' || next === '\n' || isEscapable(next); break;
       case '`': case '$': case '[': case ']': esc = true; break;
       case '*': case '_': esc = !(isAlnum(prev) && isAlnum(next)); break;
-      case '#': esc = next === '' || isSpliceHead(next) || next === '(' || next === '{' || next === '!'; break;
+      case '#': esc = next === '' || isSpliceHead(next) || next === '$' || next === '(' || next === '{' || next === '!'; break;
       case '@': esc = !isSpliceCont(prev) && (next === '' || isIdStart(next) || next === '['); break;
       case '%': esc = next === '' || (next === '-' && (i + 2 >= text.length ? true : text[i + 2] === '-')); break;
       case '^': esc = next === '' || next === '['; break;
@@ -228,7 +228,7 @@ class Printer {
 
   block(n, ctx = 'para') {
     if (n.kind === 'error') return this.verbatim(n).split('\n');
-    if (n.kind === 'comment') return `%--${n.str}--%`.split('\n');
+    if (n.kind === 'comment') return `%--${n.str ?? ''}--%`.split('\n');
     if (n.kind === 'stmt') {
       if (!n.let) return `#{${n.js}}`.split('\n');
       if (!n.content) return `#let${n.js}`.split('\n');
@@ -299,7 +299,7 @@ class Printer {
 
   region(n) {
     const head = '#!' + n.str + (n.args ? `(${n.args})` : '') + (n.label ? ` <${n.label}>` : '');
-    const inner = this.blocks(n.kids ?? [], 'cells');
+    const inner = this.blocks(n.kids ?? [], SYNTAX.cellsRegions?.includes(n.str) ? 'cells' : 'para');
     return [head, ...inner, `#${n.str}!`];
   }
 
@@ -319,12 +319,20 @@ class Printer {
   // neighbours' characters
   inline(kids, ctx, { before = '', after = '', lineStart = false } = {}) {
     const pieces = kids.map((k) => (k.kind === 'text' ? null : this.piece(k, ctx)));
-    // a splice that the next piece would continue ends with ';'
+    // Spec 01 §3.2: a splice that the next piece would continue uses `\` terminator
+    // before ASCII alnum; literal `_`/`(`/ `[`/`.`/`\alnum` in following text are
+    // escaped below; only a non-text piece starting with `_` needs `#(...)`.
     for (let i = 0; i < kids.length; i++) {
       if (kids[i].kind !== 'splice') continue;
-      const nxt = i + 1 < kids.length ? (pieces[i + 1] ?? kids[i + 1].str ?? '') : after;
+      const nextKid = i + 1 < kids.length ? kids[i + 1] : null;
+      const nxt = nextKid ? (pieces[i + 1] ?? nextKid.str ?? '') : after;
       const c = nxt[0] ?? '';
-      if (c && (isSpliceCont(c) || c === '(' || c === '[' || c === ';' || c === '.')) pieces[i] += ';';
+      if (!c) continue;
+      if (/[A-Za-z0-9]/.test(c)) {
+        pieces[i] += '\\';
+      } else if ((!nextKid || nextKid.kind !== 'text') && (c === '_' || c === '(' || c === '.')) {
+        if (!kids[i].kids?.length && !kids[i].expr.startsWith('(')) pieces[i] = '#(' + kids[i].expr + ')';
+      }
     }
     let out = '';
     let atLine = lineStart;
@@ -341,8 +349,13 @@ class Printer {
             break;
           }
         }
-        const seps = k.seps ? byteIndices(k.str ?? '', k.seps.split(',').map(Number)) : null;
+        const rawSeps = Array.isArray(k.seps) ? k.seps : (k.seps ? k.seps.split(',').map(Number) : null);
+        const seps = rawSeps ? byteIndices(k.str ?? '', rawSeps) : null;
         s = escapeTsm(k.str ?? '', ctx, { before: prev, after: next, lineStart: atLine, seps });
+        if (i > 0 && kids[i - 1].kind === 'splice') {
+          if (s[0] === '_' || s[0] === '(' || s[0] === '[' || s[0] === '.') s = '\\' + s;
+          else if (s[0] === '\\' && isAlnum(s[1])) s = '\\' + s;
+        }
       } else {
         s = pieces[i];
         // a bare URL reads back as one only between a non-scheme character
@@ -362,7 +375,7 @@ class Printer {
 
   piece(n, ctx) {
     if (n.kind === 'error') return this.verbatim(n);
-    if (n.kind === 'comment') return `%--${n.str}--%`;
+    if (n.kind === 'comment') return `%--${n.str ?? ''}--%`;
     if (n.kind === 'splice') {
       return '#' + n.expr + (n.kids ?? []).map((a) => this.bracket(a.kids ?? [])).join('');
     }
@@ -402,8 +415,9 @@ class Printer {
       case 'ref': {
         const t = n.str ?? '';
         const sup = n.kids?.length ? this.bracket(n.kids) : '';
-        if (bareId(t)) return '@' + t + sup;
-        return '@[' + t.split(', ').map((id) => id.replace(/[\],\\]/g, '\\$&')).join(', ') + ']' + sup;
+        const targets = Array.isArray(n.targets) && n.targets.length ? n.targets : t.split(', ');
+        if (targets.length === 1 && bareId(targets[0])) return '@' + targets[0] + sup;
+        return '@[' + targets.map((id) => id.replace(/[\],\\]/g, '\\$&')).join(', ') + ']' + sup;
       }
       case 'linebreak': return '\\\n';
       default: return this.verbatim(n);

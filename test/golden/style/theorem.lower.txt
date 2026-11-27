@@ -21,6 +21,6 @@ block 3 content [670,887) async
           TEXT "within the padding" [859,877)
 block 4 content [889,984)
   CALL para [889,984)
-    TEXT "The text after " [889,903) raw=0:0,15:14
+    TEXT "The text after " [889,904)
     CALL ref [904,910) target="thm-a"
-    TEXT " resumes at the paragraph gap or the theorem's space, whichever is larger." [911,984) raw=0:0,1:0
+    TEXT " resumes at the paragraph gap or the theorem's space, whichever is larger." [910,984)

@@ -116,23 +116,23 @@ top pid=7 units=1
  unit text indent=0su
   ju=257su
   box Alpha "See" w=1537su r0 @[313,316)
-  glue word w=257su x=1 st=257su kern="e s" src r0 @[316,316)
+  glue word w=257su x=1 st=257su kern="e s" src r0 @[316,317)
   box Alpha "side-1" w=3073su r1 @[317,324)
   box Infix "," w=513su r2 @[324,325)
-  glue word w=257su x=1 st=257su src r2 @[325,325)
+  glue word w=257su x=1 st=257su src r2 @[325,326)
   box Ideo "图" w=1025su wt=0.6 r3 @[326,332)
   pen 0 r3
   glue word w=257su x=1 st=257su src r4 @[326,332)
   box Digit "1" w=513su r4 @[326,332)
   box Infix "," w=513su r5 @[332,333)
-  glue word w=257su x=1 st=257su src r5 @[333,333)
+  glue word w=257su x=1 st=257su src r5 @[333,334)
   box Ideo "式" w=1025su wt=0.6 r6 @[334,339)
   pen 0 r6
   glue word w=257su x=1 st=257su src r7 @[334,339)
   box OpenN "(1)" w=1537su r7 @[334,339)
-  glue word w=257su x=1 st=257su kern=") a" src r8 @[340,340)
+  glue word w=257su x=1 st=257su kern=") a" src r8 @[339,340)
   box Alpha "and" w=1537su r8 @[340,343)
-  glue word w=257su x=1 st=257su kern="d §" src r8 @[343,343)
+  glue word w=257su x=1 st=257su kern="d §" src r8 @[343,344)
   box Alpha "§1" w=1128su r9 @[344,350)
   box Infix "." w=513su r10 @[350,351)
   run r0 plain

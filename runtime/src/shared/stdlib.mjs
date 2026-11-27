@@ -488,24 +488,147 @@ export function createStd(host) {
     return node;
   };
 
+  const buildLineMap = (rawBody, baseOffset, lineOffsets) => {
+    const parts = rawBody.split('\n');
+    const map = [];
+    let sliceOff = 0;
+    let docOff = baseOffset;
+    for (let i = 0; i < parts.length; i++) {
+      const len = byteAt(parts[i], parts[i].length);
+      const lineDoc = lineOffsets?.[i] ?? docOff;
+      map.push({ sliceOffset: sliceOff, docOffset: lineDoc, len });
+      sliceOff += len + 1;
+      docOff = lineDoc + len + 1;
+    }
+    return map;
+  };
+  const mapSliceOffset = (off, lm) => {
+    if (!lm?.length) return null;
+    let lo = 0, hi = lm.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lm[mid].sliceOffset <= off) lo = mid;
+      else hi = mid - 1;
+    }
+    const seg = lm[lo];
+    if (off < seg.sliceOffset) return null;
+    const rel = off - seg.sliceOffset;
+    if (rel <= seg.len) return seg.docOffset + rel;
+    return seg.docOffset + seg.len;
+  };
+  const remapSpansWithLineMap = (startOpId, lm, fallbackS, fallbackE) => {
+    for (let id = startOpId; id < ob.nextId; id++) {
+      const sp = ob.spans.get(id);
+      if (!sp) continue;
+      const [s0, e0] = sp;
+      const ms = mapSliceOffset(s0, lm);
+      const me = mapSliceOffset(e0, lm);
+      if (ms !== null && me !== null && me >= ms) {
+        ob.span({ opId: id }, ms, me);
+        const tLen = ob.textBytes.get(id);
+        if (tLen !== undefined && (me - ms !== e0 - s0 || ob.rawmaps.has(id))) {
+          const orig = ob.rawmaps.get(id);
+          const origRaw = (c) => {
+            if (!orig || !orig.length) return c;
+            let r = c;
+            for (let k = 0; k + 1 < orig.length && orig[k] <= c; k += 2) r = orig[k + 1] + (c - orig[k]);
+            return r;
+          };
+          const outMap = [];
+          let prev = -2;
+          for (let c = 0; c < tLen; c++) {
+            const mapped = mapSliceOffset(s0 + origRaw(c), lm);
+            const floor = c === 0 ? 0 : Math.max(0, prev);
+            const rel = c === 0 ? 0 : (mapped !== null ? Math.max(floor, mapped - ms) : floor);
+            if (c === 0 || rel !== prev + 1) outMap.push(c, rel);
+            prev = rel;
+          }
+          if (tLen > 0 && outMap.length && !(outMap.length === 2 && outMap[0] === 0 && outMap[1] === 0 && tLen === me - ms)) {
+            ob.rawmap({ opId: id }, outMap);
+          }
+        }
+      } else {
+        ob.span({ opId: id }, fallbackS, fallbackE);
+      }
+    }
+  };
+
   const fence = async (tag, args = {}, body = '', offset = 0, lines = null, end = offset, info = '') => {
     const entry = registry.get('fence', tag);
     if (!entry && typeof args.sidecar === 'string' && args.sidecar) {
       return sidecars(tag, args, body, offset, lines, end, args.sidecar);
     }
-    if (!entry) return codeOf(tag, args, body, offset, end);
+    // Spec 01 §5.2: in trust: 'safe' mode, only whitelisted (safe-registered) fence/macro handlers execute;
+    // unregistered or non-safe handlers fall back cleanly to standard codeblock.
+    if (!entry || (host.safe && !entry.safe)) return codeOf(tag, args, body, offset, end);
+    const lineMap = buildLineMap(body, offset, lines);
+    const callSiteS = here.s, callSiteE = here.e;
     const mkErr = (msg, localOffset = 0, code = 'fence-error') => {
-      const at = offset + Math.max(0, Math.floor(Number(localOffset) || 0));
+      const local = Math.max(0, Math.floor(Number(localOffset) || 0));
+      const mapped = mapSliceOffset(local, lineMap);
+      const at = mapped ?? (offset + local);
       ob.diag(2, code, String(msg), at, at + 1);
       return ob.makeNode(KIND.error, { message: String(msg), code }, []);
     };
     if (depth >= 64) return mkErr(`${tag}: handlers nested deeper than 64`, 0, 'hook-recursion');
+    const parse = async (slice, parseOpts = {}) => {
+      const text = String(slice);
+      const mode = parseOpts.mode === 'inline' ? 'inline' : 'blocks';
+      const scope = host.safe ? Object.create(null) : parseOpts.scope;
+      let activeLineMap = Array.isArray(parseOpts.lineMap) ? parseOpts.lineMap : null;
+      let explicitBase = typeof parseOpts.offset === 'number' && Number.isFinite(parseOpts.offset)
+        ? parseOpts.offset : undefined;
+      if (!activeLineMap && explicitBase === undefined) {
+        if (text === body) {
+          activeLineMap = lines ? lineMap : null;
+          if (!activeLineMap) explicitBase = offset;
+        } else {
+          const idx = body.indexOf(text);
+          if (idx >= 0) {
+            const shiftByte = byteAt(body, idx);
+            activeLineMap = lineMap
+              .filter((seg) => seg.sliceOffset + seg.len >= shiftByte)
+              .map((seg) => {
+                const startInSeg = Math.max(0, shiftByte - seg.sliceOffset);
+                return {
+                  sliceOffset: Math.max(0, seg.sliceOffset - shiftByte),
+                  docOffset: seg.docOffset + startInSeg,
+                  len: Math.max(0, seg.len - startInSeg),
+                };
+              });
+          }
+        }
+      }
+      const startOp = ob.nextId;
+      let parsed;
+      if (activeLineMap) {
+        parsed = await host.fragments([text], { scope, bases: [0] })[0];
+        remapSpansWithLineMap(startOp, activeLineMap, callSiteS, callSiteE);
+      } else if (explicitBase !== undefined) {
+        parsed = await host.fragments([text], { scope, bases: [explicitBase] })[0];
+      } else {
+        // Synthetic string not matching rawBody: clamp spans to fence callSite.
+        parsed = await host.fragments([text], { scope, fallback: [callSiteS, callSiteE] })[0];
+      }
+      const items = toContent(parsed);
+      if (mode === 'inline') {
+        return items.length === 1 && items[0].kind === KIND.para ? items[0].children : items;
+      }
+      if (items.length && !items.some(isBlock)) {
+        const p = ob.makeNode(KIND.para, {}, items);
+        ob.span(p, callSiteS, callSiteE);
+        return [p];
+      }
+      return items;
+    };
     const ctx = {
       args,
       label: args.label,
       info,
       offset,
       lineOffsets: lines,
+      lineMap,
+      parse,
       m: std.m,
       load: host.load,
       error: (msg, localOffset = 0) => mkErr(msg, localOffset, 'fence-error'),
@@ -644,7 +767,11 @@ export function createStd(host) {
     const raw = strings?.raw ?? strings;
     if (!Array.isArray(raw)) throw new TypeError('m is a template tag (m`…`); m.parse(src) parses a string');
     let text = raw[0];
-    for (let i = 1; i < raw.length; i++) text += `#(__m${i - 1});${raw[i]}`;
+    for (let i = 1; i < raw.length; i++) {
+      // Spec 01 §3.2: `;` is literal text in v2; `#(__mK)` only needs a separator before `[` (which would attach as a content arg).
+      const sep = raw[i].startsWith('[') ? '%----%' : '';
+      text += `#(__m${i - 1})${sep}${raw[i]}`;
+    }
     return host.fragments([text], { vals })[0];
   };
   std.m.parse = (src, o = {}) =>
@@ -791,13 +918,19 @@ export function createStd(host) {
       }), { spec: prev?.spec?.body ? prev.spec : BODY_SPEC, user: true });
       return (std[name] ??= trampoline(name));
     },
-    fence(tag, fn) {
+    fence(tag, fn, opts = {}) {
       if (typeof tag !== 'string' || typeof fn !== 'function')
         throw new TypeError('$.fence(tag, (body, ctx) => content)');
+      if (host.safe && !host.allowSafeMacroRegister?.()) {
+        throw new Error('$.fence/$.macro cannot be registered by untrusted documents in trust: "safe" mode');
+      }
       registry.define('fence', tag, (next) => (body, ctx) => fn(body, {
         ...ctx,
         next: (b = body) => (next ? next(b, ctx) : std.codeblock(tag, b, ctx.args)),
-      }), { user: true });
+      }), { user: true, safe: Boolean(opts.safe || host.allowSafeMacroRegister?.()) });
+    },
+    macro(tag, fn, opts = {}) {
+      return api.fence(tag, fn, opts);
     },
     format(name, fn) {
       registry.define('format', name, () => fn, { user: true });

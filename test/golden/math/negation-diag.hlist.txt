@@ -70,12 +70,12 @@ top pid=0 units=1
   box Alpha "P3-24," w=3073su r0 @[120,126)
   glue word w=257su x=1 st=257su kern=", D" src r0 @[126,127)
   box Alpha "D-M04):" w=3585su r0 @[127,134)
-  glue word w=257su x=1 st=257su src r0 @[134,134)
+  glue word w=257su x=1 st=257su src r0 @[134,135)
   box object o0 math part=0 asc=717su desc=154su "a !<< b" w=2762su r1 @[135,144)
   pen 0 r1
-  glue word w=257su x=1 st=257su src r2 @[145,145)
+  glue word w=257su x=1 st=257su src r2 @[144,145)
   box Alpha "and" w=1537su r2 @[145,148)
-  glue word w=257su x=1 st=257su src r2 @[148,148)
+  glue word w=257su x=1 st=257su src r2 @[148,149)
   box object o1 math part=0 asc=721su desc=215su "Equiv(A, B)" w=5146su r3 @[149,162)
   box Infix "." w=513su r4 @[162,163)
   obj o0 math parts=1 edges=Alpha/Alpha src="a !<< b" [w=2762su asc=717su desc=154su]

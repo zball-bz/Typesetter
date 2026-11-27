@@ -38,7 +38,7 @@ top pid=0 units=1
   box OpenN "(plan" w=2561su r0 @[57,62)
   glue word w=257su x=1 st=257su kern="n P" src r0 @[62,63)
   box Alpha "P0-11):" w=3585su r0 @[63,70)
-  glue word w=257su x=1 st=257su kern=": ?" src r0 @[70,70)
+  glue word w=257su x=1 st=257su kern=": ?" src r0 @[70,71)
   box Excl "??" w=1025su r1 @[71,73)
   box Infix "." w=513su r2 @[73,74)
   run r0 plain

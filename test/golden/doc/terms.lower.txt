@@ -14,7 +14,7 @@ block 1 content [76,474)
       CALL seq [224,245) slot="term"
         CALL strong [224,233)
           TEXT "Leading" [225,232)
-        TEXT " with " [234,238) raw=0:0,1:0,6:4
+        TEXT " with " [233,239)
         CALL code [239,245) text="code"
       CALL para [247,273)
         TEXT "Extra space between lines." [247,273)
@@ -35,16 +35,16 @@ block 1 content [76,474)
         TEXT "Orphan" [467,473)
 block 2 content [476,643) user framed holes 0..1
   CALL para [476,643)
-    TEXT "The same list from a script: " [476,504) raw=0:0,29:28
+    TEXT "The same list from a script: " [476,505)
     PCALL terms [505,643)
       CALL seq
         PCALL item [512,596)({"term":"Tracking","role":"dterm","label":"tracking"})
           TEXT "Uniform letter spacing." [572,595)
-        TEXT " " [512,512) raw=0:0,1:0
+        TEXT " " [596,597)
         HOLE 0 [597,642)
           TEXT "A last line alone." [623,641)
 block 3 content [645,693)
   CALL para [645,693)
-    TEXT "A defined term is a glossary row: see " [645,682) raw=0:0,38:37
+    TEXT "A defined term is a glossary row: see " [645,683)
     CALL ref [683,692) target="tracking"
     TEXT "." [692,693)

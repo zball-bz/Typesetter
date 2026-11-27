@@ -57,7 +57,9 @@ inline LabelSuffix trailingLabel(std::string_view s, u32 start, u32 end) {
   if (lt == start || (s[lt - 1] != ' ' && s[lt - 1] != '\t')) return r;  // ` <id>`: a blank before it
   u32 te = lt - 1;
   while (te > start && (s[te - 1] == ' ' || s[te - 1] == '\t')) te--;
-  if (te > start && s[te - 1] == '\\') return r;  // (an escaped blank is not a separator)
+  u32 bs = 0;
+  while (te > start + bs && s[te - 1 - bs] == '\\') bs++;
+  if (bs & 1) return r;  // odd backslashes escape the blank separator; even ones do not (Spec 01 §3.4)
   r.ok = true;
   r.labelStart = lt + 1;
   r.labelEnd = end - 1;

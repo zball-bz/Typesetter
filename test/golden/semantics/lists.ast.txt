@@ -11,10 +11,10 @@ doc @[0,1006)
     splice @[622,633) expr="theorems()"
   region @[635,763) name="figure"
     para @[707,754)
-      text @[707,727) str="A first figure, with "
+      text @[707,728) str="A first figure, with "
       styled @[728,738) marker=*
         text @[729,737) str="emphasis"
-      text @[739,754) str=" in its caption."
+      text @[738,754) str=" in its caption."
   region @[765,823) name="table"
     para @[798,815)
       text @[798,815) str="Key | Value\na | 1"

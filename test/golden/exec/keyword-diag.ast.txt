@@ -13,17 +13,17 @@ doc @[0,283)
         list @[88,123) bullet start=1
           item @[88,123)
             para @[90,123)
-              text @[90,94) str="item "
+              text @[90,95) str="item "
               splice @[95,123) expr="(x === 2 ? undefined.y : x)"
   para @[127,154)
     error @[127,133) code="keyword-form" msg="#while needs (…) and a body: #while (condition) [ … ]"
-    text @[134,154) str=" (( [\nbroken head\n]"
+    text @[133,154) str=" (( [\nbroken head\n]"
   para @[156,174)
     error @[156,159) code="keyword-form" msg="#if needs (…) and a body: #if (condition) [ … ]"
-    text @[160,174) str=" [no condition]"
+    text @[159,174) str=" [no condition]"
   para @[176,190)
     error @[176,181) code="keyword-unsupported" msg="#else follows a body: #if (c) [ … ] else [ … ]"
-    text @[182,190) str=" [orphan]"
+    text @[181,190) str=" [orphan]"
   list @[192,274) bullet start=1
     item @[192,274)
       para @[194,213)

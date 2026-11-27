@@ -8,6 +8,6 @@ block 1 content [82,280) async
       TEXT "A caption that is long enough to wrap onto a second line at the narrow measure, so copy must join its lines." [163,271)
 block 2 content [282,329)
   CALL para [282,329)
-    TEXT "Body text after the figure refers to " [282,318) raw=0:0,37:36
+    TEXT "Body text after the figure refers to " [282,319)
     CALL ref [319,328) target="fig-wide"
     TEXT "." [328,329)

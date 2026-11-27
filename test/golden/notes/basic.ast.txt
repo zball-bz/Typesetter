@@ -4,24 +4,24 @@ doc @[0,314)
   para @[19,211)
     text @[19,42) str="A claim in running text"
     note @[42,106)
-      text @[44,65) str="The note body carries "
+      text @[44,66) str="The note body carries "
       styled @[66,74) marker=*
         text @[67,73) str="markup"
-      text @[74,75) str=", "
+      text @[74,76) str=", "
       code @[76,82) str="code"
-      text @[82,92) str=", and math "
+      text @[82,93) str=", and math "
       math @[93,104) display=0 src="x^2 + y^2"
         text @[94,103) str="x^2 + y^2"
       text @[104,105) str="."
-    text @[107,152) str=" continues after the marker, and a second note"
+    text @[106,152) str=" continues after the marker, and a second note"
     note @[152,174)
       text @[154,173) str="Second note, short."
-    text @[175,211) str=" follows later in the same paragraph."
+    text @[174,211) str=" follows later in the same paragraph."
   heading @[213,225) level=2
     text @[216,225) str="A section"
   para @[227,313)
-    text @[227,241) str="Notes may cite "
+    text @[227,242) str="Notes may cite "
     ref @[242,246) target="top"
-    text @[247,283) str=" and the text may cite a note back as "
+    text @[246,284) str=" and the text may cite a note back as "
     ref @[284,289) target="fn-1"
     text @[289,313) str="; the section ends here."

@@ -15,6 +15,6 @@
 <div class="tsr-line" data-s="0" data-e="26" data-ragged="1" data-track="tag" style="top:6.156px;left:276px;width:24px"><span class="tsr-r" data-syn="eqno">(1)</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="275" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="47" style="top:0px;left:0px;width:300px"><a class="tsr-r tsr-cjk" href="#tsr-fig-a" data-s="0">図</a><a class="tsr-r" href="#tsr-fig-a" data-s="0"> 1</a><span class="tsr-r"> </span><span class="tsr-r tsr-cjk" data-s="7">と</span><span class="tsr-r"> </span><a class="tsr-r tsr-cjk" href="#tsr-eq-a" data-s="11">式</a><a class="tsr-r" href="#tsr-eq-a" data-s="11"> (1)</a><span class="tsr-r"> </span><span class="tsr-r tsr-cjk" data-s="17">を参照してください</span><span class="tsr-r tsr-cjk" data-s="44" style="margin-right:-8px">。</span></div>
+<div class="tsr-line" data-s="0" data-e="47" style="top:0px;left:0px;width:300px"><a class="tsr-r tsr-cjk" href="#tsr-fig-a" data-s="0">図</a><a class="tsr-r" href="#tsr-fig-a" data-s="0"> 1</a><span class="tsr-r" data-s="6"> </span><span class="tsr-r tsr-cjk" data-s="7">と</span><span class="tsr-r" data-s="10"> </span><a class="tsr-r tsr-cjk" href="#tsr-eq-a" data-s="11">式</a><a class="tsr-r" href="#tsr-eq-a" data-s="11"> (1)</a><span class="tsr-r" data-s="16"> </span><span class="tsr-r tsr-cjk" data-s="17">を参照してください</span><span class="tsr-r tsr-cjk" data-s="44" style="margin-right:-8px">。</span></div>
 </div>
 </div>

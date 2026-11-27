@@ -109,7 +109,7 @@ top pid=2 units=1
  unit text indent=0su
   ju=257su
   box Alpha "See" w=1537su r0 @[422,425)
-  glue word w=257su x=1 st=257su src r0 @[425,425)
+  glue word w=257su x=1 st=257su src r0 @[425,426)
   box Ideo "表" w=1025su wt=0.6 r1 @[426,437)
   pen 0 r1
   glue word w=257su x=1 st=257su src r2 @[426,437)

@@ -1,8 +1,8 @@
 doc @[0,146)
   para @[0,37)
-    text @[0,24) str="Parity (plan P2-07): see "
+    text @[0,25) str="Parity (plan P2-07): see "
     ref @[25,28) target="f1"
-    text @[29,32) str=" and "
+    text @[28,33) str=" and "
     ref @[33,36) target="f2"
     text @[36,37) str="."
   region @[39,92) name="figure"

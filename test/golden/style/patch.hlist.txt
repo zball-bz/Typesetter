@@ -153,12 +153,12 @@ top pid=1 units=1
   glue inter w=0su x=0.6 st=154su r9 @[392,395)
   box Ideo "同" w=1025su wt=0.6 r9 @[395,398)
   pen 0 r9
-  glue word w=257su x=1 st=257su src r10 @[398,398)
+  glue word w=257su x=1 st=257su src r10 @[398,399)
   box Ideo "粗" w=1025su wt=0.6 r11 @[400,403)
   glue inter w=0su x=0.6 st=154su r11 @[400,403)
   box Ideo "体" w=1025su wt=0.6 r11 @[403,406)
   pen 0 r11
-  glue word w=257su x=1 st=257su src r12 @[408,408)
+  glue word w=257su x=1 st=257su src r12 @[407,408)
   box Ideo "一" w=1025su wt=0.6 r13 @[408,411)
   glue inter w=0su x=0.6 st=154su r13 @[408,411)
   box Ideo "起" w=1025su wt=0.6 r13 @[411,414)

@@ -15,6 +15,6 @@ doc @[0,985)
         para @[859,877)
           text @[859,877) str="within the padding"
   para @[889,984)
-    text @[889,903) str="The text after "
+    text @[889,904) str="The text after "
     ref @[904,910) target="thm-a"
-    text @[911,984) str=" resumes at the paragraph gap or the theorem's space, whichever is larger."
+    text @[910,984) str=" resumes at the paragraph gap or the theorem's space, whichever is larger."

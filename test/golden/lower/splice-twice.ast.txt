@@ -1,12 +1,12 @@
 doc @[0,74)
   code-let @[0,19) js=" w = em(\"word\")"
   para @[21,49)
-    text @[21,26) str="First "
+    text @[21,27) str="First "
     splice @[27,29) expr="w"
-    text @[30,39) str=" here, and "
+    text @[29,40) str=" here, and "
     splice @[40,42) expr="w"
-    text @[43,49) str=" again."
+    text @[42,49) str=" again."
   para @[51,73)
-    text @[51,69) str="A later paragraph: "
+    text @[51,70) str="A later paragraph: "
     splice @[70,72) expr="w"
     text @[72,73) str="."

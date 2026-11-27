@@ -4,14 +4,14 @@ top pid=0 units=1
   box Alpha "A" w=513su r0 @[0,1)
   glue word w=257su x=1 st=257su kern="A r" src r0 @[1,2)
   box Alpha "rule" w=2049su r0 @[2,6)
-  glue word w=257su x=1 st=257su src r0 @[6,6)
+  glue word w=257su x=1 st=257su src r0 @[6,7)
   run r0 plain
 top pid=1 units=1
  unit rule indent=0su
 top pid=2 units=1
  unit text indent=0su
   ju=257su
-  glue word w=257su x=1 st=257su src r0 @[15,15)
+  glue word w=257su x=1 st=257su src r0 @[14,15)
   box Alpha "in" w=1025su r0 @[15,17)
   glue word w=257su x=1 st=257su kern="n a" src r0 @[17,18)
   box Alpha "a" w=513su r0 @[18,19)
@@ -39,10 +39,10 @@ top pid=2 units=1
   box Alpha "al" w=1025su r0 @[63,65)
   disc pen=0.7 w=0su pre="-" 513su kern="ll" r0 @[65,65)
   box Alpha "lowed" w=2561su r0 @[65,70)
-  glue word w=257su x=1 st=257su src r0 @[70,70)
+  glue word w=257su x=1 st=257su src r0 @[70,71)
   box object o0 image part=0 asc=1024su desc=0su w=1024su r1 @[71,116)
   pen 0 r1
-  glue word w=257su x=1 st=257su src r2 @[117,117)
+  glue word w=257su x=1 st=257su src r2 @[116,117)
   box Alpha "stays" w=2561su r2 @[117,122)
   glue word w=257su x=1 st=257su kern="s a" src r2 @[122,123)
   box Alpha "a" w=513su r2 @[123,124)

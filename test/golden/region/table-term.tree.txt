@@ -18,12 +18,12 @@ doc @[0,215) [base]
             text @[134,173) [base] str=" — "
             styled @[134,173) [base] role="term-def"
               text @[147,172) [base] str="a small mechanical device"
-        text @[174,184) [base] str=" in the box" raw=0:0,1:0
+        text @[173,184) [base] str=" in the box"
   para @[194,215) [base]
-    text @[194,197) [base] str="See " raw=0:0,4:3
+    text @[194,198) [base] str="See "
     ref @[198,204) [base] target="gizmo"
       text @[198,204) [base] str="gizmo"
-    text @[205,207) [base] str=" in " raw=0:0,1:0,4:2
+    text @[204,208) [base] str=" in "
     ref @[208,214) [base] target="parts"
       text @[208,214) [base] str="表 1"
     text @[214,215) [base] str="."

@@ -11,7 +11,7 @@ doc @[0,693) [base]
       seq @[224,245) [BOLD] slot="term"
         styled @[224,233) [BOLD]
           text @[225,232) [BOLD] str="Leading"
-        text @[234,238) [BOLD] str=" with " raw=0:0,1:0,6:4
+        text @[233,239) [BOLD] str=" with "
         code @[239,245) [BOLD+CODEx0.85]
           text @[239,245) [BOLD+CODEx0.85] str="code"
       para @[247,273) [base]
@@ -32,7 +32,7 @@ doc @[0,693) [base]
       seq @[467,473) [BOLD] slot="term"
         text @[467,473) [BOLD] str="Orphan"
   para @[476,643) [base]
-    text @[476,504) [base] str="The same list from a script: " raw=0:0,29:28
+    text @[476,505) [base] str="The same list from a script: "
   terms @[505,643) [base]
     item @[512,596) [base] label="tracking" role="dterm"
       seq @[512,596) [BOLD] slot="term"
@@ -46,7 +46,7 @@ doc @[0,693) [base]
       para @[623,641) [base]
         text @[623,641) [base] str="A last line alone."
   para @[645,693) [base]
-    text @[645,682) [base] str="A defined term is a glossary row: see " raw=0:0,38:37
+    text @[645,683) [base] str="A defined term is a glossary row: see "
     ref @[683,692) [base] target="tracking"
       text @[683,692) [base] str="Tracking"
     text @[692,693) [base] str="."

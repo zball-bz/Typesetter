@@ -3,15 +3,15 @@
 <div class="tsr-line" id="tsr-top" data-s="0" data-e="9" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Footnotes</span></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="19" style="position:relative;height:72px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="103" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:1.067px"><span class="tsr-r" data-s="0">A claim in running text</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="88"> continues after</span></div>
-<div class="tsr-line" data-s="104" data-e="163" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:3.733px"><span class="tsr-r" data-s="104">the marker, and a second note</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-2" id="tsr-fnref-2" data-syn="fn-marker" style="top:-5.04px">2</a><span class="tsr-r" data-s="156"> follows</span></div>
+<div class="tsr-line" data-s="0" data-e="103" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:1.067px"><span class="tsr-r" data-s="0">A claim in running text</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="87"> continues after</span></div>
+<div class="tsr-line" data-s="104" data-e="163" data-join="space" style="top:24px;left:0px;width:300px;word-spacing:3.733px"><span class="tsr-r" data-s="104">the marker, and a second note</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-2" id="tsr-fnref-2" data-syn="fn-marker" style="top:-5.04px">2</a><span class="tsr-r" data-s="155"> follows</span></div>
 <div class="tsr-line" data-s="164" data-e="192" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="164">later in the same paragraph.</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="216" style="position:relative;height:24px;margin-bottom:19.203px">
 <div class="tsr-line" id="tsr-h-1.1" data-s="0" data-e="9" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-9a8c4904b45a2efe" data-s="0">A section</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="227" style="position:relative;height:48px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="43" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:0.711px"><span class="tsr-r" data-s="0">Notes may cite </span><a class="tsr-r" href="#tsr-top" data-s="15">§1</a><span class="tsr-r" data-s="20"> and the text may cite a</span></div>
+<div class="tsr-line" data-s="0" data-e="43" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:0.711px"><span class="tsr-r" data-s="0">Notes may cite </span><a class="tsr-r" href="#tsr-top" data-s="15">§1</a><span class="tsr-r" data-s="19"> and the text may cite a</span></div>
 <div class="tsr-line" data-s="44" data-e="86" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="44">note back as </span><a class="tsr-r" href="#tsr-fn-1" data-s="57">1</a><span class="tsr-r" data-s="62">; the section ends here.</span></div>
 </div>
 <div class="tsr-para" data-role="notes" data-pid="4" data-s0="42" style="position:relative;height:121.594px">

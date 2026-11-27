@@ -2,16 +2,16 @@ doc @[0,482)
   heading @[0,19) level=1
     text @[2,19) str="Typesetting Notes"
   heading @[21,48) level=2
-    text @[24,37) str="Structure and "
+    text @[24,38) str="Structure and "
     styled @[38,48) marker=*
       text @[39,47) str="emphasis"
   para @[50,170)
-    text @[50,82) str="An introductory paragraph with a "
+    text @[50,83) str="An introductory paragraph with a "
     link @[83,117) url="https://example.org"
       text @[84,95) str="useful link"
-    text @[118,126) str="\nand some "
+    text @[117,127) str="\nand some "
     code @[127,140) str="inline code"
-    text @[141,147) str=" in it."
+    text @[140,147) str=" in it."
     comment @[148,170) body=" invisible note "
   list @[172,296) bullet start=1
     item @[172,228)

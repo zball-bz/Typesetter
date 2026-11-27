@@ -195,14 +195,14 @@ top pid=4 units=1
  unit text indent=0su
   ju=257su
   box Alpha "See" w=1537su r0 @[584,587)
-  glue word w=257su x=1 st=257su src r0 @[587,587)
+  glue word w=257su x=1 st=257su src r0 @[587,588)
   box Ideo "表" w=1025su wt=0.6 r1 @[588,596)
   pen 0 r1
   glue word w=257su x=1 st=257su src r2 @[588,596)
   box Digit "1" w=513su r2 @[588,596)
-  glue word w=257su x=1 st=257su kern="1 (" src r3 @[597,597)
+  glue word w=257su x=1 st=257su kern="1 (" src r3 @[596,597)
   box OpenN "(and" w=2049su r3 @[597,601)
-  glue word w=257su x=1 st=257su src r3 @[601,601)
+  glue word w=257su x=1 st=257su src r3 @[601,602)
   box Ideo "表" w=1025su wt=0.6 r4 @[602,609)
   pen 0 r4
   glue word w=257su x=1 st=257su src r5 @[602,609)
@@ -214,26 +214,26 @@ top pid=4 units=1
   box Alpha "ta" w=1025su r6 @[615,617)
   disc pen=0.7 w=0su pre="-" 513su kern="ab" r6 @[617,617)
   box Alpha "ble)," w=2561su r6 @[617,622)
-  glue word w=257su x=1 st=257su src r6 @[622,622)
+  glue word w=257su x=1 st=257su src r6 @[622,623)
   box Ideo "图" w=1025su wt=0.6 r7 @[623,632)
   pen 0 r7
   glue word w=257su x=1 st=257su src r8 @[623,632)
   box Digit "1" w=513su r8 @[623,632)
   box Infix "," w=513su r9 @[632,633)
-  glue word w=257su x=1 st=257su src r9 @[633,633)
+  glue word w=257su x=1 st=257su src r9 @[633,634)
   box Ideo "图" w=1025su wt=0.6 r10 @[634,643)
   pen 0 r10
   glue word w=257su x=1 st=257su src r11 @[634,643)
   box Digit "2" w=513su r11 @[634,643)
   box Infix "," w=513su r12 @[643,644)
-  glue word w=257su x=1 st=257su src r12 @[644,644)
+  glue word w=257su x=1 st=257su src r12 @[644,645)
   box Ideo "图" w=1025su wt=0.6 r13 @[645,651)
   pen 0 r13
   glue word w=257su x=1 st=257su src r14 @[645,651)
   box Digit "2(a)" w=2049su r14 @[645,651)
-  glue word w=257su x=1 st=257su kern=") a" src r15 @[652,652)
+  glue word w=257su x=1 st=257su kern=") a" src r15 @[651,652)
   box Alpha "and" w=1537su r15 @[652,655)
-  glue word w=257su x=1 st=257su src r15 @[655,655)
+  glue word w=257su x=1 st=257su src r15 @[655,656)
   box Ideo "图" w=1025su wt=0.6 r16 @[656,662)
   pen 0 r16
   glue word w=257su x=1 st=257su src r17 @[656,662)

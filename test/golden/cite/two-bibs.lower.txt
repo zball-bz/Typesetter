@@ -1,9 +1,9 @@
 lower v2 abi c879abf3 docEnd 189 holes 0 module none
 block 0 content [0,26)
   CALL para [0,26)
-    TEXT "Cited: " [0,6) raw=0:0,7:6
+    TEXT "Cited: " [0,7)
     CALL ref [7,12) target="kp81"
-    TEXT " and " [13,16) raw=0:0,1:0,5:3
+    TEXT " and " [12,17)
     CALL ref [17,25) target="liang83"
     TEXT "." [25,26)
 block 1 content [28,74) user framed async

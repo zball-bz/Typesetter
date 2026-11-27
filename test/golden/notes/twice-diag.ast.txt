@@ -3,7 +3,7 @@ doc @[0,72)
     text @[0,7) str="A note."
     note @[7,27)
       text @[9,26) str="Body of the note."
-    text @[28,36) str=" Another."
+    text @[27,36) str=" Another."
     note @[36,51)
       text @[38,50) str="Second body."
   para @[53,61)

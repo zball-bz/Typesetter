@@ -1,12 +1,12 @@
 doc @[0,733)
   para @[0,140)
-    text @[0,81) str="Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; "
+    text @[0,82) str="Markers between letters or digits are text: snake_case_name, 2*3*4 and un*closed; "
     styled @[82,88) marker=*
       text @[83,87) str="bold"
-    text @[89,92) str=" and "
+    text @[88,93) str=" and "
     styled @[93,103) marker=_
       text @[94,102) str="emphasis"
-    text @[104,123) str=" still pair, as does "
+    text @[103,124) str=" still pair, as does "
     splice @[124,135) expr="em"
       arg @[128,134)
         text @[128,134) str="inside"
@@ -33,7 +33,7 @@ doc @[0,733)
   para @[559,636)
     link @[559,622) url="https://example.com"
       text @[560,600) str="A link whose text is https://example.com"
-    text @[623,636) str=" has one link."
+    text @[622,636) str=" has one link."
   para @[638,732)
     text @[638,665) str="A hard break ends this line"
     linebreak @[666,668)

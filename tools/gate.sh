@@ -71,7 +71,8 @@ na() { want "$1" && RESULTS+=("n/a  $1 $2"); return 0; }
 g1() {
   cmake --build engine/build -j"$(nproc)" && ./engine/build/tsr_tests . || return 1
   node tools/check-spans.mjs || return 1  # runs and lines point at their source (P4-03)
-  node tools/check-tsrc.mjs --check  # tsrc --profile=golden reproduces every golden (P1-03)
+  node tools/check-tsrc.mjs --check || return 1  # tsrc --profile=golden reproduces every golden (P1-03)
+  node tools/check-grammar-parity.mjs  # C++ / Tree-sitter / TextMate parity (Spec 01 §1.3)
 }
 g2() {
   grep -q '^CMAKE_BUILD_TYPE:STRING=Debug$' engine/build-debug/CMakeCache.txt ||

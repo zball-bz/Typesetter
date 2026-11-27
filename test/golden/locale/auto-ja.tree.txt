@@ -16,7 +16,7 @@ doc @[0,322) [base]
   para @[275,322) [base]
     ref @[275,281) [base] target="fig-a"
       text @[275,281) [base] str="図 1"
-    text @[282,285) [base] str=" と " raw=0:0,1:0,5:3
+    text @[281,286) [base] str=" と "
     ref @[286,291) [base] target="eq-a"
       text @[286,291) [base] str="式 (1)"
-    text @[292,322) [base] str=" を参照してください。" raw=0:0,1:0
+    text @[291,322) [base] str=" を参照してください。"

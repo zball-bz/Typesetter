@@ -11,6 +11,6 @@
 <div class="tsr-line" data-s="99" data-e="115" style="top:48px;left:0px;width:300px"><span class="tsr-r tsr-code tsr-err" title="slot belongs in a declaration&#39;s template" data-syn="error">declaration&#39;s template</span><span class="tsr-r" data-s="114">.</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="461" style="position:relative;height:24px">
-<div class="tsr-line" data-s="0" data-e="65" style="top:0px;left:0px;width:300px"><a class="tsr-r" href="#tsr-m1" data-s="0">Memo 1</a><span class="tsr-r" data-s="28"> and </span><a class="tsr-r" href="#tsr-m1" data-s="32">Memo </a><span class="tsr-r" data-s="64">.</span></div>
+<div class="tsr-line" data-s="0" data-e="65" style="top:0px;left:0px;width:300px"><a class="tsr-r" href="#tsr-m1" data-s="0">Memo 1</a><span class="tsr-r" data-s="27"> and </span><a class="tsr-r" href="#tsr-m1" data-s="32">Memo </a><span class="tsr-r" data-s="64">.</span></div>
 </div>
 </div>

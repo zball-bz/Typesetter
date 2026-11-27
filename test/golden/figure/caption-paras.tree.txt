@@ -13,7 +13,7 @@ doc @[0,255) [base]
     para @[202,231) [base] role="caption" slot="caption"
       text @[202,231) [base] str="The second caption paragraph."
   para @[242,255) [base]
-    text @[242,245) [base] str="See " raw=0:0,4:3
+    text @[242,246) [base] str="See "
     ref @[246,254) [base] target="fig-two"
       text @[246,254) [base] str="图 1"
     text @[254,255) [base] str="."

@@ -8,7 +8,7 @@ top pid=1 units=1
   ju=257su
   box Alpha "Text" w=2049su r0 @[560,564)
   box Alpha "i" w=360su anchor="enref-1" r1 @[564,608)
-  glue word w=257su x=1 st=257su src r2 @[609,609)
+  glue word w=257su x=1 st=257su src r2 @[608,609)
   box Alpha "and" w=1537su r2 @[609,612)
   glue word w=257su x=1 st=257su kern="d a" src r2 @[612,613)
   box Alpha "a" w=513su r2 @[613,614)
@@ -48,7 +48,7 @@ top pid=4 units=1
   ju=257su
   box Alpha "More" w=2049su r0 @[672,676)
   box Alpha "ii" w=718su anchor="enref-2" r1 @[676,721)
-  glue word w=257su x=1 st=257su src r2 @[722,722)
+  glue word w=257su x=1 st=257su src r2 @[721,722)
   box Alpha "and" w=1537su r2 @[722,725)
   glue word w=257su x=1 st=257su kern="d m" src r2 @[725,726)
   box Alpha "more" w=2049su r2 @[726,730)

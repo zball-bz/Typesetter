@@ -16,8 +16,8 @@ doc @[0,509)
   para @[475,484)
     splice @[475,484) expr="glossary"
   para @[486,508)
-    text @[486,489) str="See "
+    text @[486,490) str="See "
     ref @[490,496) target="intro"
-    text @[497,500) str=" and "
+    text @[496,501) str=" and "
     ref @[501,507) target="lemma"
     text @[507,508) str="."

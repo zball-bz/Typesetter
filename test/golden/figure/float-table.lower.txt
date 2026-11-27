@@ -14,6 +14,6 @@ block 2 content [311,570)
     TEXT "The paragraph beside the floated table wraps around it: its first lines break at the narrowed width, the ones below the float's bottom at the full measure again, as for an image float; the figure is laid out on its own, a flow root, at the width it asked for." [311,570)
 block 3 content [572,623)
   CALL para [572,623)
-    TEXT "After the float, " [572,588) raw=0:0,17:16
+    TEXT "After the float, " [572,589)
     CALL ref [589,599) target="tbl-float"
-    TEXT " is referenced as usual." [600,623) raw=0:0,1:0
+    TEXT " is referenced as usual." [599,623)

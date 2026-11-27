@@ -4,13 +4,13 @@ block 0 content [0,14)
     TEXT "Introduction" [2,14)
 block 1 content [24,147)
   CALL para [24,147)
-    TEXT "An English document takes English supplements from the doc.lang setting (plan P1-03): see " [24,113) raw=0:0,90:89
+    TEXT "An English document takes English supplements from the doc.lang setting (plan P1-03): see " [24,114)
     CALL ref [114,120) target="intro"
-    TEXT ", " [120,121) raw=0:0,2:1
+    TEXT ", " [120,122)
     CALL ref [122,128) target="fig-a"
-    TEXT ", " [128,129) raw=0:0,2:1
+    TEXT ", " [128,130)
     CALL ref [130,136) target="tab-a"
-    TEXT " and " [137,140) raw=0:0,1:0,5:3
+    TEXT " and " [136,141)
     CALL ref [141,146) target="eq-a"
     TEXT "." [146,147)
 block 2 content [149,238) async

@@ -4,7 +4,7 @@ block 0 stmt [0,277) user framed holes 0..1
   STMT 0
 block 1 content [279,315)
   CALL para [279,315)
-    TEXT "Equal footing (plan P5-02): see " [279,310) raw=0:0,32:31
+    TEXT "Equal footing (plan P5-02): see " [279,311)
     CALL ref [311,314) target="f1"
     TEXT "." [314,315)
 block 2 content [317,357) async

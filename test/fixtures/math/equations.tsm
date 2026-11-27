@@ -9,7 +9,11 @@ A row break inside one formula keeps one number, on its last row:
 $ g(x) &= sum_(k=0)^n binom(n, k) x^k \
   &= (1 + x)^n $ <binom>
 
-Rows without `&` are centred each: $ a = 1 $ follows.
+Rows without `&` are centred each:
+
+$ a = 1 $
+
+follows.
 
 $ a + b = c $
 $ d = e - f + g $

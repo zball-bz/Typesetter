@@ -14,10 +14,10 @@ block 1 content [156,507) async
       TEXT "Two views of one thing." [475,498)
 block 2 content [509,544)
   CALL para [509,544)
-    TEXT "See " [509,512) raw=0:0,4:3
+    TEXT "See " [509,513)
     CALL ref [513,519) target="fig-a"
-    TEXT " and " [520,523) raw=0:0,1:0,5:3
+    TEXT " and " [519,524)
     CALL ref [524,530) target="fig-b"
-    TEXT " of " [531,533) raw=0:0,1:0,4:2
+    TEXT " of " [530,534)
     CALL ref [534,543) target="fig-pair"
     TEXT "." [543,544)

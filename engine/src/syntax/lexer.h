@@ -22,8 +22,11 @@ bool lexCodeSpan(std::string_view t, u32 i, CodeSpanLex& out);
 std::string codeSpanText(std::string_view body);
 
 // '$'…'$': `close` is the closing '$' ('\' escapes the next byte for
-// delimiting); the island needs a non-empty body
-bool lexMath(std::string_view t, u32 i, u32& close);
+// delimiting). Spec 01 §3.1: inline math requires non-ws after open '$',
+// non-ws before close '$', no ASCII digit after close '$', and aborts on the
+// first invalid closer; display math (`allowDisplay=true`) requires ws on both
+// inner sides and at least one non-ws character.
+bool lexMath(std::string_view t, u32 i, u32& close, bool allowDisplay = false, bool* isDisplayOut = nullptr);
 // a math body with '\$' decoded (the only escape the island decodes)
 std::string mathText(std::string_view body);
 
@@ -56,6 +59,7 @@ struct KwHead {
   u32 headStart = 0, headEnd = 0;  // the JS inside the parentheses
   u32 bodyOpen = kNoPos;           // its first body's '['
   u32 openAt = kNoPos;
+  bool needBody = false;           // ')' reached end of view before '[' (multiline `#if (c)\n[`)
 };
 bool lexKeywordHead(std::string_view t, u32 hash, KwHead& out);
 // an else link at p (one past a body's ']'): `cond` set for `else if`
@@ -64,6 +68,7 @@ struct KwElse {
   u32 headStart = 0, headEnd = 0;
   u32 bodyOpen = kNoPos;
   u32 openAt = kNoPos;
+  bool needBody = false;           // `else` / `else if (c)` reached end of view before '['
 };
 bool lexElse(std::string_view t, u32 p, KwElse& out);
 

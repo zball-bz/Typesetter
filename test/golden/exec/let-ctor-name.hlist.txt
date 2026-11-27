@@ -31,7 +31,7 @@ top pid=1 units=1
   box Alpha "bind" w=2049su r0 @[68,72)
   disc pen=0.7 w=0su pre="-" 513su kern="di" r0 @[72,72)
   box Alpha "ing:" w=2049su r0 @[72,76)
-  glue word w=257su x=1 st=257su kern=": 1" src r0 @[76,76)
+  glue word w=257su x=1 st=257su kern=": 1" src r0 @[76,77)
   box Digit "1" w=513su r0 @[77,82)
   box Infix "." w=513su r0 @[82,83)
   run r0 plain

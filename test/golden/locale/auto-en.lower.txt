@@ -4,9 +4,9 @@ block 0 content [0,19)
     TEXT "Document language" [2,19)
 block 1 content [21,181)
   CALL para [21,181)
-    TEXT "An English document under " [21,46) raw=0:0,26:25
+    TEXT "An English document under " [21,47)
     CALL code [47,63) text="doc.lang: auto"
-    TEXT " (plan P3-30, D-T06): its language is detected from its text, so its figures, tables and equations take English words." [64,181) raw=0:0,1:0
+    TEXT " (plan P3-30, D-T06): its language is detected from its text, so its figures, tables and equations take English words." [63,181)
 block 2 content [183,292) async
   REGION async "figure" args={"src":"photos/tower.jpg","alt":"tower","w":400,"h":300,"scale":0.4,"label":"fig-a"} [183,292)
     CALL para [275,283)
@@ -17,8 +17,8 @@ block 3 content [294,320)
       CALL mathsrc [296,311) src="a^2 + b^2 = c^2"
 block 4 content [322,343)
   CALL para [322,343)
-    TEXT "See " [322,325) raw=0:0,4:3
+    TEXT "See " [322,326)
     CALL ref [326,332) target="fig-a"
-    TEXT " and " [333,336) raw=0:0,1:0,5:3
+    TEXT " and " [332,337)
     CALL ref [337,342) target="eq-a"
     TEXT "." [342,343)

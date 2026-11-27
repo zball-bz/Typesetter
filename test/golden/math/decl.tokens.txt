@@ -1,6 +1,6 @@
 [24,35) type "$a defeq b$"
 [68,70) attribute "^["
-[70,113) attribute "A footnote written here keeps that reading:"
+[70,114) attribute "A footnote written here keeps that reading: "
 [114,125) type "$x defeq y$"
 [125,126) attribute "."
 [126,127) attribute "]"

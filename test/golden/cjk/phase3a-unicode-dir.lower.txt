@@ -7,20 +7,20 @@ block 0 stmt [0,26) user framed holes 0..1
   STMT 0
 block 1 content [28,189) user framed
   CALL para [28,189)
-    TEXT "RTL doc base with explicit " [28,54) raw=0:0,27:26
+    TEXT "RTL doc base with explicit " [28,55)
     PCALL style [55,129)({"text":{"dir":"auto"}})
       TEXT "שלום 世界：（）こんにちは" [89,128)
-    TEXT " and " [130,133) raw=0:0,1:0,5:3
+    TEXT " and " [129,134)
     PCALL style [134,188)({"text":{"dir":"ltr"}})
       TEXT "mixed café é text" [167,187)
     TEXT "." [188,189)
 block 2 content [191,311) user framed holes 1..3
   CALL para [191,311)
-    TEXT "BiDi controls " [191,204) raw=0:0,14:13
+    TEXT "BiDi controls " [191,205)
     HOLE 1 [205,216)
-    TEXT " and " [217,220) raw=0:0,1:0,5:3
+    TEXT " and " [216,221)
     HOLE 2 [221,232)
-    TEXT " beside emoji 👨‍👩‍👧 🇯🇵 👋🏽 and Korean 한국어 문장." [233,311) raw=0:0,1:0
+    TEXT " beside emoji 👨‍👩‍👧 🇯🇵 👋🏽 and Korean 한국어 문장." [232,311)
 block 3 content [313,388)
   CALL para [313,388)
     TEXT "Full-width close+open punctuation：（）《》与「引号」，结束。" [313,388)
@@ -28,7 +28,7 @@ block 4 content [390,502) user framed async holes 3..4
   REGION async "quote" args={"style":{"dir":"ltr"}} [390,502)
     FRAME [421,494) holes 3..4
       CALL para [421,494)
-        TEXT "Quoted LTR content with café vs café and figure spaces " [421,478) raw=0:0,58:57
+        TEXT "Quoted LTR content with café vs café and figure spaces " [421,479)
         HOLE 3 [479,493)
         TEXT "." [493,494)
 block 5 content [504,667) async

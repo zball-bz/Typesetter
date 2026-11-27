@@ -7,10 +7,10 @@ block 1 content [120,129)
     TEXT "引言" [123,129)
 block 2 content [131,246)
   CALL para [131,246)
-    TEXT "第一段正文包含行内公式 " [131,164) raw=0:0,34:33
+    TEXT "第一段正文包含行内公式 " [131,165)
     CALL math [165,182)
       CALL mathsrc [166,181) src="a^2 + b^2 = c^2"
-    TEXT " 与脚注" [183,192) raw=0:0,1:0
+    TEXT " 与脚注" [182,192)
     CALL note [192,243)
       TEXT "这是文末脚注，应出现在正文结尾。" [194,242)
     TEXT "。" [243,246)
@@ -23,7 +23,7 @@ block 4 content [355,370)
     TEXT "数学推导" [358,370)
 block 5 content [372,418)
   CALL para [372,418)
-    TEXT "参考 " [372,378) raw=0:0,7:6
+    TEXT "参考 " [372,379)
     CALL ref [379,388) target="thm-pyth"
     TEXT "，展示块级求积公式：" [388,418)
 block 6 content [420,467)
@@ -32,6 +32,6 @@ block 6 content [420,467)
       CALL mathsrc [422,456) src="sum_(k=1)^n k = frac(n (n + 1), 2)"
 block 7 content [469,486)
   CALL para [469,486)
-    TEXT "参见 " [469,475) raw=0:0,7:6
+    TEXT "参见 " [469,476)
     CALL ref [476,483) target="eq-sum"
     TEXT "。" [483,486)

@@ -6,9 +6,9 @@ block 1 content [67,77)
     TEXT "The post" [69,77)
 block 2 content [79,256)
   CALL para [79,256)
-    TEXT "Its front matter — the lines between the two " [79,125) raw=0:0,47:46
+    TEXT "Its front matter — the lines between the two " [79,126)
     CALL code [126,131) text="---"
-    TEXT " lines at the start — is the site generator's: with the host option " [132,200) raw=0:0,1:0,70:68
+    TEXT " lines at the start — is the site generator's: with the host option " [131,201)
     CALL code [201,221) text="source.frontMatter"
     TEXT ", the engine skips it as a comment." [221,256)
 block 3 content [258,261)
