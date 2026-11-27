@@ -39,7 +39,7 @@ function buildLayerCss(stylesDict) {
   for (const [cls, decls] of Object.entries(stylesDict)) {
     const m = STYLE_KEY_RE.exec(cls);
     if (!m || typeof decls !== 'string' || !decls) continue;
-    if (/[{}<>\\]/.test(decls) || decls.includes('/*') || decls.includes('*/')) continue;
+    if (/[{}<>\\@!\x00-\x1f\x7f]/.test(decls) || decls.includes('/*') || decls.includes('*/')) continue;
     if (m[1] === 'p') paint += `:where(.${cls}){${decls}}\n`;
     else metric += `.${cls}{${decls}}\n`;
   }
@@ -50,6 +50,46 @@ function buildLayerCss(stylesDict) {
   return css;
 }
 
+const retainedByContainer = new WeakMap();
+const retainedSet = new Set();
+
+export function disposeRetainedFor(container) {
+  const entry = retainedByContainer.get(container);
+  if (!entry) return;
+  retainedByContainer.delete(container);
+  retainedSet.delete(entry);
+  disposeStyles(entry.view);
+}
+
+function sweepRetainedStyles() {
+  for (const entry of [...retainedSet]) {
+    const container = entry.containerRef.deref();
+    const root = entry.rootRef.deref();
+    if (!container || !container.isConnected || !root || !root.isConnected) {
+      retainedSet.delete(entry);
+      if (container) retainedByContainer.delete(container);
+      disposeStyles(entry.view);
+    }
+  }
+}
+
+export function retainStyles(session) {
+  if (!session?.container) return;
+  if (!session.sheet && !session.styleEl) return;
+  disposeRetainedFor(session.container);
+  const entry = {
+    containerRef: new WeakRef(session.container),
+    rootRef: new WeakRef(session.root),
+    view: { ...session },
+  };
+  session.sheet = null;
+  session.sheetTarget = null;
+  session.styleEl = null;
+  session.styleTarget = null;
+  retainedByContainer.set(session.container, entry);
+  retainedSet.add(entry);
+}
+
 function mountTarget(container) {
   const rn = container?.getRootNode?.();
   if (rn && typeof rn === 'object' && 'adoptedStyleSheets' in rn) return rn;
@@ -57,7 +97,9 @@ function mountTarget(container) {
 }
 
 export function applyCssText(session, cssText) {
+  sweepRetainedStyles();
   if (!session || typeof cssText !== 'string') return;
+  disposeRetainedFor(session.container);
   const target = mountTarget(session.container);
   if (!target) return;
   if (session.cssText === cssText && (session.sheetTarget === target || session.styleTarget === target)) return;
@@ -108,6 +150,7 @@ export function disposeStyles(session) {
   session.styleEl = null;
   session.styleTarget = null;
   session.cssText = '';
+  sweepRetainedStyles();
 }
 
 // frame (its head and table) and html (the sent blocks' inner nodes, decoded) →

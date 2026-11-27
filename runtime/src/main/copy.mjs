@@ -22,8 +22,29 @@ function selected(range, tn) {
   return text;
 }
 
+function atContentBoundary(node, target, offset, forward) {
+  let cur = target;
+  if (cur.nodeType === 3) {
+    if (forward ? offset < cur.data.length : offset > 0) return false;
+  } else {
+    const ch = cur.childNodes;
+    for (let i = forward ? offset : 0, end = forward ? ch.length : offset; i < end; i++) {
+      if (ch[i].nodeType !== 3 || ch[i].data.length > 0) return false;
+    }
+  }
+  while (cur && cur !== node) {
+    let sib = forward ? cur.nextSibling : cur.previousSibling;
+    while (sib) {
+      if (sib.nodeType !== 3 || sib.data.length > 0) return false;
+      sib = forward ? sib.nextSibling : sib.previousSibling;
+    }
+    cur = cur.parentNode;
+  }
+  return true;
+}
+
 // True when `range` strictly overlaps `node`'s contents (excluding 0-width
-// boundary touches at node start or end).
+// boundary touches at node start or end, including offset 0 in a first child text node).
 function rangeHitsNode(range, node) {
   if (!range.intersectsNode(node)) return false;
   const r = node.ownerDocument.createRange();
@@ -32,6 +53,10 @@ function rangeHitsNode(range, node) {
   // START_TO_END compares this.end vs source.start; END_TO_START compares this.start vs source.end.
   if (range.compareBoundaryPoints(Range.START_TO_END, r) <= 0) return false;
   if (range.compareBoundaryPoints(Range.END_TO_START, r) >= 0) return false;
+  if (node.contains(range.endContainer) && atContentBoundary(node, range.endContainer, range.endOffset, false))
+    return false;
+  if (node.contains(range.startContainer) && atContentBoundary(node, range.startContainer, range.startOffset, true))
+    return false;
   return true;
 }
 
@@ -50,7 +75,7 @@ function lineText(line, range, groups, block) {
       const g = node.dataset.copyGroup ?? null;
       if (!kept++) first = g;
       last = g;
-      if (!range.intersectsNode(node)) return;
+      if (!rangeHitsNode(range, node)) return;
       if (g !== null) {
         let seen = groups.get(block);
         if (!seen) groups.set(block, (seen = new Set()));
@@ -99,7 +124,12 @@ export function contentTextFromRange(range, root) {
 // the range meets, in order (a change of block is the '\n\n' above), or null
 // when the range holds no typeset line. The a11y text layer reads it.
 export function contentBlocksFromRange(range, root) {
-  let lines = [...root.querySelectorAll('.tsr-line')].filter((l) => rangeHitsNode(range, l));
+  const anc = range.commonAncestorContainer?.nodeType === 1
+    ? range.commonAncestorContainer
+    : range.commonAncestorContainer?.parentElement;
+  const scope = anc && root.contains(anc) ? anc : root;
+  const rawLines = scope.classList?.contains('tsr-line') ? [scope] : [...scope.querySelectorAll('.tsr-line')];
+  let lines = rawLines.filter((l) => rangeHitsNode(range, l));
   if (!lines.length) return null;
   if (lines.some((l) => l.dataset.track !== 'sidecar')) lines = lines.filter((l) => l.dataset.track !== 'sidecar');
   const groups = new Map(), blocks = [];

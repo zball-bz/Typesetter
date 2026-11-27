@@ -3904,6 +3904,112 @@ static void unitPhase1C(const fs::path& root) {
       CHECK(sawScroll);
     }
   }
+
+  // 5. Cross-edit shared-Session Differential Oracle, inline Image/Raw relative spans,
+  //    auto-placed footnotes edited between/before, and renderSemanticCss() after Layout
+  {
+    auto sess = std::make_shared<Session>();
+
+    auto buildNoteDoc = [&](u32 midLen, bool betweenEdit) {
+      OpBuilder B;
+      // Para 0 at [0, 80): prefix + footnote 1
+      auto fn1 = B.node(Kind::note, {}, {B.text("First footnote.")});
+      B.span(fn1, 10, 30);
+      auto p0 = B.node(Kind::para, {}, {B.text("Lead text "), fn1, B.text(" tail.")});
+      B.span(p0, 0, 80);
+      B.emit(p0);
+
+      // Para 1 at [82, 82 + midLen): edited middle paragraph
+      std::string mid(midLen, 'm');
+      auto p1 = B.node(Kind::para, {}, {B.text(mid)});
+      B.span(p1, 82, 82 + midLen);
+      B.emit(p1);
+
+      // Para 2: contains footnote 2 whose byte position shifts with midLen
+      u32 base2 = 84 + midLen;
+      auto fn2 = B.node(Kind::note, {}, {B.text("Second footnote.")});
+      B.span(fn2, base2 + 5, base2 + (betweenEdit ? 28u : 25u));
+      auto p2 = B.node(Kind::para, {}, {B.text("End "), fn2, B.text(".")});
+      B.span(p2, base2, base2 + 35);
+      B.emit(p2);
+      return B.finish();
+    };
+
+    Doc d1, d2, d3;
+    d1.attach(sess);
+    d2.attach(sess);
+    d3.attach(sess);
+    std::string ops1 = buildNoteDoc(10, false);
+    std::string ops2 = buildNoteDoc(40, false);  // shifts fn2 + notes union span [10, base2+25)
+    std::string ops3 = buildNoteDoc(40, true);   // also alters fn2 span inside notes block
+    CHECK(d1.ingest((const u8*)ops1.data(), ops1.size()) && typesetWithMock(d1));
+    CHECK(d2.ingest((const u8*)ops2.data(), ops2.size()) && typesetWithMock(d2));
+    CHECK(d3.ingest((const u8*)ops3.data(), ops3.size()) && typesetWithMock(d3));
+
+    std::string h1, b1, h2, b2, h3, b3;
+    std::vector<BlockRec> bs1, bs2, bs3;
+    CHECK(parseFrame(d1.renderResult(nullptr, 0), h1, bs1, b1) && bs1.size() == 4);
+    std::vector<Key128> held1;
+    for (const BlockRec& b : bs1) held1.push_back(b.key);
+    // d2 uses d1 held keys across a middle length change (Oracle verifies notes + fn2!)
+    CHECK(parseFrame(d2.renderResult(held1.data(), held1.size()), h2, bs2, b2) && bs2.size() == 4);
+    // Block 0 (prefix before middle edit) hits held cache
+    CHECK(bs2[0].key == bs1[0].key && (bs2[0].state & 512u) == 0);
+    // All-held same-doc frame (0 HTML bytes emitted)
+    std::vector<Key128> held2;
+    for (const BlockRec& b : bs2) held2.push_back(b.key);
+    std::string h2Same, b2Same;
+    std::vector<BlockRec> bs2Same;
+    CHECK(parseFrame(d2.renderResult(held2.data(), held2.size()), h2Same, bs2Same, b2Same) && b2Same.empty());
+    for (const BlockRec& b : bs2Same) CHECK((b.state & 512u) == 0 && b.len == 0);
+    // Edit changing fn2 span invalidates notes block cleanly
+    CHECK(parseFrame(d3.renderResult(held2.data(), held2.size()), h3, bs3, b3) && bs3.size() == 4);
+    CHECK(!(bs3[3].key == bs2[3].key) && (bs3[3].state & 512u) != 0);
+
+    // Inline Image & Raw relative spans inside otherwise identical line must change blockSignature
+    auto buildObjShift = [&](u32 objOff) {
+      OpBuilder B;
+      auto img = B.node(Kind::image, {OpBuilder::Arg::S(ArgK::src, "pic.png"), OpBuilder::Arg::S(ArgK::alt, "p"),
+                                      OpBuilder::Arg::N(ArgK::w, 20.0), OpBuilder::Arg::N(ArgK::h, 10.0)},
+                        {});
+      B.span(img, objOff, objOff + 5);
+      auto raw = B.node(Kind::raw, {OpBuilder::Arg::S(ArgK::html, "<b>r</b>"), OpBuilder::Arg::N(ArgK::w, 20.0),
+                                    OpBuilder::Arg::N(ArgK::h, 10.0)},
+                        {});
+      B.span(raw, objOff + 8, objOff + 13);
+      auto p = B.node(Kind::para, {}, {B.text("X "), img, B.text(" "), raw});
+      B.span(p, 0, 50);
+      B.emit(p);
+      return B.finish();
+    };
+    Doc oi1, oi2;
+    oi1.attach(sess);
+    oi2.attach(sess);
+    oi1.configure(R"({"render":{"allowRawHtml":true}})");
+    oi2.configure(R"({"render":{"allowRawHtml":true}})");
+    std::string oOps1 = buildObjShift(10), oOps2 = buildObjShift(15);
+    CHECK(oi1.ingest((const u8*)oOps1.data(), oOps1.size()) && typesetWithMock(oi1));
+    CHECK(oi2.ingest((const u8*)oOps2.data(), oOps2.size()) && typesetWithMock(oi2));
+    std::string oh1, ob1, oh2, ob2;
+    std::vector<BlockRec> obs1, obs2;
+    CHECK(parseFrame(oi1.renderResult(nullptr, 0), oh1, obs1, ob1) && obs1.size() == 1);
+    CHECK(parseFrame(oi2.renderResult(nullptr, 0), oh2, obs2, ob2) && obs2.size() == 1);
+    CHECK(!(obs1[0].key == obs2[0].key));
+
+    // renderSemanticCss() remains explicitly selectable after Layout
+    Doc semDoc;
+    OpBuilder S;
+    auto st = S.node(Kind::styled, {OpBuilder::Arg::S(ArgK::color, "#b91c1c"), OpBuilder::Arg::N(ArgK::sizePx, 20.0)},
+                     {S.text("Hello")});
+    auto sp = S.node(Kind::para, {}, {st});
+    S.span(sp, 0, 5);
+    S.emit(sp);
+    std::string sOps = S.finish();
+    CHECK(semDoc.ingest((const u8*)sOps.data(), sOps.size()) && typesetWithMock(semDoc));
+    const std::string scrCss = semDoc.renderPaintCss();
+    const std::string semCss = semDoc.renderSemanticCss();
+    CHECK(!scrCss.empty() && !semCss.empty());
+  }
 }
 
 int main(int argc, char** argv) {

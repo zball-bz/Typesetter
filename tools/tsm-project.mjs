@@ -21,17 +21,8 @@ if (!Array.isArray(config.files) || !config.files.length) {
   console.error(`${configPath}: "files" lists the documents in book order`);
   process.exit(2);
 }
-const { renderProject, CONTINUED_COUNTERS } = await import('../runtime/src/node/project.mjs');
+const { renderProject, pageRelFor, CONTINUED_COUNTERS } = await import('../runtime/src/node/project.mjs');
 const { writePage, copyAssets, readSettings, writeFile, mkdir } = await import('./lib/static-page.mjs');
-
-function pageRelFor(doc, url) {
-  const u = typeof url === 'string' ? url.trim() : '';
-  if (!u || /^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('/')) return `${doc}.html`;
-  const clean = posix.normalize(u.replace(/\\/g, '/'));
-  if (!clean || clean === '.' || clean.startsWith('..') || clean.split('/').includes('..')) return `${doc}.html`;
-  if (u.endsWith('/')) return posix.join(clean, 'index.html');
-  return clean.endsWith('.html') ? clean : posix.join(clean, 'index.html');
-}
 
 const settings = await readSettings(typeof config.settings === 'string' ? join(base, config.settings) : config.settings);
 const files = [];

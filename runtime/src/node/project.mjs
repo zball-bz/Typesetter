@@ -2,7 +2,33 @@
 // .tsm files rendered together so cross-document references and continued
 // numbering settle in <= 3 passes. Pass A uses labelsOnly fast path; both
 // passes run with bounded concurrency.
+import { posix } from 'node:path';
 import { renderTsm } from './render.mjs';
+
+export function pageRelFor(doc, url) {
+  const u = typeof url === 'string' ? url.trim() : '';
+  if (!u || /^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('/')) return `${doc}.html`;
+  const clean = posix.normalize(u.replace(/\\/g, '/'));
+  if (!clean || clean === '.' || clean.startsWith('..') || clean.split('/').includes('..')) return `${doc}.html`;
+  if (u.endsWith('/')) return posix.join(clean, 'index.html');
+  return clean.endsWith('.html') ? clean : posix.join(clean, 'index.html');
+}
+
+export function relativeRouteUrl(fromPageRel, toUrl) {
+  const u = typeof toUrl === 'string' ? toUrl.trim() : '';
+  if (!u || /^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('/')) return u;
+  const raw = u.replace(/\\/g, '/');
+  const trailingSlash = raw.endsWith('/');
+  const clean = posix.normalize(trailingSlash ? raw.slice(0, -1) : raw);
+  if (!clean || clean.startsWith('..') || clean.split('/').includes('..')) return u;
+  const fromDir = posix.dirname(fromPageRel);
+  let rel = posix.relative(fromDir, clean === '.' ? '.' : clean);
+  if (trailingSlash) {
+    if (!rel || rel === '.') return './';
+    return rel.endsWith('/') ? rel : rel + '/';
+  }
+  return rel || posix.basename(clean);
+}
 
 export const CONTINUED_COUNTERS = Object.freeze(['heading', 'figure', 'table', 'equation']);
 
@@ -45,6 +71,7 @@ export async function renderProject({ files, settings = {}, urls = {}, continue:
     for (const c of continued) acc[c] = (acc[c] ?? 0) + (totals[c] ?? 0);
   });
   const allUrls = { ...urls, ...Object.fromEntries(keys.map((k) => [k, urls[k] ?? `${k}.html`])) };
+  const pageRels = keys.map((k) => pageRelFor(k, allUrls[k]));
 
   // Pass B, again while a manifest changes (a title that cites another document)
   const diagnostics = [];
@@ -52,7 +79,9 @@ export async function renderProject({ files, settings = {}, urls = {}, continue:
   for (let pass = 2; pass <= maxPasses; pass++) {
     results = await mapLimit(files, concurrency, async (f, i) => {
       const others = manifests.filter((_, j) => j !== i);
-      return run(f, { doc: keys[i], starts, urls: allUrls }, { inputs: { labels: `[${others.join(',')}]` } });
+      const fromPage = pageRels[i];
+      const docUrls = Object.fromEntries(Object.keys(allUrls).map((k) => [k, relativeRouteUrl(fromPage, allUrls[k])]));
+      return run(f, { doc: keys[i], starts, urls: docUrls }, { inputs: { labels: `[${others.join(',')}]` } });
     });
     const next = results.map((r, i) => r.labels || manifests[i]);
     const stable = next.every((m, i) => m === manifests[i]);

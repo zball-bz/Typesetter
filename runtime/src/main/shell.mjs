@@ -13,7 +13,7 @@
 // settings) and calls only typed operations; hosts drop, replace or add
 // behaviours on equal footing with the built-ins (refPreview, print,
 // devAudit). Main-thread work the worker needs is a named capability.
-import { applyCssText, commit, createSession, decodeResult, disposeStyles, elementsAt, heldKeys, offsetAt, sessionHtml, StaleKeys } from './commit.mjs';
+import { applyCssText, commit, createSession, decodeResult, disposeRetainedFor, disposeStyles, elementsAt, heldKeys, offsetAt, retainStyles, sessionHtml, StaleKeys } from './commit.mjs';
 import { MATH_FONT } from '../shared/mathfont.gen.mjs';
 import { CONTRACT_CSS } from '../shared/contract.gen.mjs';
 import { THEME_CSS } from '../shared/theme.gen.mjs';
@@ -63,7 +63,7 @@ const LAYOUT_CSS = `
 .tsr-doc [data-syn="cont"] { user-select: none; -webkit-user-select: none; }
 .tsr-rule { position: absolute; height: 0; border-top: 1px solid currentColor; opacity: 0.35; }
 /* (plan P3-14) a framed block's border and background, under its lines */
-.tsr-frame { position: absolute; box-sizing: border-box; border: 0 solid currentColor;
+.tsr-frame { position: absolute; box-sizing: border-box; border-width: 0; border-style: solid;
              pointer-events: none; user-select: none; -webkit-user-select: none; }
 .tsr-img { position: absolute; }
 .tsr-imgph { position: absolute; border: 1px dashed currentColor; opacity: 0.5;
@@ -100,6 +100,17 @@ export { THEME_CSS };
 export const TSR_MATH_FONT_URL = new URL(`../../../${MATH_FONT.file}`, import.meta.url).href;
 const MATH_FONT_FACE = { family: MATH_FONT.family, src: TSR_MATH_FONT_URL, role: MATH_FONT.role };
 
+const SAFE_FONT_WEIGHT_RE = /^(?:normal|bold|[1-9]\d{2}(?:\s+[1-9]\d{2})?)$/;
+const SAFE_FONT_STYLE_RE = /^(?:normal|italic|oblique(?:\s+-?\d+(?:\.\d+)?deg)?)$/;
+const safeFontWeight = (v) => {
+  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
+  return SAFE_FONT_WEIGHT_RE.test(s) ? s : 'normal';
+};
+const safeFontStyle = (v) => {
+  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
+  return SAFE_FONT_STYLE_RE.test(s) ? s : 'normal';
+};
+
 // Declared webfonts (pages-design.md §1): one @font-face per entry on the
 // paint side; the worker loads the same files into its own FontFaceSet so
 // measurement never sees a fallback the paint doesn't.
@@ -107,7 +118,9 @@ const injectedFonts = new Set();
 function ensureFontFaces(fonts) {
   for (const f of fonts ?? []) {
     const src = f?.src ? String(f.src) : '';
-    const key = `${f?.family ?? ''}|${f?.weight ?? 'normal'}|${f?.style ?? 'normal'}|${src}`;
+    const weight = safeFontWeight(f?.weight);
+    const fontStyle = safeFontStyle(f?.style);
+    const key = `${f?.family ?? ''}|${weight}|${fontStyle}|${src}`;
     if (!f?.family || !src || injectedFonts.has(key)) continue;
     injectedFonts.add(key);
     const style = document.createElement('style');
@@ -115,7 +128,7 @@ function ensureFontFaces(fonts) {
     style.textContent =
       `@font-face { font-family: ${JSON.stringify(f.family)};` +
       ` src: url(${JSON.stringify(src)});` +
-      ` font-weight: ${f.weight ?? 'normal'}; font-style: ${f.style ?? 'normal'};` +
+      ` font-weight: ${weight}; font-style: ${fontStyle};` +
       ` font-display: block; }`;
     document.head.appendChild(style);
   }
@@ -125,7 +138,7 @@ function ensureFontFaces(fonts) {
 // measured with (glyph ink only — geometry is engine-owned either way).
 function settleFonts(fonts) {
   const loads = (fonts ?? []).map((f) =>
-    document.fonts.load(`${f.style ?? 'normal'} ${f.weight ?? 'normal'} 16px ${JSON.stringify(f.family)}`)
+    document.fonts.load(`${safeFontStyle(f?.style)} ${safeFontWeight(f?.weight)} 16px ${JSON.stringify(f.family)}`)
       .catch(() => {}));
   if (!loads.length) return Promise.resolve();
   return Promise.race([Promise.allSettled(loads),
@@ -133,33 +146,45 @@ function settleFonts(fonts) {
 }
 
 const LAYER_ORDER = '@layer tsr-theme, tsr-contract, tsr-metrics, tsr-behaviors;\n';
-let cssInjected = false;
-function ensureCss() {
-  if (cssInjected) return;
-  const style = document.createElement('style');
-  style.dataset.tsr = '1';
-  style.textContent = `${LAYER_ORDER}@layer tsr-contract {\n${TSR_CSS}\n}`;
-  document.head.appendChild(style);
-  // (plan P3-18) the default theme, after the contract: a host replaces it
-  // by removing this element (data-tsr-theme) or overriding its rules
-  const theme = document.createElement('style');
-  theme.dataset.tsrTheme = '1';
-  theme.textContent = `@layer tsr-theme {\n${THEME_CSS}\n}`;
-  document.head.appendChild(theme);
-  cssInjected = true;
+function styleHostOf(container) {
+  const rn = container?.getRootNode?.();
+  if (typeof ShadowRoot === 'function' && rn instanceof ShadowRoot) return rn;
+  return document.head;
+}
+const cssInjectedHosts = new WeakSet();
+function ensureCss(container) {
+  const host = styleHostOf(container);
+  if (host && !cssInjectedHosts.has(host)) {
+    cssInjectedHosts.add(host);
+    const style = document.createElement('style');
+    style.dataset.tsr = '1';
+    style.textContent = `${LAYER_ORDER}@layer tsr-contract {\n${TSR_CSS}\n}`;
+    host.appendChild(style);
+    // (plan P3-18) the default theme, after the contract: a host replaces it
+    // by removing this element (data-tsr-theme) or overriding its rules
+    const theme = document.createElement('style');
+    theme.dataset.tsrTheme = '1';
+    theme.textContent = `@layer tsr-theme {\n${THEME_CSS}\n}`;
+    host.appendChild(theme);
+  }
   ensureFontFaces([MATH_FONT_FACE]);
 }
 
 
-// a behaviour's CSS, injected once (for every session and engine)
-const behaviorCss = new Set();
-function ensureBehaviorCss(b) {
-  if (!b.css || behaviorCss.has(b.name)) return;
-  behaviorCss.add(b.name);
+// a behaviour's CSS, injected once per style root (ShadowRoot or document.head)
+const behaviorCssByHost = new WeakMap();
+function ensureBehaviorCss(b, container) {
+  if (!b.css) return;
+  const host = styleHostOf(container);
+  if (!host) return;
+  let set = behaviorCssByHost.get(host);
+  if (!set) behaviorCssByHost.set(host, (set = new Set()));
+  if (set.has(b.name)) return;
+  set.add(b.name);
   const style = document.createElement('style');
   style.dataset.tsrBehavior = b.name;
   style.textContent = `${LAYER_ORDER}@layer tsr-behaviors {\n${b.css}\n}`;
-  document.head.appendChild(style);
+  host.appendChild(style);
 }
 
 // Main-thread capabilities (plan P3-06; design T9 capability): the worker
@@ -467,7 +492,7 @@ export function createEngine(opts = {}) {
   // through ctx — is disabled (uninstalled) and the rest go on.
   const installBehaviors = (s) => {
     for (const b of behaviors) {
-      ensureBehaviorCss(b);
+      ensureBehaviorCss(b, s.container);
       const offs = [];
       let uninstall = null, disabled = false;
       const teardown = () => {
@@ -545,13 +570,14 @@ export function createEngine(opts = {}) {
     }
   };
 
-  const disposeSession = (s) => {
+  const disposeSession = (s, { replacing = false } = {}) => {
     if (s.disposed) return;
     s.disposed = true;
     for (const un of s.uninstalls.splice(0).reverse()) un();
     s.uninstallCopy?.();
     s.overlay?.remove();
-    disposeStyles(s.view);
+    if (!replacing && s.container?.isConnected && s.view.root?.isConnected) retainStyles(s.view);
+    else disposeStyles(s.view);
     s.onCommit.clear();
     if (sessions.get(s.container) === s) sessions.delete(s.container);
     worker.postMessage({ type: 'dispose', docId: s.docId });
@@ -561,11 +587,12 @@ export function createEngine(opts = {}) {
   return {
     async typeset(source, container, opts = {}) {
       const { progressive = true, fonts, onSemantic, onUpgrade } = opts;
-      ensureCss();
+      ensureCss(container);
       ensureFontFaces(fonts);
+      disposeRetainedFor(container);
       // one document per container: a new typeset replaces its session
       const prev = sessions.get(container);
-      if (prev) disposeSession(prev);
+      if (prev) disposeSession(prev, { replacing: true });
       const id = nextId++;
       // one settings document (plan P1-03; docs/settings-table.md): the
       // legacy named options (widthPx, fontFamily, lang, …) are sugar for

@@ -149,11 +149,7 @@ struct Writer {
       d += imp;
       d += ';';
     };
-    auto num = [](const char* fmt, double x) {
-      std::string t;
-      appendf(t, fmt, x);
-      return t;
-    };
+    auto num = [](const char* fmt, double x) { return formatCssDecimal(fmt, x); };
     auto len = [&](const Len& l) {
       return l.v == 0 ? std::string("0") : num(l.unit == 2 ? "%gpx" : "%gem", l.v);
     };

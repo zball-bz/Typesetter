@@ -9,6 +9,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderTsm } from '../../runtime/src/node/render.mjs';
 import { exportStatic } from '../../runtime/src/node/export.mjs';
+import { renderProject } from '../../runtime/src/node/project.mjs';
 import { copyAssets, copyResources } from '../../tools/lib/static-page.mjs';
 
 const root = resolve(join(fileURLToPath(import.meta.url), '..', '..', '..'));
@@ -407,4 +408,205 @@ test('Phase 1C: copy boundary/link-math/pre, incremental textLayer, refPreview a
   expect(res.describedByOk).toBe(true);
   expect(res.popClosedOnEsc).toBe(true);
   expect(res.ariaCleanedAfterDispose).toBe(true);
+});
+
+test('Phase 1C audit: cascade border/link paint, all-held empty/unchanged frames, Shadow DOM & print concurrency', async ({ page }) => {
+  await page.goto('/test/e2e/harness.html');
+  await page.waitForFunction(() => window.__tsrReady);
+
+  const feedBundle = await renderTsm(
+    '#{\n' +
+    '  $.set({role: "theorem"}, {box: {border: "2px", borderColor: "#b91c1c", background: "#fee2e2", padding: "4px"}})\n' +
+    '}\n#!theorem\nFramed text\n#theorem!\n\n#style({ color: "#b91c1c" })[#link("https://example.com")[Red link]]',
+    { profile: 'feed' },
+  );
+  const feedExported = await exportStatic(feedBundle, { source: '' });
+
+  const out = await page.evaluate(async ({ feedHtml }) => {
+    const { createEngine } = await import('/runtime/src/main/shell.mjs');
+    const eng = createEngine();
+
+    // 1. Cascade: explicit border-color & explicit link color win in page & feed profiles
+    const pBox = document.createElement('div');
+    pBox.style.width = '360px';
+    document.body.appendChild(pBox);
+    const paintSrc =
+      '#{\n' +
+      '  $.set({role: "theorem"}, {box: {border: "2px", borderColor: "#b91c1c", background: "#fee2e2", padding: "4px"}})\n' +
+      '}\n#!theorem\nFramed text\n#theorem!\n\n#style({ color: "#b91c1c" })[#link("https://example.com")[Red link]]';
+    const hp = await eng.typeset(paintSrc, pBox, { widthPx: 360, progressive: false });
+    const frameEl = pBox.querySelector('.tsr-frame');
+    const linkEl = pBox.querySelector('a[href="https://example.com"]');
+    const pageBorderColor = frameEl ? getComputedStyle(frameEl).borderTopColor : '';
+    const pageBorderWidth = frameEl ? getComputedStyle(frameEl).borderTopWidth : '';
+    const pageLinkColor = linkEl ? getComputedStyle(linkEl).color : '';
+
+    // 2. Empty document & 100%-held zero-HTML-byte update frames do not throw or corrupt worker doc
+    const hEmpty = await eng.typeset('', pBox, { widthPx: 360, progressive: false });
+    const emptyBlockCount = pBox.querySelectorAll('.tsr-para').length;
+    const emptyUpdate = await hEmpty.update('Alpha\n\nBeta');
+    const sameUpdate = await hEmpty.update('Alpha\n\nBeta');
+    const afterHeldUpdate = await hEmpty.update('Alpha edited\n\nBeta');
+
+    // 3. Shadow DOM root-scoped stylesheet injection + retained view styles after dispose() + sweep on detach
+    const shHost = document.createElement('div');
+    document.body.appendChild(shHost);
+    const shadow = shHost.attachShadow({ mode: 'open' });
+    const shBox = document.createElement('div');
+    shBox.style.width = '300px';
+    shadow.appendChild(shBox);
+    const hs = await eng.typeset('#style({ color: "#b91c1c", size: "22px" })[Shadow text]', shBox, { widthPx: 300, progressive: false });
+    const shSpan = shBox.querySelector('.tsr-r:not(:empty)');
+    const shHasContract = !!shadow.querySelector('style[data-tsr]');
+    const shHasTheme = !!shadow.querySelector('style[data-tsr-theme]');
+    const shColorBeforeDispose = getComputedStyle(shSpan).color;
+    const shSizeBeforeDispose = getComputedStyle(shSpan).fontSize;
+    hs.dispose();
+    const shColorAfterDispose = getComputedStyle(shSpan).color;
+    const shSizeAfterDispose = getComputedStyle(shSpan).fontSize;
+    shHost.remove();
+    // Next commit on connected hEmpty sweeps disconnected retained styles cleanly
+    await hEmpty.update('Alpha edited 2\n\nBeta');
+    const shSheetsAfterSweep = shadow.adoptedStyleSheets?.length ?? 0;
+
+    // 4. Print cancellation via dispose() and concurrent prints settle without hanging
+    const origPrint = window.print;
+    window.print = () => {};  // never auto-fires afterprint
+    const prBox1 = document.createElement('div');
+    const prBox2 = document.createElement('div');
+    prBox1.style.width = '300px';
+    prBox2.style.width = '300px';
+    document.body.append(prBox1, prBox2);
+    const hP1 = await eng.typeset('Print doc one.', prBox1, { widthPx: 300, progressive: false });
+    const hP2 = await eng.typeset('Print doc two.', prBox2, { widthPx: 300, progressive: false });
+
+    const p1Done = Promise.race([
+      hP1.print().then(() => 'settled'),
+      new Promise((r) => setTimeout(() => r('timeout'), 1500)),
+    ]);
+    await new Promise((r) => setTimeout(r, 80));
+    hP1.dispose();
+    const disposeSettledPrint = await p1Done;
+
+    let secondPrintSawRoot = false;
+    window.print = () => {
+      secondPrintSawRoot = document.querySelectorAll('[data-tsr-print="root"]').length === 1;
+    };
+    const pa = Promise.race([hP2.print().then(() => 'a-settled'), new Promise((r) => setTimeout(() => r('a-timeout'), 1500))]);
+    const hP3 = await eng.typeset('Print doc three.', prBox1, { widthPx: 300, progressive: false });
+    const pb = hP3.print();
+    const firstSettledOnConcurrent = await pa;
+    await new Promise((r) => setTimeout(r, 40));
+    window.dispatchEvent(new Event('afterprint'));
+    await pb;
+    window.print = origPrint;
+
+    eng.dispose();
+    pBox.remove();
+    prBox1.remove();
+    prBox2.remove();
+    return {
+      feedHasRed: feedHtml.includes('#b91c1c'),
+      pageBorderColor,
+      pageBorderWidth,
+      pageLinkColor,
+      emptyBlockCount,
+      sameKept: sameUpdate.kept,
+      emptyUpdateOk: emptyUpdate.html.includes('Alpha') && afterHeldUpdate.html.includes('Alpha edited'),
+      shHasContract,
+      shHasTheme,
+      shColorBeforeDispose,
+      shSizeBeforeDispose,
+      shColorAfterDispose,
+      shSizeAfterDispose,
+      shSheetsAfterSweep,
+      disposeSettledPrint,
+      secondPrintSawRoot,
+      firstSettledOnConcurrent,
+    };
+  }, { feedHtml: feedExported.html });
+
+  expect(out.feedHasRed).toBe(true);
+  expect(out.pageBorderColor).toBe('rgb(185, 28, 28)');
+  expect(out.pageBorderWidth).toBe('2px');
+  expect(out.pageLinkColor).toBe('rgb(185, 28, 28)');
+  expect(out.emptyBlockCount).toBe(0);
+  expect(out.sameKept).toBe(2);
+  expect(out.emptyUpdateOk).toBe(true);
+  expect(out.shHasContract).toBe(true);
+  expect(out.shHasTheme).toBe(true);
+  expect(out.shColorBeforeDispose).toBe('rgb(185, 28, 28)');
+  expect(out.shSizeBeforeDispose).toBe('22px');
+  expect(out.shColorAfterDispose).toBe('rgb(185, 28, 28)');
+  expect(out.shSizeAfterDispose).toBe('22px');
+  expect(out.shSheetsAfterSweep).toBe(0);
+  expect(out.disposeSettledPrint).toBe('settled');
+  expect(out.secondPrintSawRoot).toBe(true);
+  expect(out.firstSettledOnConcurrent).toBe('a-settled');
+});
+
+test('Phase 1C audit: effective profile, cssSafeFont, bidirectional nested renderProject links & copy boundary', async ({ page }) => {
+  // 1. renderTsm effective profile precedence + cssSafeFont fallback
+  const bFeedWin = await renderTsm('#style({ color: "#b91c1c" })[Feed text] $a+b$', {
+    profile: 'feed',
+    settings: { render: { profile: 'page' } },
+  });
+  expect(bFeedWin.profile).toBe('feed');
+  expect(bFeedWin.settings.render.profile).toBe('feed');
+  expect(bFeedWin.styles.paint).toBe('');
+  const eFeedWin = await exportStatic(bFeedWin, { source: '' });
+  expect(eFeedWin.html.startsWith('<article lang=')).toBe(true);
+
+  const bFeedFromSettings = await renderTsm('#style({ color: "#b91c1c" })[From settings]', {
+    settings: { render: { profile: 'feed' } },
+  });
+  expect(bFeedFromSettings.profile).toBe('feed');
+  expect(bFeedFromSettings.styles.paint).toBe('');
+
+  const bBadFont = await renderTsm('Font safety.', {
+    settings: { fonts: { body: 'Georgia /*evil*/; } *{color:red}' } },
+  });
+  const eBadFont = await exportStatic(bBadFont, { source: 'Font safety.', hydrate: false });
+  expect(eBadFont.html).toContain('font-family:');
+  expect(eBadFont.html).not.toContain('/*evil*/');
+  const eDirectBadFont = await exportStatic(
+    { html: '<p>x</p>', settings: { fonts: { body: 'Georgia /*evil*/; } *{color:red}' } } },
+    { source: 'x', hydrate: false },
+  );
+  expect(eDirectBadFont.html).toContain('font-family: serif;');
+  expect(eDirectBadFont.html).not.toContain('/*evil*/');
+
+  // 2. renderProject bidirectional cross-doc links between root and nested route
+  const proj = await renderProject({
+    files: [
+      { doc: 'one', source: '= Chapter One <o>\n\n#link({target: "t"})[go two]\n', baseDir: root, rootDir: root },
+      { doc: 'two', source: '= Chapter Two <t>\n\n#link({target: "o"})[back one]\n', baseDir: root, rootDir: root },
+    ],
+    urls: { one: 'one.html', two: 'sub/two/' },
+  });
+  expect(proj.docs[0].html).toContain('href="sub/two/#tsr-t"');
+  expect(proj.docs[1].html).toContain('href="../../one.html#tsr-o"');
+
+  // 3. Copy boundary ending at (line2.firstChild.firstChild, 0) excludes line 2
+  await page.goto('/test/e2e/harness.html');
+  await page.waitForFunction(() => window.__tsrReady);
+  const copied = await page.evaluate(async () => {
+    const { createEngine } = await import('/runtime/src/main/shell.mjs');
+    const { contentTextFromRange } = await import('/runtime/src/main/copy.mjs');
+    const eng = createEngine();
+    const box = document.createElement('div');
+    box.style.width = '300px';
+    document.body.appendChild(box);
+    await eng.typeset('Line one.\n\nLine two.', box, { widthPx: 300, progressive: false });
+    const lines = [...box.querySelectorAll('.tsr-line')];
+    const tn = lines[1].querySelector('.tsr-r').firstChild;
+    const r = document.createRange();
+    r.setStart(lines[0], 0);
+    r.setEnd(tn, 0);
+    const txt = contentTextFromRange(r, box);
+    eng.dispose();
+    box.remove();
+    return txt;
+  });
+  expect(copied).toBe('Line one.');
 });

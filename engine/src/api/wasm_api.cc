@@ -387,6 +387,7 @@ TSR_EXPORT const char* tsr2_product(WasmDoc* d, const char* name) {
 TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJson) {
   if (!d || !product) return kEmptyBin;
   double pageHeightPx = 0;
+  std::string view;
   if (optsJson && *optsJson) {
     JsonValue ov;
     JsonReader rd;
@@ -397,15 +398,30 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
         return kEmptyBin;
       pageHeightPx = h->num;
     }
+    if (const JsonValue* v = ov.get("view")) {
+      if (v->t != JsonValue::T::Str || (v->str != "semantic" && v->str != "screen" && v->str != "paged"))
+        return kEmptyBin;
+      view = v->str;
+    }
   }
   const std::string name(product);
   d->productOut.assign(4, '\0');
-  if (d->doc.productReady(name)) {
-    if (name == "paged" && pageHeightPx > 0) d->productOut += d->doc.renderPaged(pageHeightPx);
-    else if (name == "paintcss" && pageHeightPx > 0) {
-      if (!d->doc.done(Stage::Layout)) return kEmptyBin;
+  if (name == "paintcss") {
+    if (view == "semantic") {
+      if (!d->doc.done(Stage::Resolve)) return kEmptyBin;
+      d->productOut += d->doc.renderSemanticCss();
+    } else if (view == "paged" || pageHeightPx > 0) {
+      if (!d->doc.done(Stage::Layout) || pageHeightPx <= 0) return kEmptyBin;
       d->productOut += d->doc.renderPagedCss(pageHeightPx);
-    } else d->productOut += d->doc.product(name);
+    } else if (view == "screen") {
+      if (!d->doc.done(Stage::Layout)) return kEmptyBin;
+      d->productOut += d->doc.renderPaintCss();
+    } else if (d->doc.productReady(name)) {
+      d->productOut += d->doc.product(name);
+    }
+  } else if (d->doc.productReady(name)) {
+    if (name == "paged" && pageHeightPx > 0) d->productOut += d->doc.renderPaged(pageHeightPx);
+    else d->productOut += d->doc.product(name);
   }
   const u32 n = (u32)d->productOut.size() - 4;
   std::memcpy(d->productOut.data(), &n, 4);

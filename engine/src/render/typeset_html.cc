@@ -61,8 +61,8 @@ static void runWidth(Tag& t, const DLRun& d) {
 }
 
 static void spanAttrs(Tag& t, Span sp, u32 base) {
-  t.num("data-s", sp.start - base);
-  t.num("data-e", sp.end - base);
+  t.num("data-s", sp.start >= base ? sp.start - base : 0u);
+  t.num("data-e", sp.end >= base ? sp.end - base : 0u);
 }
 
 // One formula as an inline box (render/math_html.h)
@@ -276,7 +276,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
         Tag t(out, d.src ? "img" : "span");
         t.attrSafe("class", d.src ? "tsr-iimg" : "tsr-iimg tsr-iimgph");
         t.attrSafe("data-syn", "image");
-        if (!d.span.empty()) t.num("data-s", d.span.start - srcBase);
+        if (!d.span.empty()) t.num("data-s", d.span.start >= srcBase ? d.span.start - srcBase : 0u);
         if (d.src) {
           t.attrSafe("draggable", "false");
           t.attr("src", strs.get(d.src));
@@ -291,7 +291,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
         Tag t(out, "span");
         t.attrSafe("class", "tsr-iraw");
         t.attrSafe("data-syn", "raw");
-        if (!d.span.empty()) t.num("data-s", d.span.start - srcBase);
+        if (!d.span.empty()) t.num("data-s", d.span.start >= srcBase ? d.span.start - srcBase : 0u);
         t.px("width", suToPx(d.w)).px("height", suToPx(d.h));
         if (d.desc) t.px("vertical-align", -suToPx(d.desc));  // (plan P3-28) on its measured baseline
         t.open();
@@ -362,7 +362,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
           t.num("data-copy-group", d.copyGroup);
         }
       } else if (d.dataS != ~0u) {
-        t.num("data-s", d.dataS - srcBase);
+        t.num("data-s", d.dataS >= srcBase ? d.dataS - srcBase : 0u);
       }
       if (css) {
         if (sty.lang) t.attr("lang", strs.get(sty.lang));

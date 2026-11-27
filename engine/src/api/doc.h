@@ -94,9 +94,6 @@ struct Doc {
   PaintStyleSheet paintSheetCache_, pagedSheetCache_, semSheetCache_;
   std::string paintCssCache_, pagedCssCache_, semCssCache_;
   std::vector<Diag> paintDiagsCache_, pagedDiagsCache_;
-#ifndef NDEBUG
-  std::unordered_map<Key128, std::string, Key128Hash> oracleDigests_;
-#endif
 
   void clearBranchCaches(bool paint = true, bool paged = true) {
     if (paint) {
@@ -1422,9 +1419,10 @@ struct Doc {
         if ((!l.srcSpan.empty() || l.spanned) && l.srcSpan.start < srcBase) srcBase = l.srcSpan.start;
       if (srcBase == 0xFFFFFFFFu) srcBase = 0;
 
-      const Key128 key = blockSignature(layout, p, tops, strs, styles, metrics, cfg, &urls);
-      const bool send = !have.count(key);
       u32 s1 = srcBase;
+      blockAnchors.clear();
+      const Key128 key = blockSignature(layout, p, tops, strs, styles, metrics, cfg, &urls, css, &s1, &blockAnchors);
+      const bool send = !have.count(key);
       const u32 off16 = html16;
       u32 len16 = 0;
       if (send) {
@@ -1434,17 +1432,8 @@ struct Doc {
         const std::string_view inner = std::string_view(html).substr(nodesAt);
         len16 = utf16Len(inner);
         html16 += len16;
-        for (const DLNode& x : b.nodes) {
-          s1 = std::max(s1, x.span.end);
-          anchorRow(x.anchor, fr.pid);
-          anchorRow(x.anchor2, fr.pid);
-        }
-        for (const DLRun& r : b.runs) anchorRow(r.id, fr.pid);
-      } else {
-        blockAnchors.clear();
-        collectHeldBlockInfo(layout, p, tops, strs, cfg, styles, metrics, css, s1, blockAnchors);
-        for (StrRef ar : blockAnchors) anchorRow(ar, fr.pid);
       }
+      for (StrRef ar : blockAnchors) anchorRow(ar, fr.pid);
 #ifndef NDEBUG
       {
         DLBlock ob;
@@ -1462,12 +1451,10 @@ struct Doc {
         }
         for (const DLRun& r : ob.runs)
           if (r.id) oAnchors.push_back(r.id);
-        if (!send) {
-          assert(s1 == os1 && "collectHeldBlockInfo s1 diverged from paintBlock");
-          assert(blockAnchors.size() == oAnchors.size() && "collectHeldBlockInfo anchors count diverged");
-          for (size_t ai = 0; ai < oAnchors.size(); ai++)
-            assert(strs.get(blockAnchors[ai]) == strs.get(oAnchors[ai]) && "collectHeldBlockInfo anchor order diverged");
-        }
+        assert(s1 == os1 && "blockSignature s1 diverged from paintBlock");
+        assert(blockAnchors.size() == oAnchors.size() && "blockSignature anchors count diverged");
+        for (size_t ai = 0; ai < oAnchors.size(); ai++)
+          assert(strs.get(blockAnchors[ai]) == strs.get(oAnchors[ai]) && "blockSignature anchor order diverged");
         std::string digest;
         digest.reserve(openNoPos.size() + canonInner.size() + 64);
         digest += openNoPos;
@@ -1481,12 +1468,13 @@ struct Doc {
           digest.push_back('|');
           digest += strs.get(ar);
         }
-        auto it = oracleDigests_.find(key);
-        if (it != oracleDigests_.end()) {
+        auto& digests = session().oracleDigests;
+        auto it = digests.find(key);
+        if (it != digests.end()) {
           assert(it->second == digest && "blockSignature collision or missing signature input");
         } else {
-          if (oracleDigests_.size() >= 4096) oracleDigests_.clear();
-          oracleDigests_.emplace(key, std::move(digest));
+          if (digests.size() >= 8192) digests.clear();
+          digests.emplace(key, std::move(digest));
         }
       }
 #endif
@@ -1743,6 +1731,11 @@ struct Doc {
       return semCssCache_;
     }
     return {};
+  }
+  std::string renderSemanticCss() {
+    if (!done(Stage::Resolve)) return {};
+    if (!semCssValid_) (void)renderFallback();
+    return semCssCache_;
   }
   std::string renderPagedCss(double pageHeightPx) {
     if (!renderReady()) return {};

@@ -27,17 +27,6 @@ bool cssSafeImpl(std::string_view v, bool allowSemicolon) {
   return !inSingle && !inDouble;
 }
 
-std::string formatDecimal(const char* fmt, double val) {
-  char buf[48];
-  const int n = std::snprintf(buf, sizeof buf, fmt, val);
-  if (n <= 0) return {};
-  const size_t len = std::min<size_t>((size_t)n, sizeof buf - 1);
-  // Normalize radix point in case a host locale uses ',' instead of '.'.
-  for (size_t i = 0; i < len; i++)
-    if (buf[i] == ',') buf[i] = '.';
-  return std::string(buf, len);
-}
-
 std::string decorationList(u8 dec) {
   std::string t;
   if (dec & DECORATION_UNDER) t += "underline ";
@@ -48,6 +37,17 @@ std::string decorationList(u8 dec) {
 }
 
 }  // namespace
+
+std::string formatCssDecimal(const char* fmt, double val) {
+  char buf[48];
+  const int n = std::snprintf(buf, sizeof buf, fmt, val);
+  if (n <= 0) return {};
+  const size_t len = std::min<size_t>((size_t)n, sizeof buf - 1);
+  // Normalize radix point in case a host locale uses ',' instead of '.'.
+  for (size_t i = 0; i < len; i++)
+    if (buf[i] == ',') buf[i] = '.';
+  return std::string(buf, len);
+}
 
 bool cssSafe(std::string_view v) { return cssSafeImpl(v, false); }
 bool cssDeclsSafe(std::string_view decls) { return cssSafeImpl(decls, true); }
@@ -67,7 +67,7 @@ void appendCssPx(std::string& out, std::string_view prop, double px) {
 }
 
 void appendCssFloat(std::string& out, std::string_view prop, const char* fmt, double val) {
-  const std::string s = formatDecimal(fmt, val);
+  const std::string s = formatCssDecimal(fmt, val);
   appendCssDecl(out, prop, s);
 }
 

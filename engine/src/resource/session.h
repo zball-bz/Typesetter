@@ -17,6 +17,7 @@
 #include "../break/break.h"
 #include "../code/tokens.h"
 #include "../hyphen/hyphen.h"
+#include "../support/hash128.h"
 #include "resources.gen.h"
 
 namespace tsr {
@@ -61,6 +62,9 @@ class Session {
   BreakMemo breakMemo;  // the KP memo slot
   int refs = 0;         // documents attached
   u64 generation = 0;   // the last RenderResult stamped (plan P3-05: monotone per session)
+#ifndef NDEBUG
+  std::unordered_map<Key128, std::string, Key128Hash> oracleDigests;
+#endif
   struct Stats {
     u64 widthHits = 0, widthMisses = 0;
   } stats;

@@ -6,11 +6,11 @@
    told not to. */
 
 /* links, errors, highlighted code lines, code line numbers */
-.tsr-doc a { color: var(--tsr-link, #1a5276); text-decoration: underline; text-underline-offset: 2px; }
-.tsr-err { color: #b3261e; }
-.tsr-flow code .tsr-err { color: #b00; }
-.tsr-hlline { background: var(--tsr-hl-line, rgba(250, 200, 60, 0.16)); }
-.tsr-marker.tsr-code { color: var(--tsr-tok-comment, #8d897f); }
+:where(.tsr-doc a) { color: var(--tsr-link, #1a5276); text-decoration: underline; text-underline-offset: 2px; }
+:where(.tsr-err) { color: #b3261e; }
+:where(.tsr-flow code .tsr-err) { color: #b00; }
+:where(.tsr-hlline) { background: var(--tsr-hl-line, rgba(250, 200, 60, 0.16)); }
+:where(.tsr-marker.tsr-code) { color: var(--tsr-tok-comment, #8d897f); }
 
 /* code tokens (code-design.md §5): a token run carries tsr-c-tok-<tag>
    (the TOKEN_TAGS of syntax.def); its colour is this palette's */
@@ -28,22 +28,22 @@
     --tsr-tok-constant: #ef8a8a; --tsr-tok-operator: #9a9a92;
     --tsr-tok-punctuation: #8b8b83; --tsr-tok-property: #dfb27a;
     --tsr-tok-attribute: #dfb27a; --tsr-tok-label: #b794f6; } }
-.tsr-c-tok-keyword { color: var(--tsr-tok-keyword); }
-.tsr-c-tok-string { color: var(--tsr-tok-string); }
-.tsr-c-tok-number { color: var(--tsr-tok-number); }
-.tsr-c-tok-comment { color: var(--tsr-tok-comment); }
-.tsr-c-tok-function { color: var(--tsr-tok-function); }
-.tsr-c-tok-type { color: var(--tsr-tok-type); }
-.tsr-c-tok-constant { color: var(--tsr-tok-constant); }
-.tsr-c-tok-variable { color: var(--tsr-tok-variable); }
-.tsr-c-tok-operator { color: var(--tsr-tok-operator); }
-.tsr-c-tok-punctuation { color: var(--tsr-tok-punctuation); }
-.tsr-c-tok-property { color: var(--tsr-tok-property); }
-.tsr-c-tok-attribute { color: var(--tsr-tok-attribute); }
-.tsr-c-tok-label { color: var(--tsr-tok-label); }
-.tsr-c-tok-embedded { color: var(--tsr-tok-embedded); }
+:where(.tsr-c-tok-keyword) { color: var(--tsr-tok-keyword); }
+:where(.tsr-c-tok-string) { color: var(--tsr-tok-string); }
+:where(.tsr-c-tok-number) { color: var(--tsr-tok-number); }
+:where(.tsr-c-tok-comment) { color: var(--tsr-tok-comment); }
+:where(.tsr-c-tok-function) { color: var(--tsr-tok-function); }
+:where(.tsr-c-tok-type) { color: var(--tsr-tok-type); }
+:where(.tsr-c-tok-constant) { color: var(--tsr-tok-constant); }
+:where(.tsr-c-tok-variable) { color: var(--tsr-tok-variable); }
+:where(.tsr-c-tok-operator) { color: var(--tsr-tok-operator); }
+:where(.tsr-c-tok-punctuation) { color: var(--tsr-tok-punctuation); }
+:where(.tsr-c-tok-property) { color: var(--tsr-tok-property); }
+:where(.tsr-c-tok-attribute) { color: var(--tsr-tok-attribute); }
+:where(.tsr-c-tok-label) { color: var(--tsr-tok-label); }
+:where(.tsr-c-tok-embedded) { color: var(--tsr-tok-embedded); }
 /* (plan P3-23) the plain page: a code block's sidecar note, inline after its line */
-.tsr-flow .tsr-margin { color: var(--tsr-tok-comment); font-style: italic; }
+:where(.tsr-flow .tsr-margin) { color: var(--tsr-tok-comment); font-style: italic; }
 /* (plan P3-27) the plain page: a display formula's box, centred in its paragraph */
 .tsr-flow p.tsr-mathblock { text-align: center; }
 /* its number at the end of the measure, on the formula's baseline (where

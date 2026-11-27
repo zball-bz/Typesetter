@@ -91,19 +91,20 @@ let pageCss = null;
 const pageStyles = () => (pageCss ??= import('../main/shell.mjs').then((m) => ({ contract: m.TSR_CSS, theme: m.THEME_CSS })));
 
 export async function renderTsm(source, opts = {}) {
-  const profile = opts.profile === 'feed' ? 'feed' : 'page';
-  if (profile === 'feed') {
-    const r = opts.settings?.render ?? {};
-    if (r.math === undefined || r.profile === undefined) {
-      opts = {
-        ...opts,
-        settings: {
-          ...(opts.settings ?? {}),
-          render: { ...r, ...(r.math === undefined ? { math: 'source' } : {}), ...(r.profile === undefined ? { profile: 'feed' } : {}) },
-        },
-      };
-    }
-  }
+  const rawProfile = opts.profile ?? opts.settings?.render?.profile ?? 'page';
+  const profile = rawProfile === 'feed' ? 'feed' : 'page';
+  const rIn = opts.settings?.render ?? {};
+  opts = {
+    ...opts,
+    settings: {
+      ...(opts.settings ?? {}),
+      render: {
+        ...rIn,
+        profile,
+        ...(profile === 'feed' && rIn.math === undefined ? { math: 'source' } : {}),
+      },
+    },
+  };
   const M = await getMod();
   const doc = M._tsr_doc_new();
   // one Session per process (plan P1-21): code tokens answered once are reused
@@ -176,6 +177,23 @@ export async function renderTsm(source, opts = {}) {
       M._free(p);
       return out;
     };
+    const productGet = (name, getOpts) => {
+      const n = M.stringToNewUTF8(name);
+      const op = getOpts ? M.stringToNewUTF8(JSON.stringify(getOpts)) : 0;
+      if (!n || (getOpts && !op)) {
+        if (n) M._free(n);
+        if (op) M._free(op);
+        throw new Error('wasm allocation failed for product name');
+      }
+      try {
+        const p = M._tsr2_get(doc, n, op);
+        const len = new DataView(M.HEAPU8.buffer).getUint32(p, true);
+        return new TextDecoder().decode(M.HEAPU8.subarray(p + 4, p + 4 + len));
+      } finally {
+        M._free(n);
+        if (op) M._free(op);
+      }
+    };
     if (opts.labelsOnly) {
       const diagnostics = M.UTF8ToString(M._tsr_diags(doc));
       const resolved = JSON.parse(product('settings'));
@@ -198,7 +216,7 @@ export async function renderTsm(source, opts = {}) {
     }
     const html = M.UTF8ToString(M._tsr_render_semantic(doc));
     const css = M.UTF8ToString(M._tsr2_render_css(doc));
-    const paintCss = product('paintcss');
+    const paintCss = productGet('paintcss', { view: 'semantic' });
     // the manifest: the images the engine knows of, the loads, the fonts
     const manifest = [];
     for (const line of product('references').split('\n').filter(Boolean)) {

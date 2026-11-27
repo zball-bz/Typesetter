@@ -42,14 +42,19 @@ function startServer({ assetRoot, mediaDir, docRoots = new Map() }) {
       if (raw.includes('\\') || raw.includes('\0')) throw new Error('bad path');
       const p = path.posix.normalize(raw);
       let file = null;
+      let expectedRealDir = null;
       if (p === '/preview.html' || p === '/') {
         file = path.join(mediaDir, 'preview.html');
+        expectedRealDir = await fs.realpath(mediaDir);
       } else {
         for (const [prefix, dir] of docRoots) {
           if (p.startsWith(prefix)) {
             const resolvedDir = path.resolve(dir);
             const cand = path.resolve(resolvedDir, p.slice(prefix.length));
-            if (insideDir(resolvedDir, cand)) file = cand;
+            if (insideDir(resolvedDir, cand)) {
+              file = cand;
+              expectedRealDir = await fs.realpath(resolvedDir);
+            }
             break;
           }
         }
@@ -57,11 +62,14 @@ function startServer({ assetRoot, mediaDir, docRoots = new Map() }) {
           const cand = path.resolve(resolvedAssetRoot, p.replace(/^\/+/, ''));
           if (!insideDir(resolvedAssetRoot, cand)) throw new Error('escape');
           file = cand;
+          expectedRealDir = await fs.realpath(resolvedAssetRoot);
         }
       }
       let data;
       try {
-        data = await fs.readFile(file);
+        const realFile = await fs.realpath(file);
+        if (!insideDir(expectedRealDir, realFile)) throw new Error('symlink escape');
+        data = await fs.readFile(realFile);
       } catch (e) {
         // document assets: relative srcs resolve against the document's
         // folder; site-root srcs (/images/x.png) against the SSG's static
@@ -74,8 +82,11 @@ function startServer({ assetRoot, mediaDir, docRoots = new Map() }) {
           const cand = path.resolve(resolvedDir, p.replace(/^\/+/, ''));
           if (!insideDir(resolvedDir, cand)) continue;
           try {
-            data = await fs.readFile(cand);
-            found = cand;
+            const realDir = await fs.realpath(resolvedDir);
+            const realCand = await fs.realpath(cand);
+            if (!insideDir(realDir, realCand)) continue;
+            data = await fs.readFile(realCand);
+            found = realCand;
             break;
           } catch { /* next root */ }
         }

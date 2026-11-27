@@ -132,15 +132,12 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
 // Contracted canonical block signature over inputs consumed by paintBlock +
 // writeBlockOpen(positional=false) + writeBlockInnerNodes (relative spans,
 // resolved styles/links/anchors, layout geometry, PaintSettings subset).
+// When non-null, interns PaintStyleSheet rules into `css` and populates
+// `s1Out` / `anchorsOut` (in exact paintBlock node-then-run order) in the same pass.
 Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& tops, const Interner& strs,
                       const StyleTable& styles, const MetricStore& metrics, const PaintSettings& cfg,
-                      const std::unordered_map<std::string, std::string>* urls);
-// Fast-path collector for held RenderResult blocks: computes s1Out, appends
-// block anchor StrRefs in exact paintBlock order, and interns CSS classes
-// used by the block into `css` when non-null without running HTML serialization.
-void collectHeldBlockInfo(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& tops, const Interner& strs,
-                          const PaintSettings& cfg, const StyleTable& styles, const MetricStore& metrics,
-                          PaintStyleSheet* css, u32& s1Out, std::vector<StrRef>& anchorsOut);
+                      const std::unordered_map<std::string, std::string>* urls, PaintStyleSheet* css = nullptr,
+                      u32* s1Out = nullptr, std::vector<StrRef>* anchorsOut = nullptr);
 DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr = nullptr);
 // tsrc --stage=dl (debug)
 std::string dumpDisplayList(const LayoutResult& lr, const std::vector<TopBlock>& tops, const StyleTable& styles,

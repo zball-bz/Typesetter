@@ -210,7 +210,7 @@ async function measureLoop(M, doc, { tm = {}, baseUrl, job = jobOf(baseUrl), sta
   throw new Error('typeset did not converge');
 }
 
-function postResult(M, doc, ids, tm, held) {
+function buildResult(M, doc, tm, held) {
   const t0 = performance.now();
   const keys = held instanceof Uint8Array ? held : new Uint8Array(0);
   const p = keys.length
@@ -221,31 +221,42 @@ function postResult(M, doc, ids, tm, held) {
   if (p + 4 > heap.byteLength) throw new Error('render_result header out of bounds');
   const dv = new DataView(heap.buffer);
   const len = dv.getUint32(p, true);
-  if (len < 12 || p + 4 + len > heap.byteLength) throw new Error('render_result frame out of bounds');
-  const hl = dv.getUint32(p + 8, true);
-  if (12 + hl + 4 > len) throw new Error('render_result head out of bounds');
-  const tableEnd = 12 + hl + 56 * dv.getUint32(p + 12 + hl, true);
+  const base = p + 4;
+  if (len < 12 || base + len > heap.byteLength) throw new Error('render_result frame out of bounds');
+  const hl = dv.getUint32(base + 4, true);
+  if (12 + hl > len) throw new Error('render_result head out of bounds');
+  const n = dv.getUint32(base + 8 + hl, true);
+  const tableEnd = 12 + hl + 56 * n;
   if (tableEnd > len) throw new Error('render_result table out of bounds');
+  let headGen = null;
   try {
-    const head = JSON.parse(UTF8_DEC.decode(heap.subarray(p + 12, p + 12 + hl)));
-    if (typeof head.generation === 'number') {
-      maxGenSeen = Math.max(maxGenSeen, genOffset + head.generation);
-    }
+    const head = JSON.parse(UTF8_DEC.decode(heap.subarray(base + 8, base + 8 + hl)));
+    if (typeof head.generation === 'number') headGen = head.generation;
   } catch { /* head parse is best-effort for gen tracking */ }
-  const frame = heap.slice(p + 4, p + 4 + tableEnd).buffer;
-  const html = M.UTF8ToString(p + 4 + tableEnd, len - tableEnd);
+  const frame = heap.slice(base, base + tableEnd).buffer;
+  const html = M.UTF8ToString(base + tableEnd, len - tableEnd);
   if (tm) tm.renderMs = performance.now() - t0;
   const diags = M.UTF8ToString(M._tsr_diags(doc));
   const diagnostics = diagnosticsOf(M, doc);
   const heightPx = M._tsr_doc_height_px(doc);
   const lang = docLangOf(M, doc);
+  return { frame, html, diags, diagnostics, heightPx, timings: tm, lang, headGen };
+}
+
+function postBuiltResult(ids, built) {
+  if (built.headGen !== null) maxGenSeen = Math.max(maxGenSeen, genOffset + built.headGen);
+  const { frame, html, diags, diagnostics, heightPx, timings, lang } = built;
   ids.forEach((id, k) => {
     const f = k === ids.length - 1 ? frame : frame.slice(0);
     postMessage({
-      type: 'result', id, frame: f, html, diags, diagnostics, heightPx, timings: tm, lang,
+      type: 'result', id, frame: f, html, diags, diagnostics, heightPx, timings, lang,
       generationOffset: genOffset, instanceEpoch,
     }, [f]);
   });
+}
+
+function postResult(M, doc, ids, tm, held) {
+  postBuiltResult(ids, buildResult(M, doc, tm, held));
 }
 
 function setInputs(M, doc, inputs) {
@@ -404,7 +415,7 @@ async function runTypeset(s, { ids, msg }, stale) {
   const M = await getMod();
   mark('moduleMs', tCold0);
   if (stale() || s.disposed) return false;
-  const doc = M._tsr_doc_new();
+  let doc = M._tsr_doc_new();
   M._tsr2_doc_attach(doc, sessionOf(M));
   try {
     let facesSnap = loadedFaces();
@@ -459,7 +470,7 @@ async function runTypeset(s, { ids, msg }, stale) {
 
     if (progressive !== false) {
       const html = M.UTF8ToString(M._tsr_render_semantic(doc));
-      const stylesCss = productOf(M, doc, 'paintcss');
+      const stylesCss = productOf(M, doc, 'paintcss', { view: 'semantic' });
       const lang = docLangOf(M, doc);
       for (const id of ids) postMessage({ type: 'semantic', id, html, stylesCss, lang });
     }
@@ -478,12 +489,15 @@ async function runTypeset(s, { ids, msg }, stale) {
       tryFreeDoc(M, doc);
       return false;
     }
-    tryFreeDoc(M, s.doc);
+    const built = buildResult(M, doc, tm, msg.held);
+    const oldDoc = s.doc;
     s.doc = doc;
-    postResult(M, doc, ids, tm, msg.held);
+    doc = undefined;
+    tryFreeDoc(M, oldDoc);
+    postBuiltResult(ids, built);
     return true;
   } catch (e) {
-    tryFreeDoc(M, doc);
+    if (doc !== undefined) tryFreeDoc(M, doc);
     throw e;
   }
 }
@@ -529,17 +543,19 @@ async function runRelayout(s, { ids, msg }, stale) {
     postResult(M, s.doc, ids, tm, msg.held);
     return;
   }
-  const doc = forkDoc(M, s.doc, patch);
+  let doc = forkDoc(M, s.doc, patch);
   if (doc === undefined) return postError(ids, 'relayout: cannot fork the document');
-  let ok = false;
   try {
-    ok = await measureLoop(M, doc, { baseUrl: msg.baseUrl, stale, scope: s.key });
+    const ok = await measureLoop(M, doc, { baseUrl: msg.baseUrl, stale, scope: s.key });
     if (!ok) return false;
-    tryFreeDoc(M, s.doc);
+    const built = buildResult(M, doc, undefined, msg.held);
+    const oldDoc = s.doc;
     s.doc = doc;
-    postResult(M, doc, ids, undefined, msg.held);
+    doc = undefined;
+    tryFreeDoc(M, oldDoc);
+    postBuiltResult(ids, built);
   } finally {
-    if (!ok) tryFreeDoc(M, doc);
+    if (doc !== undefined) tryFreeDoc(M, doc);
   }
 }
 

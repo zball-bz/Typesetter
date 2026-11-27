@@ -13,7 +13,16 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 
-const cssFont = (f) => String(f ?? '').replace(/\/\*|\*\//g, '').replace(/"/g, "'").replace(/[<>{};\\]/g, '');
+function cssSafeFont(f, fallback = '') {
+  const s = String(f ?? '').trim();
+  if (!s || /[\x00-\x1f\x7f<>{};\\@!]/.test(s) || s.includes('/*') || s.includes('*/')) return fallback;
+  let inSingle = false, inDouble = false;
+  for (const ch of s) {
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+  }
+  return (!inSingle && !inDouble) ? s.replace(/"/g, "'") : fallback;
+}
 const cssSafeUrl = (u) => {
   const s = String(u ?? '').trim();
   if (!s || /[<>{};\\"'\x00-\x1f\x7f]/.test(s) || s.includes('/*') || s.includes('*/')) return '';
@@ -52,7 +61,7 @@ export async function exportStatic(bundle, {
   template, hydrate, source = '', inputs, title, fallbackTitle = '', embedResources = false,
   docDir = null, assets = 'assets',
 } = {}) {
-  const profile = bundle.profile ?? 'page';
+  const profile = bundle.profile ?? bundle.settings?.render?.profile ?? 'page';
   const feed = profile === 'feed';
   const settings = bundle.settings ?? {};
   const { host: _host, ...restSettings } = settings;
@@ -109,12 +118,16 @@ export async function exportStatic(bundle, {
   const cjkFont = settingOf(settings, 'fonts.cjk');
   const monoFont = settingOf(settings, 'fonts.mono');
   const monoCjkFont = settingOf(settings, 'fonts.monoCjk');
+  const bodyCssFont = cssSafeFont(bodyFont, 'serif');
+  const cjkCssFont = cssSafeFont(cjkFont, 'serif');
+  const monoCssFont = cssSafeFont(monoFont, 'monospace');
+  const monoCjkCssFont = cssSafeFont(monoCjkFont, '');
   const mathUrl = cssSafeUrl(`${safeAssets}/${MATH_FONT.file}`);
   const mathFace = math
     ? (mathUrl ? `@font-face { font-family: ${JSON.stringify(MATH_FONT.family)}; src: url(${JSON.stringify(mathUrl)}); }\n` : '') +
       (bundle.fonts ?? []).filter((f) => f.role === 'math')
         .map((f) => {
-          const fam = cssFont(f.family);
+          const fam = cssSafeFont(f.family, '');
           const u = cssSafeUrl(f.src);
           return fam && u ? `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${JSON.stringify(u)}); }\n` : '';
         }).join('')
@@ -129,12 +142,12 @@ ${styles.contract ?? ''}
 }
 @layer tsr-theme {
 ${styles.theme ?? ''}
-}
 body { margin: 0 auto; max-width: 42em; padding: 2em 1em;
-       font-family: ${cssFont(bodyFont)}; }
-#tsr-root { --tsr-cjk-font: ${cssFont(cjkFont)}; --tsr-font-mono: ${cssFont(monoFont)};${monoCjkFont ? ` --tsr-font-mono-cjk: ${cssFont(monoCjkFont)};` : ''} }
+       font-family: ${bodyCssFont}; }
+#tsr-root { --tsr-cjk-font: ${cjkCssFont}; --tsr-font-mono: ${monoCssFont};${monoCjkCssFont ? ` --tsr-font-mono-cjk: ${monoCjkCssFont};` : ''} }
 .tsr-flow img { max-width: 100%; height: auto; }
 .tsr-flow pre { overflow-x: auto; }
+}
 @layer tsr-theme {
 /* the rules (plan P3-01: engine defaults, host rules, the document's $.set) */
 ${styles.rules ?? bundle.css ?? ''}

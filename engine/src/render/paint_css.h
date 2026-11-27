@@ -24,6 +24,9 @@ bool cssSafe(std::string_view v);
 // declarations while rejecting unbalanced quotes, braces, comments, and '<'/'>').
 bool cssDeclsSafe(std::string_view decls);
 
+// Locale-independent floating-point formatter (normalizes radix point to '.').
+std::string formatCssDecimal(const char* fmt, double val);
+
 void appendCssDecl(std::string& out, std::string_view prop, std::string_view val);
 void appendCssPx(std::string& out, std::string_view prop, double px);
 void appendCssFloat(std::string& out, std::string_view prop, const char* fmt, double val);

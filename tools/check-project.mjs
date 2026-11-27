@@ -26,7 +26,7 @@ try {
   if (!one.includes('href="second/#tsr-sec-two"')) fail('one.html: no link to the other page\'s section');
   if (!/§\s*2\.1/.test(one.replace(/<[^>]+>/g, ''))) fail('one.html: the section is not numbered 2.1 (its start)');
   if (!one.replace(/<[^>]+>/g, '').includes('Eq. (2)')) fail('one.html: the other chapter\'s equation is not (2)');
-  if (!two.includes('href="one.html#tsr-eq-a"')) fail('two.html: no link back');
+  if (!two.includes('href="../one.html#tsr-eq-a"')) fail('two.html: no link back');
   if (!two.replace(/<[^>]+>/g, '').includes('(2)')) fail('two.html: its own equation does not continue the count');
   const m = JSON.parse(readFileSync(join(dir, 'site', 'two.labels.json'), 'utf8'));
   if (m.doc !== 'two' || !m.labels.some((l) => l.label === 'sec-two')) fail('two.labels.json: not its manifest');

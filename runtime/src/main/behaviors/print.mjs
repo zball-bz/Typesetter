@@ -18,20 +18,14 @@ export function derivedPrefix(prefix) {
   return `${prefix}print-`;
 }
 
+const activePrints = new WeakMap(); // Document → current { root, style, finish }
+
 export function print(defaults = {}) {
   return {
     name: 'print',
     install(ctx) {
-      let active = null;  // { root, style, timer, onAfter } while a print runs
+      let ownActive = null;
       let disposed = false;
-      const cleanup = () => {
-        if (!active) return;
-        clearTimeout(active.timer);
-        if (active.onAfter) window.removeEventListener('afterprint', active.onAfter);
-        active.root.remove();
-        active.style.remove();
-        active = null;
-      };
       ctx.expose('print', async (opts = {}) => {
         if (disposed) return { html: '' };
         const o = { ...defaults, ...opts };
@@ -44,7 +38,8 @@ export function print(defaults = {}) {
           pageWidthPx, pageHeightPx, idPrefix: derivedPrefix(ctx.setting('render.idPrefix')),
         });
         if (disposed) return { html };
-        cleanup();
+        activePrints.get(document)?.finish();
+        ownActive?.finish();
         const printId = String(++printSeq);
         const style = document.createElement('style');
         style.dataset.tsrPrint = 'style';
@@ -78,28 +73,42 @@ export function print(defaults = {}) {
             if (typeof container.lh[k] === 'number') pagedDoc.style.setProperty(v, String(container.lh[k]));
         }
         document.body.appendChild(root);
+        let settled = false;
         let timer = null, onAfter = null;
-        active = { root, style, timer: null, onAfter: null };
-        try { await document.fonts.ready; } catch { /* print what settled */ }
-        if (disposed || active?.root !== root) {
+        let entry = null;
+        let finishWait = () => {};
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (onAfter) window.removeEventListener('afterprint', onAfter);
           root.remove();
           style.remove();
+          if (activePrints.get(document) === entry) activePrints.delete(document);
+          if (ownActive === entry) ownActive = null;
+          finishWait();
+        };
+        entry = { root, style, finish };
+        activePrints.set(document, entry);
+        ownActive = entry;
+        try { await document.fonts.ready; } catch { /* print what settled */ }
+        if (disposed || activePrints.get(document) !== entry) {
+          finish();
           return { html };
         }
         await new Promise((resolve) => {
-          onAfter = () => resolve();
-          timer = setTimeout(resolve, 120000);
-          active.timer = timer;
-          active.onAfter = onAfter;
+          finishWait = resolve;
+          onAfter = finish;
+          timer = setTimeout(finish, 120000);
           window.addEventListener('afterprint', onAfter, { once: true });
           window.print();
         });
-        if (active?.root === root) cleanup();
+        finish();
         return { html };
       });
       return () => {
         disposed = true;
-        cleanup();
+        ownActive?.finish();
       };
     },
   };
