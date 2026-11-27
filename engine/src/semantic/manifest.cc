@@ -25,7 +25,7 @@ bool decodeLabelManifests(std::string_view json, std::string_view self, External
   out = {};
   JsonValue root;
   JsonReader rd;
-  if (!rd.parse(json, root)) {
+  if (!rd.parse(json, root, 16u << 20)) {
     err = std::string("not JSON: ") + (rd.error() ? rd.error() : "?");
     return false;
   }
@@ -49,11 +49,18 @@ bool decodeLabelManifests(std::string_view json, std::string_view self, External
       std::string label;
       x.doc = doc;
       const JsonValue* number = l.t == JsonValue::T::Obj ? l.get("number") : nullptr;
-      if (!str(l.get("label"), label, 256) || label.empty() || !str(l.get("class"), x.cls, 256) ||
-          !num(l.get("level"), x.level) || !str(l.get("title"), x.title) || !str(l.get("anchor"), x.anchor, 256) ||
+      if (!str(l.get("label"), label, 512) || label.empty() || !str(l.get("class"), x.cls, 256) ||
+          !num(l.get("level"), x.level) || !str(l.get("title"), x.title) || !str(l.get("anchor"), x.anchor, 512) ||
           !number || number->t != JsonValue::T::Arr || number->arr.size() > kMaxGroups) {
         err = "a label is {label, class, level, number: [[counter, [n…]]…], title, anchor}";
         return false;
+      }
+      if (const JsonValue* mk = l.get("marker")) {
+        if (mk->t != JsonValue::T::Bool) {
+          err = "label marker must be boolean";
+          return false;
+        }
+        x.marker = mk->b;
       }
       for (const JsonValue& g : number->arr) {
         std::string counter;
@@ -146,6 +153,7 @@ std::string labelsProduct(const Index& ix, const Registry& reg, std::string_view
     jsonString(out, in.title);
     out += ",\"anchor\":";  // (a reference links to its label's id, as a local one does)
     jsonString(out, l);
+    if (t.k == LabelTarget::K::Marker) out += ",\"marker\":true";
     out += '}';
   }
   out += "\n]}\n";

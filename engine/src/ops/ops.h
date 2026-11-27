@@ -76,22 +76,59 @@ struct SchedItem {
 // EMITs before it), attributes (name, EXT data) and template node ids
 struct RawDecl {
   u16 type = 0;
+  u32 declId = 0;
   Span span;
   u32 flowIndex = 0;
   std::vector<ArgVal> args;
   std::vector<u32> templates;
 };
 
+struct RawSetting {
+  u8 tier = 0;  // 0: template, 1: doc
+  StrRef json = 0;
+  Span span;
+};
+
+struct RawFont {
+  StrRef family = 0, src = 0, weight = 0, style = 0, role = 0, metricsUrl = 0;
+  Span span;
+};
+
+struct RawToken {
+  u8 tier = 0;  // 0: template, 1: doc
+  StrRef name = 0, value = 0;
+  Span span;
+};
+
+struct RawNodeSource {
+  u32 sourceId = 0;
+  StrRef uri = 0;
+  Span callSite;
+};
+
 struct RawOps {
   std::vector<std::string_view> strings;  // views into `blob` (and `extra`)
+  size_t nWireStrings = 0;                // wire string count frozen before op decode
   std::string blob;
   std::deque<std::string> extra;          // strings the reader synthesizes (error messages)
   std::vector<RawNode> nodes;
   std::vector<SchedItem> sched;
   std::vector<RawDecl> decls;
+  std::vector<RawSetting> settings;
+  std::vector<RawFont> fonts;
+  std::vector<RawToken> tokens;
+  std::unordered_map<u32, RawNodeSource> nodeSources;
   u8 version = 0;  // the buffer's version byte (within OPS_MIN_COMPAT..OPS_VERSION)
   bool ok = false;
 };
+
+inline const RawNode& resolveAlias(const RawOps& r, u32 id) {
+  const RawNode& n = r.nodes[id];
+  return n.alias != kNoAlias ? r.nodes[n.alias] : n;
+}
+
+bool validCssTokenName(std::string_view name);
+bool validCssTokenValue(std::string_view value);
 
 // Decodes IN PLACE into `out` (out is reset first). The strings are views
 // into out.blob — decoding into the final home avoids dangling views when a

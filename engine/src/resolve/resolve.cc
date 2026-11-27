@@ -11,7 +11,7 @@ void resolveDoc(ContentTree& tree, Arena& arena, Interner& strs, StyleTable& sty
                 std::string_view labels) {
   index = Index{};
   if (!tree.root) return;
-  Counters counters(reg);
+  Counters counters(reg, &diags);
   Terms terms(cfg, &tree.decls, &strs);  // (plan P3-30: the document's locale packs too)
   // (plan P3-31) its project: where its counters start, the other documents'
   // labels and starts
@@ -47,16 +47,10 @@ void resolveDoc(ContentTree& tree, Arena& arena, Interner& strs, StyleTable& sty
     if (n > 0) index.totals.push_back({d.name, n});
   }
   if (env.made) settleMade(tree.root, cascade, props, styles);
-  // what tools read after resolve: ordinals (spans, not nodes, outlive it)
+  // what tools read after resolve: ordinals (live nodes stay until Stage::SoftBreak)
   for (Row& r : index.rows)
     for (const CollectorDef& c : reg.collectors)
-      if (c.citeable && c.table == r.table) r.ordinal = counters.keyedIfSeen(c.rowCounter, r.key);
-  for (Instance& in : index.instances) in.node = nullptr;
-  for (Row& r : index.rows) r.node = nullptr;
-  index.instOf.clear();
-  index.refused.clear();
-  index.collectAt.clear();
-  index.occurrenceOf.clear();
+      if (c.citeable && c.table == r.table) r.ordinal = counters.keyedIfSeenAnyScope(c.rowCounter, r.key);
 }
 
 }  // namespace tsr

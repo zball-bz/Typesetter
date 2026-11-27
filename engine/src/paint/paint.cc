@@ -371,7 +371,8 @@ u32 trackCodeOf(const Fragment& l, const TopTree& tree, const LayoutBlock& b) {
 
 }  // namespace
 
-DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr) {
+DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr,
+               const std::vector<std::pair<std::string, std::string>>* tokens) {
   DLRoot r;
   // (plan P3-16) the document's extent past its last block (a trailing
   // float): its min-height
@@ -385,6 +386,7 @@ DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr) {
   r.fontMono = familyFor(cfg, true, Script::Latin);
   r.fontMonoCjk = familyFor(cfg, true, Script::Cjk);
   r.basePx = cfg.baseSizePx;
+  r.tokens = tokens;
   return r;
 }
 

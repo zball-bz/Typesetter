@@ -420,6 +420,8 @@ void writeRoot(std::string& out, const char* cls, const DLRoot& r) {
   t.declEsc("--tsr-font-mono-cjk", r.fontMonoCjk);
   t.px("font-size", r.basePx);
   if (r.minHeightPx > 0) t.px("min-height", r.minHeightPx);
+  if (r.tokens)
+    for (const auto& [k, v] : *r.tokens) t.declEsc(k, v);
   t.open();
   out += "\n";
 }

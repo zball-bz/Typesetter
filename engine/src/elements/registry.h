@@ -237,6 +237,7 @@ class Registry {
   // a registry from a document of elements.json's form; nullptr and `error`
   // when it is malformed
   static std::unique_ptr<Registry> fromJson(std::string_view json, std::string& error);
+  static std::unique_ptr<Registry> fromJsonValue(const JsonValue& v, std::string& error);
 
   // the class of a node, given the class of its nearest classed ancestor
   ClassId classify(const ContentNode* n, ClassId inside, const Interner& strs) const;

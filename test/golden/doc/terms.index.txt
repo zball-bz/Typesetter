@@ -1,2 +1,3 @@
 instance dterm-item label=tracking title="Tracking" @[512,596)
 label tracking -> dterm-item @[512,596)
+row glossary tracking @[512,596)

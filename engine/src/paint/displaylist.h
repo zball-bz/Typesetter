@@ -115,6 +115,7 @@ struct DLRoot {
   std::string_view fontBody, fontCjk, fontMono, fontMonoCjk;
   double basePx = 0;
   double minHeightPx = 0;  // (plan P3-16) > 0: the document's extent (a trailing float past its last block)
+  const std::vector<std::pair<std::string, std::string>>* tokens = nullptr;
 };
 
 struct TopBlock;
@@ -138,7 +139,8 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
                       const StyleTable& styles, const MetricStore& metrics, const PaintSettings& cfg,
                       const std::unordered_map<std::string, std::string>* urls, PaintStyleSheet* css = nullptr,
                       u32* s1Out = nullptr, std::vector<StrRef>* anchorsOut = nullptr);
-DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr = nullptr);
+DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr = nullptr,
+               const std::vector<std::pair<std::string, std::string>>* tokens = nullptr);
 // tsrc --stage=dl (debug)
 std::string dumpDisplayList(const LayoutResult& lr, const std::vector<TopBlock>& tops, const StyleTable& styles,
                             const Interner& strs, const PaintSettings& cfg);

@@ -16,10 +16,11 @@ PRODUCT(outline, Compile)
 PRODUCT(codelangs, Compile)  // (plan P5-02) its code fences' language tags: the host loads their highlighters early
 PRODUCT(astjson, Compile)
 PRODUCT(ops, Ingest)
-PRODUCT(tree, Resolve)
-PRODUCT(index, Resolve)
-PRODUCT(semantic, Resolve)
-PRODUCT(css, Resolve)
+PRODUCT(fonts, Ingest)
+PRODUCT(tree, SoftBreak)
+PRODUCT(index, SoftBreak)
+PRODUCT(semantic, SoftBreak)
+PRODUCT(css, SoftBreak)
 PRODUCT(blocktree, BoxTree)
 PRODUCT(mathir, Emit)
 PRODUCT(mathbox, Measure)
@@ -30,12 +31,12 @@ PRODUCT(vlist, Layout)
 PRODUCT(paged, Paginate)
 PRODUCT(html, Paint)
 PRODUCT(dl, Paint)
-PRODUCT(paintcss, Resolve)
+PRODUCT(paintcss, SoftBreak)
 PRODUCT(container, Layout)
 PRODUCT(diags, Compile)
 PRODUCT(diagnostics, Compile)  // (plan P3-37) the diagnostics as JSON, for hosts
 PRODUCT(settings, Compile)
-PRODUCT(references, Resolve)
-PRODUCT(docinfo, Resolve)
-PRODUCT(labels, Resolve)  // (plan P3-31) its labels for the other documents of its project
-PRODUCT(contents, Resolve)  // (post-P5) its contents for a host's navigation: numbers formatted, titles as HTML
+PRODUCT(references, SoftBreak)
+PRODUCT(docinfo, SoftBreak)
+PRODUCT(labels, SoftBreak)  // (plan P3-31) its labels for the other documents of its project
+PRODUCT(contents, SoftBreak)  // (post-P5) its contents for a host's navigation: numbers formatted, titles as HTML

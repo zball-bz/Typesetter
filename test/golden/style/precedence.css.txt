@@ -14,4 +14,4 @@
 :where(:not(pre) > code){color:#0000aa}
 :where(h1,h2,h3,h4,h5,h6){color:#333333}
 :where([data-role="aside"]){color:#008800 !important;font-style:italic !important}
-:where(:not(pre) > code[data-tsr-env="e8169f86b45f773b"],[data-tsr-env="e8169f86b45f773b"] :not(pre) > code){color:#aa0000}
+:where(:not(pre) > code[data-tsr-env="ac594d4069244f89"],[data-tsr-env="ac594d4069244f89"] :not(pre) > code){color:#aa0000}

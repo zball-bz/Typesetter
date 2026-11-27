@@ -81,7 +81,7 @@ top pid=1 units=3
   run r1 plain BOLD
   run r2 blank-bearing BOLD CJK
   run r3 plain
- unit text indent=1536su marker="•" single-center
+ unit text indent=1536su marker="•"
   ju=257su
   box Alpha "a" w=513su r0 @[176,177)
   glue word w=257su x=1 st=257su kern="a l" src r0 @[177,178)

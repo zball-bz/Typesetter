@@ -72,7 +72,7 @@ const RULES = [
       ['render/rules_css.cc', '"table"', 'CSS and HTML vocabulary (display: table, the <table> element)'],
       ['render/semantic_html.cc', '"table"', 'the HTML <table> element'],
       ['syntax/exports.cc', '"heading"', 'the editor outline\'s entry kinds (syntax/exports.h), not the class'],
-      ['api/doc.h', '"index"', 'a product name (products.def)'],
+      ['api/doc.cc', '"index"', 'a product name (products.def)'],
       ['math/ir.cc', '"index"', "a math primitive's parameter name (the closed primitive table)"],
       ['boxtree/build.cc', '"figure",  "code"', 'the trait names table (blocktree dump labels)'],
       ['codegen/codegen.cc', 'constStr("term")', "the slot a term part fills (schema slots: term), the sugar's lowering"],

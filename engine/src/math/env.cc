@@ -38,10 +38,20 @@ constexpr const char* kClassNames[] = {"ord", "op", "bin", "rel", "open", "close
 void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSink& diags) {
   rows_.clear();
   std::vector<const Decl*> positional;
-  for (const Decl& d : decls)
-    if (d.type && !kDecls[d.type].hoisted) positional.push_back(&d);
-  std::stable_sort(positional.begin(), positional.end(),
-                   [](const Decl* a, const Decl* b) { return a->flowIndex < b->flowIndex; });
+  bool hasEpoch = false;
+  for (const Decl& d : decls) {
+    if (!d.type || kDecls[d.type].hoisted) continue;
+    positional.push_back(&d);
+    if (d.epoch > 0) hasEpoch = true;
+  }
+  if (hasEpoch) {
+    std::erase_if(positional, [](const Decl* d) { return d->epoch == 0; });
+    std::stable_sort(positional.begin(), positional.end(),
+                     [](const Decl* a, const Decl* b) { return a->epoch < b->epoch; });
+  } else {
+    std::stable_sort(positional.begin(), positional.end(),
+                     [](const Decl* a, const Decl* b) { return a->flowIndex < b->flowIndex; });
+  }
   for (size_t i = 0; i < positional.size(); i++) {
     const Decl& d = *positional[i];
     const std::string_view type = kDecls[d.type].name;
@@ -51,7 +61,7 @@ void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSi
     else if (type == "math.fn") r.k = MathDeclRow::Fn;
     else continue;  // another positional type (rule: P3)
     r.name = std::string(strs.get(d.name));
-    r.epoch = (u32)i + 1;
+    r.epoch = hasEpoch ? d.epoch : (u32)i + 1;
     auto bad = [&](const std::string& why) { diags.add(Sev::Warning, "math-decl", d.span, std::string(type) + " '" + r.name + "': " + why); };
     if (r.name.rfind("std.", 0) == 0) {
       bad("names starting with std. are the built-ins'");

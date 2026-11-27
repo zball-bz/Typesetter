@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "../model/model.h"
 #include "../ops/ops.h"
 #include "../support/json.h"
 #include "semantic_data.gen.h"
@@ -103,6 +104,8 @@ const std::vector<LocalePack>& builtinLocalePacks() {
   return packs;
 }
 
+std::string canonicalLocale(std::string_view tag) { return canonical(tag); }
+
 std::string maximizeLocale(std::string_view tagIn) {
   const LocaleTable& t = table();
   const std::string tag = canonical(tagIn);
@@ -129,9 +132,31 @@ std::string maximizeLocale(std::string_view tagIn) {
 std::vector<std::string> localeChain(std::string_view tag) {
   const LocaleTable& t = table();
   std::vector<std::string> out;
+  auto add = [&](const std::string& x) {
+    if (!x.empty() && x != "root" && std::find(out.begin(), out.end(), x) == out.end()) out.push_back(x);
+  };
+  // 1. Original tag + explicit parentLocales chain before likely-subtag maximization
+  std::string p = canonical(tag);
+  for (int guard = 0; guard < 8 && !p.empty() && p != "root"; guard++) {
+    add(p);
+    if (auto it = t.parents.find(p); it != t.parents.end()) {
+      p = it->second;
+      continue;
+    }
+    if (guard > 0) {
+      const Subtags ps = split(p);
+      if (!ps.region.empty()) p = ps.script.empty() ? ps.lang : ps.lang + "-" + ps.script;
+      else if (!ps.script.empty()) p = ps.lang;
+      else break;
+      if (t.parents.count(p) || p == "root") continue;
+      add(p);
+    }
+    break;
+  }
+  // 2. Maximized subtags + CLDR truncation/parents fallback
   std::string cur = maximizeLocale(tag);
   for (int guard = 0; guard < 8 && !cur.empty() && cur != "root"; guard++) {
-    out.push_back(cur);
+    add(cur);
     if (auto it = t.parents.find(cur); it != t.parents.end()) {
       cur = it->second;
       continue;
@@ -152,8 +177,22 @@ std::string localePackFor(std::string_view lang) {
   return "en";  // the root
 }
 
-bool localeHyphenates(std::string_view lang) {
-  for (const std::string& name : localeChain(lang))
+bool localeHyphenates(std::string_view lang, const std::vector<Decl>* decls, const Interner* strs) {
+  const std::vector<std::string> chain = localeChain(lang);
+  if (decls && strs) {
+    for (const std::string& name : chain) {
+      const std::string want = name == "root" ? "en" : name;
+      for (size_t i = decls->size(); i-- > 0;) {
+        const Decl& d = (*decls)[i];
+        if (d.superseded || d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "locale") continue;
+        if (canonical(strs->get(d.name)) != want) continue;
+        for (const ArgVal& a : d.args)
+          if (a.key == ArgK::ext && a.tag == ArgTag::Bool && strs->get(a.name) == "hyphenate")
+            return a.num != 0;
+      }
+    }
+  }
+  for (const std::string& name : chain)
     for (const LocalePack& p : builtinLocalePacks())
       if (p.lang == (name == "root" ? "en" : name) && p.hyphenate >= 0) return p.hyphenate == 1;
   return true;
@@ -162,32 +201,39 @@ bool localeHyphenates(std::string_view lang) {
 std::string detectDocumentLang(const RawOps& raw) {
   const LocaleTable& t = table();
   u64 kana = 0, hangul = 0, han = 0, latin = 0, hans = 0, hant = 0;
-  // the first 16Ki code points of its text decide (a bounded cost per edit;
-  // deterministic: document order)
+  // first 16Ki non-whitespace code points of reachable non-code content in document order
   u32 budget = 1u << 14;
-  // a code body is not text: its text nodes are skipped
-  std::vector<bool> code(raw.nodes.size(), false);
-  for (size_t n = 0; n < raw.nodes.size(); n++)
-    if (raw.nodes[n].kind == Kind::codeblock || raw.nodes[n].kind == Kind::code)
-      for (u32 k : raw.nodes[n].children)
-        if (k < code.size()) code[k] = true;
-  for (size_t n = 0; n < raw.nodes.size() && budget; n++) {
-    const RawNode& node = raw.nodes[n];
-    if (!node.isText || code[n] || node.str >= raw.strings.size()) continue;
-    const std::string_view s = raw.strings[node.str];
-    for (u32 i = 0; i < s.size() && budget; budget--) {
-      const u32 cp = utf8Next(s, i);
-      if ((cp >= 0x3040 && cp <= 0x30FF) || (cp >= 0x31F0 && cp <= 0x31FF) || (cp >= 0xFF66 && cp <= 0xFF9D)) kana++;
-      else if ((cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x3130 && cp <= 0x318F)) hangul++;
-      else if ((cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x20000 && cp <= 0x2FA1F) ||
-               (cp >= 0xF900 && cp <= 0xFAFF)) {
-        han++;
-        if (std::binary_search(t.hans.begin(), t.hans.end(), cp)) hans++;
-        else if (std::binary_search(t.hant.begin(), t.hant.end(), cp)) hant++;
-      } else if ((cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') || (cp >= 0xC0 && cp <= 0x24F)) {
-        latin++;
+  std::vector<u8> visited(raw.nodes.size(), 0);
+  std::vector<u32> work;
+  for (size_t i = raw.sched.size(); i-- > 0;)
+    if (raw.sched[i].op == Op::EMIT && raw.sched[i].a < raw.nodes.size()) work.push_back(raw.sched[i].a);
+  while (!work.empty() && budget) {
+    u32 id = work.back();
+    work.pop_back();
+    while (id < raw.nodes.size() && raw.nodes[id].alias != kNoAlias) id = raw.nodes[id].alias;
+    if (id >= raw.nodes.size() || visited[id]) continue;
+    visited[id] = 1;
+    const RawNode& node = raw.nodes[id];
+    if (node.kind == Kind::comment || node.kind == Kind::code || node.kind == Kind::codeblock) continue;
+    if (node.isText && node.str < raw.strings.size()) {
+      const std::string_view s = raw.strings[node.str];
+      for (u32 i = 0; i < s.size() && budget;) {
+        const u32 cp = utf8Next(s, i);
+        if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' || cp == 0x00A0 || cp == 0x3000) continue;
+        budget--;
+        if ((cp >= 0x3040 && cp <= 0x30FF) || (cp >= 0x31F0 && cp <= 0x31FF) || (cp >= 0xFF66 && cp <= 0xFF9D)) kana++;
+        else if ((cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x3130 && cp <= 0x318F)) hangul++;
+        else if ((cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x20000 && cp <= 0x2FA1F) ||
+                 (cp >= 0xF900 && cp <= 0xFAFF)) {
+          han++;
+          if (std::binary_search(t.hans.begin(), t.hans.end(), cp)) hans++;
+          else if (std::binary_search(t.hant.begin(), t.hant.end(), cp)) hant++;
+        } else if ((cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') || (cp >= 0xC0 && cp <= 0x24F)) {
+          latin++;
+        }
       }
     }
+    for (size_t c = node.children.size(); c-- > 0;) work.push_back(node.children[c]);
   }
   const u64 cjk = kana + hangul + han;
   if (cjk && cjk * 4 >= latin) {

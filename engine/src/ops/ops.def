@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 // X-macro lists consumed by engine/src/ops/ops.h and ops.cc.
 //
-// OPS_VERSION(16)
+// OPS_VERSION(17)
 
 OP(MAKE_TEXT, 1)
 OP(MAKE_NODE, 2)
@@ -13,6 +13,10 @@ OP(DIAG, 7)
 OP(AT, 8)
 OP(RAWMAP, 9)
 OP(DECL, 10)
+OP(SETTING, 11)
+OP(FONT, 12)
+OP(TOKEN, 13)
+OP(SOURCE, 14)
 
 KIND(doc, 0)
 KIND(para, 1)
@@ -53,6 +57,7 @@ KIND(mathsrc, 35)
 KIND(equations, 36)
 KIND(fill, 37)
 KIND(terms, 38)
+KIND(decl_mark, 39)
 
 ARGK(label, label, 0)
 ARGK(level, level, 1)
@@ -166,3 +171,4 @@ ARGK(textWrap, textWrap, 108)
 ARGK(autospace, autospace, 109)
 ARGK(hyphens, hyphens, 110)
 ARGK(overflowWrap, overflowWrap, 111)
+ARGK(epoch, epoch, 112)

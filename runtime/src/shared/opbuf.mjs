@@ -222,6 +222,58 @@ export class OpBuf {
     this.vint(Math.max(Math.floor(s), Math.floor(e)));
   }
 
+  setting(tier, json, s = 0, e = s) {
+    this.opCount++;
+    this.uses(SINCE.op[OP.SETTING]);
+    this.u8(OP.SETTING);
+    this.u8(tier ? 1 : 0);
+    this.vint(this.strRef(typeof json === 'string' ? json : JSON.stringify(json ?? {})));
+    const a = Math.max(0, Math.floor(s));
+    this.vint(a);
+    this.vint(Math.max(a, Math.floor(e)));
+  }
+
+  font(decl, s = 0, e = s) {
+    const f = decl && typeof decl === 'object' ? decl : {};
+    this.opCount++;
+    this.uses(SINCE.op[OP.FONT]);
+    this.u8(OP.FONT);
+    this.vint(this.strRef(String(f.family ?? '')));
+    this.vint(this.strRef(String(f.src ?? '')));
+    this.vint(this.strRef(f.weight != null ? String(f.weight) : ''));
+    this.vint(this.strRef(String(f.style ?? '')));
+    this.vint(this.strRef(String(f.role ?? '')));
+    this.vint(this.strRef(String(f.metricsUrl ?? '')));
+    const a = Math.max(0, Math.floor(s));
+    this.vint(a);
+    this.vint(Math.max(a, Math.floor(e)));
+  }
+
+  token(tier, name, value, s = 0, e = s) {
+    this.opCount++;
+    this.uses(SINCE.op[OP.TOKEN]);
+    this.u8(OP.TOKEN);
+    this.u8(tier ? 1 : 0);
+    this.vint(this.strRef(String(name ?? '')));
+    this.vint(this.strRef(String(value ?? '')));
+    const a = Math.max(0, Math.floor(s));
+    this.vint(a);
+    this.vint(Math.max(a, Math.floor(e)));
+  }
+
+  source(shadow, sourceId, uri = '', cs = 0, ce = cs) {
+    if (!isNode(shadow)) throw new Error('source takes a node value');
+    this.opCount++;
+    this.uses(SINCE.op[OP.SOURCE]);
+    this.u8(OP.SOURCE);
+    this.vint(shadow.opId);
+    this.vint(Math.max(0, Math.floor(sourceId)));
+    this.vint(this.strRef(String(uri ?? '')));
+    const a = Math.max(0, Math.floor(cs));
+    this.vint(a);
+    this.vint(Math.max(a, Math.floor(ce)));
+  }
+
   finalize() {
     const nStr = this.strList.length;
     let maxBlob = 0;

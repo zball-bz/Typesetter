@@ -38,6 +38,8 @@
 // slot's model.
 #include "model.h"
 
+#include <unordered_map>
+
 namespace tsr {
 
 namespace {
@@ -52,6 +54,7 @@ bool emptyContent(const ContentNode* k, const Interner& strs) {
     if (!emptyContent(c, strs)) return false;
   return true;
 }
+
 // blanks only (spaces, tabs, soft breaks)
 bool blankText(std::string_view s) {
   return s.find_first_not_of(" \t\n") == std::string_view::npos;
@@ -61,29 +64,6 @@ bool emptyPara(const ContentNode* p, const Interner& strs) {
   for (const ContentNode* k : p->kids)
     if (!emptyContent(k, strs)) return false;
   return true;
-}
-
-// a seq holding a block: a sequence of blocks (a multi-block content body)
-bool blockSeq(const ContentNode* n) {
-  if (n->kind != Kind::seq) return false;
-  for (const ContentNode* k : n->kids)
-    if (!isInlineLevel(k->kind)) return true;
-  return false;
-}
-void spliceBlocks(ContentNode* seq, std::vector<ContentNode*>& out) {
-  for (ContentNode* k : seq->kids) {
-    if (blockSeq(k)) spliceBlocks(k, out);
-    else out.push_back(k);
-  }
-}
-
-// the level a node takes: Transparent kinds their kids'
-Level effLevel(const ContentNode* n) {
-  const Level l = levelOf(n->kind);
-  if (l != Level::Transparent) return l;
-  for (const ContentNode* k : n->kids)
-    if (effLevel(k) == Level::Block) return Level::Block;
-  return Level::Inline;
 }
 
 // the position a node's kids sit at. A note's body and a table cell's
@@ -106,19 +86,46 @@ Pos posOf(Body b, Pos own) {
   return Pos::Opaque;
 }
 
-Pos kidsPos(const ContentNode* n, Pos own) {
-  if (n->kind == Kind::note || n->kind == Kind::tcell) {
-    for (const ContentNode* k : n->kids)
-      if (effLevel(k) == Level::Block) return Pos::Blocks;
-    return Pos::Inline;
-  }
-  return posOf((u16)n->kind < KIND_COUNT ? kKinds[(u16)n->kind].body : Body::None, own);
-}
-
 struct Norm {
   Arena& arena;
   Interner& strs;
   DiagSink& diags;
+  std::unordered_map<const ContentNode*, Level> effCache = {};
+
+  // cached effective level: Transparent kinds take their kids' (block if any)
+  Level effLevel(const ContentNode* n) {
+    const Level l = levelOf(n->kind);
+    if (l != Level::Transparent) return l;
+    auto it = effCache.find(n);
+    if (it != effCache.end()) return it->second;
+    Level res = Level::Inline;
+    for (const ContentNode* k : n->kids) {
+      if (effLevel(k) == Level::Block) {
+        res = Level::Block;
+        break;
+      }
+    }
+    return effCache[n] = res;
+  }
+
+  // a seq holding a block or adaptive content: a sequence of blocks
+  bool blockSeq(const ContentNode* n) {
+    if (n->kind != Kind::seq) return false;
+    for (const ContentNode* k : n->kids) {
+      const Level l = effLevel(k);
+      if (l == Level::Block || l == Level::Adaptive) return true;
+    }
+    return false;
+  }
+
+  Pos kidsPos(const ContentNode* n, Pos own) {
+    if (n->kind == Kind::note || n->kind == Kind::tcell) {
+      for (const ContentNode* k : n->kids)
+        if (effLevel(k) == Level::Block) return Pos::Blocks;
+      return Pos::Inline;
+    }
+    return posOf((u16)n->kind < KIND_COUNT ? kKinds[(u16)n->kind].body : Body::None, own);
+  }
 
   size_t made = 0;
   // a wrapper it makes takes the cascade at its place (settleMade, plan P3-01)
@@ -148,9 +155,51 @@ struct Norm {
       case Kind::styled: case Kind::link: case Kind::code: case Kind::ref: case Kind::mathinline:
       case Kind::raw: case Kind::hardbreak: case Kind::seq: case Kind::image: case Kind::note:
       case Kind::field: case Kind::event: case Kind::entry: case Kind::slot: case Kind::when:
-      case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::fill:
+      case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::fill: case Kind::decl_mark:
         return true;
     }
+  }
+
+  Span spanOf(const std::vector<ContentNode*>& list, Span fallback) const {
+    Span sp{};
+    bool any = false;
+    for (const ContentNode* x : list) {
+      if (x->span.empty()) continue;
+      if (!any) {
+        sp = x->span;
+        any = true;
+      } else {
+        sp.start = std::min(sp.start, x->span.start);
+        sp.end = std::max(sp.end, x->span.end);
+      }
+    }
+    return any ? sp : fallback;
+  }
+
+  void transferFirstAttrs(const ContentNode* p, ContentNode* blk) {
+    for (const ArgVal& a : p->args) {
+      if (a.key == ArgK::label || a.key == ArgK::role) {
+        if (!attr(blk, a.key)) blk->args.push_back(a);
+      } else if (a.key == ArgK::class_ && a.tag == ArgTag::Str) {
+        ArgVal* curCls = nullptr;
+        for (ArgVal& b : blk->args)
+          if (b.key == ArgK::class_) { curCls = &b; break; }
+        if (!curCls) blk->args.push_back(a);
+        else if (curCls->tag == ArgTag::Str)
+          curCls->ref = mergeClasses(strs, curCls->ref, strs.get(a.ref));
+      } else if (a.key == ArgK::ext) {
+        if (!extAttr(blk, a.name)) blk->args.push_back(a);
+      }
+    }
+  }
+
+  // expand blockSeqs within a paragraph before splitting around blocks
+  void expandSeqs(const ContentNode* p, ContentNode* k, std::vector<ContentNode*>& flat, int depth = 0) {
+    if (depth < 256 && !part(k, p) && blockSeq(k)) {
+      for (ContentNode* c : k->kids) expandSeqs(p, c, flat, depth + 1);
+      return;
+    }
+    flat.push_back(k);
   }
 
   // N5 (plan P3-17, D-I02): a paragraph holding blocks among its inline
@@ -162,8 +211,12 @@ struct Norm {
     bool any = false;
     for (const ContentNode* k : p->kids) any = any || (effLevel(k) == Level::Block && !part(k, p));
     if (!any) return false;
+    std::vector<ContentNode*> flat;
+    flat.reserve(p->kids.size());
+    for (ContentNode* k : p->kids) expandSeqs(p, k, flat);
     std::vector<ContentNode*> run;
     bool first = true;
+    bool firstSent = false;
     auto flush = [&] {
       bool content = false;
       for (const ContentNode* k : run)
@@ -171,29 +224,33 @@ struct Norm {
                               (k->kind != Kind::text || strs.get(k->str).find_first_not_of(" \t\n") != std::string_view::npos));
       if (content) {
         ContentNode* q = p;
-        if (!first) {  // the same paragraph, continued: its style, rules and properties
-          q = mk(Kind::para, {run.front()->span.start, run.back()->span.end});
+        if (!first) {  // the same paragraph, continued: its style, rules (settleMade resolves props)
+          q = mk(Kind::para, spanOf(run, p->span));
           q->style = p->style;
           q->scope = p->scope;
           q->env = p->env;
-          q->props = p->props;
+          q->props = ~0u;
           q->declEpoch = p->declEpoch;
           q->args.push_back({ArgK::cont, ArgTag::Bool, 1, 0});
         }
         q->kids = run;
         out.push_back(q);
         first = false;
+        firstSent = true;
       } else {
         for (ContentNode* k : run)  // (trivia keep their place)
           if (levelOf(k->kind) == Level::Trivia) out.push_back(k);
       }
       run.clear();
     };
-    std::vector<ContentNode*> kids = p->kids;
     const size_t from = out.size();
-    for (ContentNode* k : kids) {
+    for (ContentNode* k : flat) {
       if (effLevel(k) == Level::Block && !part(k, p)) {
         flush();
+        if (!firstSent && levelOf(k->kind) != Level::Trivia) {
+          transferFirstAttrs(p, k);
+          firstSent = true;
+        }
         out.push_back(k);
         first = false;  // (what follows continues the paragraph)
       } else {
@@ -213,7 +270,10 @@ struct Norm {
       size_t j = i;
       while (j < out.size() && out[j]->kind == Kind::mathblock) j++;
       if (j - i >= 2) {
-        ContentNode* e = mk(Kind::equations, {out[i]->span.start, out[j - 1]->span.end});
+        Span sp = p->span;
+        if (out[j - 1]->span.end >= out[i]->span.start && !out[i]->span.empty())
+          sp = {out[i]->span.start, out[j - 1]->span.end};
+        ContentNode* e = mk(Kind::equations, sp);
         e->style = p->style;
         e->scope = p->scope;
         e->env = p->env;
@@ -228,33 +288,51 @@ struct Norm {
   // a part of its parent: a child in a slot the parent takes
   bool part(const ContentNode* k, const ContentNode* parent) const { return slotOn(slotOf(k, strs), parent->kind); }
 
-  void kids(ContentNode* cur, Pos pos, std::vector<std::pair<ContentNode*, Pos>>& work) {
-    const Pos kp = kidsPos(cur, pos);
-    if (kp == Pos::Opaque) return;
-    std::vector<ContentNode*> kids;
-    kids.reserve(cur->kids.size());
-    for (ContentNode* k : cur->kids) {
-      if (part(k, cur)) {
-        kids.push_back(k);
-        continue;
-      }
-      if (kp == Pos::Blocks && emptyPara(k, strs)) continue;  // N3
+  void processChild(ContentNode* cur, Pos kp, ContentNode* k, std::vector<ContentNode*>& out, int depth = 0) {
+    if (part(k, cur)) {
+      out.push_back(k);
+      return;
+    }
+    if (kp == Pos::Blocks && emptyPara(k, strs)) return;  // N3
+    if (depth < 256) {
       // N3: a sequence of blocks takes its place among its siblings; a
       // paragraph that is only such a sequence is those blocks
       if (blockSeq(k)) {
-        spliceBlocks(k, kids);
-        continue;
+        for (ContentNode* c : k->kids) processChild(cur, kp, c, out, depth + 1);
+        return;
       }
       if (k->kind == Kind::para && k->kids.size() == 1 && blockSeq(k->kids[0])) {
-        spliceBlocks(k->kids[0], kids);
-        continue;
+        for (ContentNode* c : k->kids[0]->kids) processChild(cur, kp, c, out, depth + 1);
+        return;
       }
-      if (k->kind == Kind::para && k->kids.size() == 1 && !isInlineLevel(k->kids[0]->kind) &&
-          k->kids[0]->kind != Kind::para)
-        k = k->kids[0];  // N2
-      if (kp == Pos::Blocks && k->kind == Kind::para && splitPara(k, kids)) continue;  // N5
-      kids.push_back(k);
     }
+    if (k->kind == Kind::para && k->kids.size() == 1 && !isInlineLevel(k->kids[0]->kind) &&
+        k->kids[0]->kind != Kind::para)
+      k = k->kids[0];  // N2
+    if (kp == Pos::Blocks && k->kind == Kind::para && splitPara(k, out)) return;  // N5
+    out.push_back(k);
+  }
+
+  void kids(ContentNode* cur, Pos pos, std::vector<std::pair<ContentNode*, Pos>>& work) {
+    const Pos kp = kidsPos(cur, pos);
+    if (kp == Pos::Opaque) {
+      for (ContentNode* k : cur->kids) {
+        if (!part(k, cur)) continue;
+        const SlotId sl = slotOf(k, strs);
+        if (sl == SlotId::Margin) {
+          for (ContentNode* mk : k->kids) work.push_back({mk, Pos::Inline});
+        } else {
+          const Pos sp = posOf(kKinds[(u16)k->kind].body == Body::Position ? kSlots[(u8)sl].model
+                                                                           : kKinds[(u16)k->kind].body,
+                               kp);
+          if (sp != Pos::Opaque) work.push_back({k, sp == Pos::Blocks ? Pos::Blocks : Pos::Inline});
+        }
+      }
+      return;
+    }
+    std::vector<ContentNode*> kids;
+    kids.reserve(cur->kids.size());
+    for (ContentNode* k : cur->kids) processChild(cur, kp, k, kids);
     // (plan P3-34) between a checked model's parts, blanks are no text:
     // #list[#item[a] #item[b]]
     if (checked(cur->kind))
@@ -296,9 +374,12 @@ struct Norm {
           continue;
         }
         ContentNode* p = mk(Kind::para, {kids[i]->span.start, kids[j - 1]->span.end});
-        p->style = kids[i]->style;
+        p->style = cur->style;
+        p->scope = cur->scope;
+        p->env = cur->env;
+        p->declEpoch = cur->declEpoch;
         p->kids.assign(kids.begin() + (long)i, kids.begin() + (long)j);
-        if (p->span.end < p->span.start) p->span = kids[i]->span;
+        if (p->span.end < p->span.start) p->span = spanOf(p->kids, cur->span);
         out.push_back(p);
         i = j;
       }

@@ -95,15 +95,28 @@ constexpr u32 kPolicyResourceTtlMs = 300000;  // a cached resource is revalidate
 constexpr u32 kPolicyResourceFailureTtlMs = 10000;  // a failed resource (an image that did not load, a missing file) is retried after this
 constexpr double kPolicyNativeImagePx[] = {512, 384};  // the native/golden image provider's answer
 
+// explicit presence bitmask for 4-level config merging (Template < Doc < Host)
+struct SettingMask {
+  u64 lo = 0, hi = 0;
+  bool get(u32 i) const { return i < 64 ? ((lo >> i) & 1ull) != 0 : (i < 128 && ((hi >> (i - 64)) & 1ull) != 0); }
+  void set(u32 i) { if (i < 64) lo |= (1ull << i); else if (i < 128) hi |= (1ull << (i - 64)); }
+  void merge(const SettingMask& o) { lo |= o.lo; hi |= o.hi; }
+  bool any() const { return lo != 0 || hi != 0; }
+};
+enum class SettingTier : u8 { Template = 0, Doc = 1, Host = 2 };
+
 // the result of a settings document: which stages its applied rows affect
 struct SettingsPatch {
   bool ok = true;       // the document parsed
   u32 applied = 0;      // rows applied
   u32 affects = 0;      // stageBit() set of the applied rows
+  SettingMask touched;
 };
-// applies a JSON settings document onto c in row order; unknown paths and
-// bad values are diagnostics (the row keeps its value)
-SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags);
+// applies a JSON settings document onto c in row order; unknown paths,
+// bad values and host-only rows at non-host tiers are diagnostics
+SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags, SettingTier tier = SettingTier::Host, Span span = {});
+// merges rows marked in mask from src onto dst
+void mergeConfig(Config& dst, const Config& src, const SettingMask& mask);
 // the effective settings as one JSON document (every row)
 std::string settingsJson(const Config& c);
 

@@ -1,6 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 // Run style properties (schema "props"; plans P1-02, P2-08; design T4 M2/M5).
 #pragma once
+#include <cmath>
 #include <cstring>
 
 #include "../ops/ops.h"
@@ -116,11 +117,13 @@ struct StylingHash {
   }
 };
 
-// canonical floats (plan P0-08): -0 → +0, NaN (and a negative px) → the initial value
+// canonical floats (plan P0-08): -0 → +0, NaN/Inf/out-of-range → clamped initial/bound
 inline void canonicalize(Styling& s) {
-  if (!(s.sizeMul == s.sizeMul)) s.sizeMul = 1.0f;
+  if (!std::isfinite(s.sizeMul) || s.sizeMul < 0.0f) s.sizeMul = 1.0f;
+  else if (s.sizeMul > 1000.0f) s.sizeMul = 1000.0f;
   if (s.sizeMul == 0) s.sizeMul = 0.0f;
-  if (!(s.sizePx == s.sizePx) || s.sizePx < 0) s.sizePx = 0;
+  if (!std::isfinite(s.sizePx) || s.sizePx < 0.0f) s.sizePx = 0.0f;
+  else if (s.sizePx > 10000.0f) s.sizePx = 10000.0f;
   if (s.sizePx == 0) s.sizePx = 0.0f;
 }
 
@@ -830,6 +833,7 @@ inline constexpr PropId kPropOfArg[] = {  // by ArgK id
     PropId::textAutospace,  // autospace
     PropId::textHyphens,  // hyphens
     PropId::textOverflowWrap,  // overflowWrap
+    PropId::None,  // epoch
 };
 inline PropId propOf(ArgK k) { return (size_t)k < sizeof kPropOfArg / sizeof kPropOfArg[0] ? kPropOfArg[(size_t)k] : PropId::None; }
 

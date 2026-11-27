@@ -20,7 +20,7 @@ Terms::Terms(const ResolveSettings& cfg, const std::vector<Decl>* decls, const I
     for (const Decl& d : *decls) {
       if (d.superseded || d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "locale") continue;
       LocalePack p;
-      p.lang = maximizeLocale(strs->get(d.name)) == maximizeLocale("en") ? "en" : std::string(strs->get(d.name));
+      p.lang = canonicalLocale(strs->get(d.name));
       if (const ArgVal* t = extOf(d, *strs, "terms"); t && t->tag == ArgTag::Str) {
         JsonValue v;
         JsonReader rd;
@@ -31,10 +31,15 @@ Terms::Terms(const ResolveSettings& cfg, const std::vector<Decl>* decls, const I
       own_.push_back(std::move(p));
     }
   // its chain: each name's own pack, then the built-in one; the root is en
+  bool seenEn = false;
   for (std::string name : localeChain(cfg.lang)) {
-    if (name == "root") name = "en";
+    if (name == "root") {
+      if (seenEn) continue;
+      name = "en";
+    }
+    if (name == "en") seenEn = true;
     for (const LocalePack& p : own_)
-      if (p.lang == name || maximizeLocale(p.lang) == maximizeLocale(name)) chain_.push_back(&p);
+      if (p.lang == name) chain_.push_back(&p);
     for (const LocalePack& p : builtinLocalePacks())
       if (p.lang == name) chain_.push_back(&p);
   }

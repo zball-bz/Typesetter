@@ -21,7 +21,7 @@ struct MaterializeEnv {
   const Registry& reg;
   const Terms& terms;
   Counters& counters;
-  const Index& ix;
+  Index& ix;
   const Cascade& cascade;  // made and lifted nodes take the rules (plan P3-01)
   size_t made = 0;  // the nodes it made (unfolded: model/cascade.h settleMade)
   // (plan P3-31) the other documents' labels and where their counters start

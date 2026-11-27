@@ -27,12 +27,12 @@ doc @[61,346) [base]
       text @[293,295) [base] str="1"
       text @[295,296) [base] str="."
       text @[296,297) [base] str=" "
-      text @[274,275) [base] str=" "
+      text @[274,275) [base] str="" raw=0:1
       text @[288,292) [base] str="Step " raw=0:0,5:4
       text @[293,295) [base] str="2"
       text @[295,296) [base] str="."
       text @[296,297) [base] str=" "
-      text @[274,275) [base] str=" "
+      text @[274,275) [base] str="" raw=0:1
       text @[288,292) [base] str="Step " raw=0:0,5:4
       text @[293,295) [base] str="3"
       text @[295,296) [base] str="."

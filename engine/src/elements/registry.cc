@@ -1,6 +1,8 @@
 #include "registry.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 
 #include "semantic_data.gen.h"
 
@@ -180,6 +182,15 @@ struct Loader {
     return parseSupplement(v, out) || fail("a supplement is a term key, {term}, {text} or texts by language");
   }
 
+  bool intBound(const JsonValue* v, int lo, int hi, int& out, const char* what) {
+    if (!v || v->t != JsonValue::T::Num || !std::isfinite(v->num))
+      return fail(std::string(what) + " must be a finite number");
+    if (v->num < (double)lo || v->num > (double)hi)
+      return fail(std::string(what) + " out of range [" + std::to_string(lo) + ", " + std::to_string(hi) + "]");
+    out = (int)v->num;
+    return true;
+  }
+
   // counters: shape (by-level: level-arg, depth), gap, keyed, and (plan
   // P2-07) within {counter, depth, sep}, pattern, start; the within
   // counters resolve once every counter is known
@@ -192,19 +203,24 @@ struct Loader {
       d.name = v->keys[k];
       d.byLevel = str(member(c, "shape")) == "by-level";
       if (const JsonValue* a = member(c, "level-arg"); a && !argOf(a->str, d.levelArg)) return false;
-      if (const JsonValue* a = member(c, "depth")) d.depth = std::max(1, (int)a->num);
+      if (const JsonValue* a = member(c, "depth"); a && !intBound(a, 1, 16, d.depth, "counter depth")) return false;
       d.gapOne = str(member(c, "gap")) == "one";
       if (const JsonValue* a = member(c, "keyed")) d.keyed = a->b;
       if (const JsonValue* w = member(c, "within")) {
         within.push_back({r.counters.size(), str(member(*w, "counter"))});
-        if (const JsonValue* a = member(*w, "depth")) d.withinDepth = std::max(1, (int)a->num);
+        if (const JsonValue* a = member(*w, "depth"); a && !intBound(a, 1, 16, d.withinDepth, "within depth"))
+          return false;
         if (const JsonValue* a = member(*w, "sep")) d.withinSep = str(a);
         if (const JsonValue* a = member(*w, "prefix")) d.withinPrefix = a->t != JsonValue::T::Bool || a->b;
       }
       d.pattern = str(member(c, "pattern"));
       d.scopeName = str(member(c, "scope"));
       if (const JsonValue* a = member(c, "start"))
-        for (const JsonValue& x : a->arr) d.start.push_back((int)x.num);
+        for (const JsonValue& x : a->arr) {
+          int sv = 0;
+          if (!intBound(&x, -1000000000, 1000000000, sv, "counter start")) return false;
+          d.start.push_back(sv);
+        }
       r.counters.push_back(std::move(d));
     }
     for (auto& [i, name] : within) {
@@ -212,11 +228,10 @@ struct Loader {
       if (w == kNoIndex || w == i) return fail("counter '" + r.counters[i].name + "' is within an undeclared counter");
       r.counters[i].within = w;
     }
-    // no cycles through within (decl-cycle: the offending edge is dropped)
-    for (CounterDef& d : r.counters) {
-      u16 at = d.within;
+    for (size_t i = 0; i < r.counters.size(); i++) {
+      u16 at = r.counters[i].within;
       for (size_t steps = 0; at != kNoIndex && steps <= r.counters.size(); steps++) at = r.counters[at].within;
-      if (at != kNoIndex) d.within = kNoIndex;
+      if (at != kNoIndex) return fail("counter '" + r.counters[i].name + "' has a within cycle");
     }
     return true;
   }
@@ -238,7 +253,11 @@ struct Loader {
                                  : CounterSystem::Mode::Numeric;
       if (s.mode == CounterSystem::Mode::Additive) {
         if (const JsonValue* w = member(v->vals[k], "weights"))
-          for (const JsonValue& x : w->arr) s.weights.push_back((int)x.num);
+          for (const JsonValue& x : w->arr) {
+            int wt = 0;
+            if (!intBound(&x, 1, 1000000000, wt, "additive weight")) return false;
+            s.weights.push_back(wt);
+          }
         bool descending = s.weights.size() == s.symbols.size();
         for (size_t q = 1; descending && q < s.weights.size(); q++)
           descending = s.weights[q] < s.weights[q - 1] && s.weights[q] > 0;
@@ -385,7 +404,7 @@ struct Loader {
         else if (p == "collector-only") f.placement = P::CollectorOnly;
         else return fail("a flow's placement is end, section-end, deferred or collector-only ('" + p + "')");
       }
-      if (const JsonValue* a = member(*x, "depth")) f.depth = std::max(1, (int)a->num);
+      if (const JsonValue* a = member(*x, "depth"); a && !intBound(a, 1, 16, f.depth, "flow depth")) return false;
       if (f.name.empty()) return fail("class '" + name + "': a flow has a name");
       if (const JsonValue* a = member(*x, "marker-alias"); a && !alias(a, f.markerAlias)) return false;
       if (const JsonValue* a = member(*x, "marker")) {
@@ -445,6 +464,9 @@ struct Loader {
     static const JsonValue kNoQuery;
     if (!q) q = &kNoQuery;
     if (const JsonValue* x = member(*q, "classes")) {
+      d.classes.clear();
+      d.table.clear();
+      d.flow.clear();
       if (x->t == JsonValue::T::Arr) {  // (plan P3-13) instances of these classes
         d.src = CollectorDef::Src::Classes;
         for (const JsonValue& c : x->arr) {
@@ -457,9 +479,13 @@ struct Loader {
         if (str(x) != "outline") return fail("collector classes: 'outline' or a list of class names");
       }
     } else if (const JsonValue* x = member(*q, "table")) {
+      d.classes.clear();
+      d.flow.clear();
       d.src = CollectorDef::Src::Table;
       d.table = str(x);
     } else if (const JsonValue* x = member(*q, "flow")) {
+      d.classes.clear();
+      d.table.clear();
       d.src = CollectorDef::Src::Flow;
       d.flow = str(x);
     } else if (!like) {
@@ -482,7 +508,10 @@ struct Loader {
       else if (x.empty() || x == "doc") d.scope = CollectorDef::Scope::Doc;
       else ok = fail("collector '" + name + "': a scope is doc or section");
     });
-    field(q, "depth", [&](const std::string&, const JsonValue* x) { d.scopeDepth = x ? std::max(1, (int)x->num) : 1; });
+    field(q, "depth", [&](const std::string&, const JsonValue* x) {
+      if (x && !intBound(x, 1, 16, d.scopeDepth, "collector scope depth")) ok = false;
+      else if (!x) d.scopeDepth = 1;
+    });
     field(&v, "context", [&](const std::string& x, auto) {
       d.ctx = x == "instance" ? CollectorDef::Ctx::Instance
               : x == "row"    ? CollectorDef::Ctx::Row
@@ -513,6 +542,7 @@ struct Loader {
     }
     if (const JsonValue* c = member(v, "cite")) {
       d.citeable = true;
+      d.cite.clear();
       if (!tmpl(c, d.cite)) return false;
     }
     if (const JsonValue* c = member(v, "compress")) d.compress = c->t == JsonValue::T::Bool && c->b;
@@ -520,11 +550,8 @@ struct Loader {
     return true;
   }
 
-  bool load(std::string_view json) {
-    JsonValue v;
-    JsonReader rd;
-    if (!rd.parse(json, v) || v.t != JsonValue::T::Obj)
-      return fail(rd.error() ? rd.error() : "expected an object");
+  bool load(const JsonValue& v) {
+    if (v.t != JsonValue::T::Obj) return fail("expected an object");
     r.classes.emplace_back();  // ClassId 0: no class
     if (!systems(member(v, "systems")) || !counters(member(v, "counters"))) return false;
     if (!tmpl(member(v, "unresolved"), r.unresolved) || !tmpl(member(v, "unnumbered"), r.unnumbered))
@@ -684,15 +711,25 @@ ClassId Registry::classNamed(std::string_view name) const {
   return 0;
 }
 
-std::unique_ptr<Registry> Registry::fromJson(std::string_view json, std::string& error) {
+std::unique_ptr<Registry> Registry::fromJsonValue(const JsonValue& v, std::string& error) {
   auto r = std::make_unique<Registry>();
   Loader ld{{}, *r};
-  if (!ld.load(json)) {
+  if (!ld.load(v)) {
     error = ld.err;
     return nullptr;
   }
   r->index();
   return r;
+}
+
+std::unique_ptr<Registry> Registry::fromJson(std::string_view json, std::string& error) {
+  JsonValue v;
+  JsonReader rd;
+  if (!rd.parse(json, v)) {
+    error = rd.error() ? rd.error() : "expected JSON";
+    return nullptr;
+  }
+  return fromJsonValue(v, error);
 }
 
 const Registry& Registry::builtin() {
@@ -721,14 +758,34 @@ ClassId Registry::classify(const ContentNode* n, ClassId inside, const Interner&
       bool ok = true;
       for (const auto& [k, want] : s->preds) {
         const ArgVal* a = attr(n, k);
-        if (!a) {
-          ok = false;
-          break;
+        bool matchVal = false;
+        if (a) {
+          if (a->tag == ArgTag::Str) {
+            matchVal = strs.get(a->ref) == want;
+          } else if (a->tag == ArgTag::Bool) {
+            matchVal = (a->num != 0 ? std::string_view("true") : std::string_view("false")) == want;
+          } else {
+            char buf[32];
+            const int len = std::snprintf(buf, sizeof buf, "%lld", (long long)a->num);
+            matchVal = len > 0 && std::string_view(want) == std::string_view(buf, (size_t)std::min(len, (int)sizeof buf - 1));
+          }
+        } else if ((u16)n->kind < KIND_COUNT) {
+          const KindInfo& ki = kKinds[(u16)n->kind];
+          for (u8 i = 0; i < ki.nAttrs; i++) {
+            const AttrSpec& sp = ki.attrs[i];
+            if (sp.key == (u16)k && sp.hasDef) {
+              if (sp.dom == Dom::Bool) {
+                matchVal = want == (sp.def != 0 ? "true" : "false");
+              } else if (sp.dom == Dom::Int || sp.dom == Dom::Num) {
+                char buf[32];
+                const int len = std::snprintf(buf, sizeof buf, "%g", sp.def);
+                matchVal = len > 0 && std::string_view(want) == std::string_view(buf, (size_t)std::min(len, (int)sizeof buf - 1));
+              }
+              break;
+            }
+          }
         }
-        std::string have = a->tag == ArgTag::Str    ? std::string(strs.get(a->ref))
-                           : a->tag == ArgTag::Bool ? (a->num != 0 ? "true" : "false")
-                                                    : std::to_string((long long)a->num);
-        if (have != want) {
+        if (!matchVal) {
           ok = false;
           break;
         }

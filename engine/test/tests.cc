@@ -18,6 +18,7 @@
 #include "../src/code/overlay.h"
 #include "../src/code/tokens.h"
 #include "../src/model/cascade.h"
+#include "../src/model/softbreak.h"
 #include "../src/break/items.h"
 #include "../src/hyphen/hyphen.h"
 #include "../src/inline/jslex.h"
@@ -4012,6 +4013,687 @@ static void unitPhase1C(const fs::path& root) {
   }
 }
 
+static void unitPhase2A() {
+  struct OpBuilder2A {
+    std::vector<std::string> strs;
+    std::unordered_map<std::string, u64> strMap;
+    std::string ops;
+    u64 nOps = 0, nextId = 0;
+
+    static void varint(std::string& dst, u64 x) {
+      while (x > 127) {
+        dst += (char)((x & 127) | 128);
+        x >>= 7;
+      }
+      dst += (char)x;
+    }
+    u64 intern(std::string_view s) {
+      std::string k(s);
+      auto it = strMap.find(k);
+      if (it != strMap.end()) return it->second;
+      u64 id = strs.size();
+      strs.push_back(k);
+      strMap.emplace(std::move(k), id);
+      return id;
+    }
+    struct Arg {
+      ArgK key;
+      ArgTag tag;
+      double num = 0;
+      u64 ref = 0;
+      std::string extName;
+      std::string str;
+      static Arg S(ArgK k, std::string_view v) { return {k, ArgTag::Str, 0, 0, {}, std::string(v)}; }
+      static Arg N(ArgK k, double v) { return {k, ArgTag::Num, v, 0, {}, {}}; }
+      static Arg B(ArgK k, bool v) { return {k, ArgTag::Bool, v ? 1.0 : 0.0, 0, {}, {}}; }
+      static Arg NodeRef(ArgK k, u64 id) { return {k, ArgTag::Node, 0, id, {}, {}}; }
+      static Arg ExtS(std::string_view nm, std::string_view v) {
+        return {ArgK::ext, ArgTag::Str, 0, 0, std::string(nm), std::string(v)};
+      }
+      static Arg ExtN(std::string_view nm, double v) {
+        return {ArgK::ext, ArgTag::Num, v, 0, std::string(nm), {}};
+      }
+      static Arg ExtB(std::string_view nm, bool v) {
+        return {ArgK::ext, ArgTag::Bool, v ? 1.0 : 0.0, 0, std::string(nm), {}};
+      }
+    };
+    void writeArgs(const std::vector<Arg>& args) {
+      varint(ops, args.size());
+      for (const Arg& a : args) {
+        varint(ops, (u64)a.key);
+        if (a.key == ArgK::ext) varint(ops, intern(a.extName));
+        ops += (char)a.tag;
+        if (a.tag == ArgTag::Bool) {
+          ops += (char)(a.num != 0 ? 1 : 0);
+        } else if (a.tag == ArgTag::Num) {
+          char buf[8];
+          std::memcpy(buf, &a.num, 8);
+          ops.append(buf, 8);
+        } else if (a.tag == ArgTag::Str) {
+          varint(ops, intern(a.str));
+        } else if (a.tag == ArgTag::Node) {
+          varint(ops, a.ref);
+        }
+      }
+    }
+    u64 text(std::string_view s) {
+      ops += (char)Op::MAKE_TEXT;
+      varint(ops, intern(s));
+      nOps++;
+      return nextId++;
+    }
+    u64 node(Kind k, const std::vector<Arg>& args, const std::vector<u64>& kids) {
+      ops += (char)Op::MAKE_NODE;
+      varint(ops, (u64)k);
+      writeArgs(args);
+      varint(ops, kids.size());
+      for (u64 id : kids) varint(ops, id);
+      nOps++;
+      return nextId++;
+    }
+    u64 at(u64 id, u32 s, u32 e) {
+      ops += (char)Op::AT;
+      varint(ops, id);
+      varint(ops, s);
+      varint(ops, e);
+      nOps++;
+      return nextId++;
+    }
+    void span(u64 id, u32 s, u32 e) {
+      ops += (char)Op::SPAN;
+      varint(ops, id);
+      varint(ops, s);
+      varint(ops, e);
+      nOps++;
+    }
+    void rawmap(u64 id, const std::vector<std::pair<u32, u32>>& pairs) {
+      ops += (char)Op::RAWMAP;
+      varint(ops, id);
+      varint(ops, pairs.size());
+      for (auto [c, r] : pairs) {
+        varint(ops, c);
+        varint(ops, r);
+      }
+      nOps++;
+    }
+    void stylePush(u64 id) {
+      ops += (char)Op::STYLE_PUSH;
+      varint(ops, id);
+      nOps++;
+    }
+    void stylePop(u32 h) {
+      ops += (char)Op::STYLE_POP_TO;
+      varint(ops, h);
+      nOps++;
+    }
+    void emit(u64 id) {
+      ops += (char)Op::EMIT;
+      varint(ops, id);
+      nOps++;
+    }
+    void decl(u16 type, u32 s, u32 e, const std::vector<Arg>& args, const std::vector<u64>& tmpls = {}) {
+      ops += (char)Op::DECL;
+      varint(ops, type);
+      varint(ops, s);
+      varint(ops, e);
+      writeArgs(args);
+      varint(ops, tmpls.size());
+      for (u64 id : tmpls) varint(ops, id);
+      nOps++;
+    }
+    void setting(u8 tier, std::string_view json, u32 s = 0, u32 e = 0) {
+      ops += (char)Op::SETTING;
+      ops += (char)tier;
+      varint(ops, intern(json));
+      varint(ops, s);
+      varint(ops, e);
+      nOps++;
+    }
+    void font(std::string_view fam, std::string_view src, std::string_view weight, std::string_view style,
+              std::string_view role, std::string_view metricsUrl, u32 s = 0, u32 e = 0) {
+      ops += (char)Op::FONT;
+      varint(ops, intern(fam));
+      varint(ops, intern(src));
+      varint(ops, intern(weight));
+      varint(ops, intern(style));
+      varint(ops, intern(role));
+      varint(ops, intern(metricsUrl));
+      varint(ops, s);
+      varint(ops, e);
+      nOps++;
+    }
+    void token(u8 tier, std::string_view name, std::string_view val, u32 s = 0, u32 e = 0) {
+      ops += (char)Op::TOKEN;
+      ops += (char)tier;
+      varint(ops, intern(name));
+      varint(ops, intern(val));
+      varint(ops, s);
+      varint(ops, e);
+      nOps++;
+    }
+    void source(u64 id, u32 sid, std::string_view uri, u32 cs, u32 ce) {
+      ops += (char)Op::SOURCE;
+      varint(ops, id);
+      varint(ops, sid);
+      varint(ops, intern(uri));
+      varint(ops, cs);
+      varint(ops, ce);
+      nOps++;
+    }
+    std::string finish() const {
+      std::string blob;
+      for (const auto& s : strs) blob += s;
+      std::string out = "TSOP";
+      out += (char)OPS_VERSION;
+      varint(out, strs.size());
+      varint(out, blob.size());
+      varint(out, nOps);
+      out += blob;
+      u64 off = 0;
+      for (const auto& s : strs) {
+        off += s.size();
+        varint(out, off);
+      }
+      out += ops;
+      return out;
+    }
+  };
+  auto declType = [](std::string_view name) -> u16 {
+    for (u16 i = 1; i < DECL_COUNT; i++)
+      if (kDecls[i].name && kDecls[i].name == name) return i;
+    return 0;
+  };
+  auto hasDiag = [](const DiagSink& ds, std::string_view code, std::string_view sub = {}) {
+    for (const Diag& d : ds.items)
+      if (code == d.code && (sub.empty() || d.msg.find(sub) != std::string::npos)) return true;
+    return false;
+  };
+  using Arg = OpBuilder2A::Arg;
+
+  // 1. OpBuf hardening: Kind::doc/text in MAKE_NODE, invalid ArgK, non-finite EXT/DECL,
+  // malformed RAWMAP, STYLE_POP_TO underflow, AT alias dereference, Op::SOURCE.
+  {
+    OpBuilder2A B;
+    u64 badDoc = B.node(Kind::doc, {}, {});
+    u64 badText = B.node(Kind::text, {}, {});
+    u64 badAttr = B.node(Kind::para, {Arg::B(ArgK::ordered, true)}, {});
+    u64 t1 = B.text("hi");
+    B.rawmap(t1, {{1, 0}});  // malformed: must start at (0,0)
+    u64 extBad = B.node(Kind::para,
+                        {Arg::ExtN("nanv", std::numeric_limits<double>::quiet_NaN()), Arg::ExtS("good", "ok")},
+                        {t1});
+    B.decl(declType("element"), 0, 1,
+           {Arg::S(ArgK::name, "x"), Arg::ExtN("infv", std::numeric_limits<double>::infinity()),
+            Arg::ExtN("ok", 3.0)});
+    for (u64 id : {badDoc, badText, badAttr, extBad}) B.emit(id);
+    u64 delta = B.node(Kind::styled, {Arg::S(ArgK::color, "#123456")}, {});
+    u64 deltaAlias = B.at(delta, 2, 7);
+    B.stylePop(2);  // stack underflow
+    B.stylePush(deltaAlias);
+    u64 p1 = B.node(Kind::para, {}, {B.text("via-push")});
+    B.emit(p1);
+    B.stylePop(0);
+    u64 p2 = B.node(Kind::para, {Arg::NodeRef(ArgK::style, deltaAlias)}, {B.text("via-style")});
+    B.span(p2, 10, 20);
+    B.source(p2, 7, "sub.tsm", 3, 9);
+    B.emit(p2);
+    std::string ops = B.finish();
+
+    Doc doc;
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+    CHECK(doc.raw.nodes[badDoc].kind == Kind::error);
+    CHECK(doc.raw.nodes[badText].kind == Kind::error);
+    CHECK(doc.raw.nodes[badAttr].kind == Kind::error);
+    CHECK(hasDiag(doc.diags, "ops-invalid"));
+    CHECK(hasDiag(doc.diags, "ops-arg", "EXT number"));
+    CHECK(hasDiag(doc.diags, "ops-arg", "DECL"));
+    CHECK(hasDiag(doc.diags, "ops-arg", "cooked-to-raw"));
+    CHECK(hasDiag(doc.diags, "style-underflow"));
+    CHECK(doc.raw.nodes[t1].rawmap.empty());
+    CHECK(doc.raw.nodes[extBad].args.size() == 1);
+    CHECK(doc.raw.decls.size() == 1 && doc.raw.decls[0].args.size() == 2);
+
+    // AT alias dereferencing on STYLE_PUSH and ArgK::style, plus Op::SOURCE
+    CHECK(doc.tree.root->kids.size() == 6);
+    const ContentNode* cp1 = doc.tree.root->kids[4];
+    const ContentNode* cp2 = doc.tree.root->kids[5];
+    CHECK(doc.strs.get(doc.styles.get(cp1->style).color) == "#123456");
+    CHECK(doc.strs.get(doc.styles.get(cp2->style).color) == "#123456");
+    auto nsIt = doc.tree.nodeSources.find(cp2);
+    CHECK(nsIt != doc.tree.nodeSources.end() && nsIt->second.sourceId == 7 &&
+          doc.strs.get(nsIt->second.uri) == "sub.tsm" && nsIt->second.callSite.start == 3 &&
+          nsIt->second.callSite.end == 9);
+
+    // Invalid wire ArgK fails decodeOps cleanly
+    OpBuilder2A BadK;
+    u64 k0 = BadK.node(Kind::para, {Arg::N((ArgK)9999, 1.0)}, {});
+    BadK.emit(k0);
+    std::string badOps = BadK.finish();
+    Doc badKDoc;
+    CHECK(!badKDoc.ingest((const u8*)badOps.data(), badOps.size()));
+    CHECK(hasDiag(badKDoc.diags, "ops-invalid"));
+  }
+
+  // 2. Normalize: nested blockSeqs, splitPara attr transfer & cont settleMade, N4 style inheritance, codeblock margin
+  {
+    OpBuilder2A B;
+    u64 nestedSeq =
+        B.node(Kind::seq, {},
+               {B.node(Kind::seq, {}, {B.node(Kind::para, {}, {B.text("NestedA")})}),
+                B.node(Kind::styled, {Arg::S(ArgK::color, "#0a0a0a")},
+                       {B.node(Kind::para, {}, {B.text("NestedB")})})});
+    B.emit(nestedSeq);
+
+    // splitPara with leading block: attrs transfer to first block; continuation gets settled props
+    u64 splitStartBlk =
+        B.node(Kind::para,
+               {Arg::S(ArgK::label, "sp-blk"), Arg::S(ArgK::role, "aside"), Arg::S(ArgK::class_, "kls"),
+                Arg::ExtS("k", "v")},
+               {B.node(Kind::rule, {}, {}), B.text("after-rule")});
+    B.emit(splitStartBlk);
+
+    u64 splitInlineFirst =
+        B.node(Kind::para, {}, {B.text("first "), B.node(Kind::rule, {}, {}), B.text("cont")});
+    B.emit(splitInlineFirst);
+
+    // N4 anonymous para under styled block inside quote
+    u64 sty20 = B.node(Kind::styled, {Arg::N(ArgK::sizePx, 20.0)}, {});
+    B.stylePush(sty20);
+    u64 qt = B.node(Kind::quote, {}, {B.text("Loose in quote")});
+    B.emit(qt);
+    B.stylePop(0);
+
+    // codeblock with Margin slot
+    u64 marginSlot = B.node(Kind::group, {Arg::S(ArgK::slot, "margin")}, {B.text("note\nline")});
+    u64 cb = B.node(Kind::codeblock, {Arg::S(ArgK::lang, "js")}, {B.text("let x=1;"), marginSlot});
+    B.emit(cb);
+
+    std::string ops = B.finish();
+    Doc doc;
+    doc.configure(R"({"par":{"indent":1.0}})");
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const ContentNode* r = doc.tree.root;
+    CHECK(r->kids[0]->kind == Kind::para);
+    CHECK(r->kids[1]->kind == Kind::styled && r->kids[1]->kids[0]->kind == Kind::para);
+    const ContentNode* firstBlk = r->kids[2];
+    CHECK(firstBlk->kind == Kind::rule && doc.strs.get(attrStr(firstBlk, ArgK::label)) == "sp-blk");
+    CHECK(doc.strs.get(attrStr(firstBlk, ArgK::role)) == "aside");
+    CHECK(doc.strs.get(attrStr(firstBlk, ArgK::class_)) == "kls");
+    CHECK(extAttr(firstBlk, doc.strs.find("k")) != nullptr);
+    const ContentNode* contPara = r->kids[3];
+    CHECK(contPara->kind == Kind::para && attrBool(contPara, ArgK::cont, false));
+    CHECK(contPara->props != ~0u);
+    CHECK(doc.boxtree.tops.size() >= 4 && doc.boxtree.sources.size() >= 4);
+    CHECK(!doc.boxtree.sources[3].empty() && doc.boxtree.sources[3][0].paraIndent.v == 0);
+    CHECK(!doc.boxtree.tops[3].blocks.empty() && doc.boxtree.tops[3].blocks.back().tr.cont);
+
+    // Quote child para inherits style sizePx 20 from N4
+    const ContentNode* qn = nullptr;
+    const ContentNode* cbn = nullptr;
+    for (const ContentNode* k : r->kids) {
+      if (k->kind == Kind::quote) qn = k;
+      if (k->kind == Kind::codeblock) cbn = k;
+    }
+    CHECK(qn && !qn->kids.empty() && qn->kids[0]->kind == Kind::para &&
+          doc.styles.get(qn->kids[0]->style).sizePx == 20.0f);
+    CHECK(cbn && cbn->kids.size() == 2 && cbn->kids[1]->kind == Kind::group &&
+          slotOf(cbn->kids[1], doc.strs) == SlotId::Margin);
+  }
+
+  // 3. Cascade: sibling ext_ isolation, interleaved wildcard+named rules, force host rule, reenter, directFigure
+  {
+    OpBuilder2A B;
+    u64 w1 = B.node(Kind::styled, {Arg::S(ArgK::matchClass, "wcls"), Arg::S(ArgK::color, "#111111")}, {});
+    u64 pRule = B.node(Kind::styled, {Arg::S(ArgK::matchKind, "para"), Arg::S(ArgK::color, "#222222")}, {});
+    u64 w2 = B.node(Kind::styled, {Arg::S(ArgK::matchClass, "wcls"), Arg::B(ArgK::italic, true)}, {});
+    u64 w3 = B.node(Kind::styled, {Arg::S(ArgK::matchClass, "wcls"), Arg::S(ArgK::color, "#333333")}, {});
+    B.stylePush(w1);
+    B.stylePush(pRule);
+    B.stylePush(w2);
+    B.stylePush(w3);
+    u64 ownSz30 = B.node(Kind::styled, {Arg::N(ArgK::sizePx, 30.0)}, {});
+    u64 pInter =
+        B.node(Kind::para, {Arg::S(ArgK::class_, "wcls"), Arg::NodeRef(ArgK::style, ownSz30)}, {B.text("Interleaved")});
+    B.emit(pInter);
+    B.stylePop(0);
+    // Sibling after pop: must NOT see w1/pRule/w2/w3
+    u64 pSib = B.node(Kind::para, {}, {B.text("Sibling")});
+    B.emit(pSib);
+
+    // Figure isolation: direct para vs figure > quote > para and figure > list > item > para
+    u64 fig = B.node(Kind::group, {Arg::S(ArgK::role, "figure"), Arg::S(ArgK::label, "fig-iso")},
+                     {B.node(Kind::para, {}, {B.text("Caption")}),
+                      B.node(Kind::quote, {}, {B.node(Kind::para, {}, {B.text("QuotePara")})}),
+                      B.node(Kind::list, {}, {B.node(Kind::item, {}, {B.node(Kind::para, {}, {B.text("ListPara")})})})});
+    B.emit(fig);
+
+    std::string ops = B.finish();
+    Doc doc;
+    doc.configure(R"({"style":{"rules":[{"select":{"kind":"para"},"patch":{"sizePx":18},"force":true}]}})");
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const ContentNode* cpInter = doc.tree.root->kids[0];
+    const ContentNode* cpSib = doc.tree.root->kids[1];
+    CHECK(doc.strs.get(doc.styles.get(cpInter->style).color) == "#333333");
+    CHECK(doc.styles.get(cpInter->style).italic);
+    CHECK(doc.styles.get(cpInter->style).sizePx == 18.0f);  // force overrides own 30
+    CHECK(!cpSib->style || (doc.strs.get(doc.styles.get(cpSib->style).color).empty() &&
+                            !doc.styles.get(cpSib->style).italic));
+
+    // directFigure boxtree check: only direct Caption gets LeafSource::Role::Caption
+    CHECK(doc.boxtree.sources.size() == 3);
+    int captions = 0, normalParas = 0;
+    for (const LeafSource& ls : doc.boxtree.sources[2]) {
+      if (ls.role == LeafSource::Role::Caption) captions++;
+      else normalParas++;
+    }
+    CHECK(captions == 1 && normalParas == 2);
+
+    // Direct Cascade::make and Cascade::reenter checks (including force & b.sizeMul == 0)
+    Arena casArena;
+    Interner strs{casArena};
+    Cascade cas{strs};
+    StyleRule forcedRule;
+    forcedRule.sel.kind = (u16)Kind::para;
+    forcedRule.force = true;
+    forcedRule.patch.push_back({ArgK::sizePx, ArgTag::Num, 18.0, 0, 0});
+    forcedRule.patch.push_back({ArgK::color, ArgTag::Str, 0, strs.intern("#abcdef"), 0});
+    cas.setBase({}, {forcedRule});
+
+    Styling dst, dstScope;
+    dst.sizePx = 24.0f;
+    Cascade::NodeView nv{Kind::para};
+    StyleDelta sd;
+    sd.mul = 2.0f;
+    cas.make(dst, dstScope, nv, 0, sd, 1.5f);
+    CHECK(dst.sizePx == 18.0f && strs.get(dst.color) == "#abcdef");
+
+    Styling parentScope, nodeScope, liftSt;
+    parentScope.sizeMul = 1.0f;
+    parentScope.weight = 400;
+    nodeScope.weight = 700;
+    nodeScope.italic = true;
+    nodeScope.decoration = DECORATION_UNDER | DECORATION_STRIKE;
+    nodeScope.fontRole = 2;
+    nodeScope.baseline = 1;
+    nodeScope.hang = 1;
+    nodeScope.sizeMul = 0.0f;  // b.sizeMul == 0 edge case
+    nodeScope.fontFamily = strs.intern("Georgia");
+    nodeScope.lang = strs.intern("ja");
+    nodeScope.color = strs.intern("#112233");
+    nodeScope.sizePx = 22.0f;
+    nodeScope.features = strs.intern("\"smcp\"");
+    nodeScope.punct = 1;
+    nodeScope.space = 1;
+    nodeScope.wrap = 1;
+    nodeScope.autospace = 1;
+    nodeScope.hyphens = 1;
+    nodeScope.overflowWrap = 1;
+    nodeScope.classes = strs.intern("c1");
+    nodeScope.script = SCRIPT_CJK;
+    liftSt.sizePx = 14.0f;
+    cas.reenter(liftSt, nv, 0, nodeScope, parentScope);
+    CHECK(liftSt.weight == 700 && liftSt.italic && liftSt.decoration == (DECORATION_UNDER | DECORATION_STRIKE));
+    CHECK(liftSt.fontRole == 2 && liftSt.baseline == 1 && liftSt.hang == 1 && liftSt.sizeMul == 1.0f);
+    CHECK(strs.get(liftSt.fontFamily) == "Georgia" && strs.get(liftSt.lang) == "ja");
+    CHECK(strs.get(liftSt.color) == "#123456" || strs.get(liftSt.color) == "#abcdef");  // force wins
+    CHECK(liftSt.sizePx == 18.0f);  // force wins over 22 and 14
+    CHECK(strs.get(liftSt.features) == "\"smcp\"" && liftSt.punct == 1 && liftSt.space == 1);
+    CHECK(liftSt.wrap == 1 && liftSt.autospace == 1 && liftSt.hyphens == 1 && liftSt.overflowWrap == 1);
+    CHECK(strs.get(liftSt.classes) == "c1" && liftSt.script == SCRIPT_CJK);
+  }
+
+  // 4. Resolve -> SoftBreak ordering, footnote marker exclusion, cycle, CRLF, SPACE_PRE, collapse
+  {
+    OpBuilder2A B;
+    u64 toc = B.node(Kind::collect, {Arg::S(ArgK::what, "toc")}, {});
+    u64 h1 = B.node(Kind::heading, {Arg::N(ArgK::level, 1.0), Arg::S(ArgK::label, "h1")},
+                    {B.text("第一\r\n章 "), B.node(Kind::ref, {Arg::S(ArgK::target, "h2")}, {}),
+                     B.node(Kind::note, {}, {B.node(Kind::para, {}, {B.text("NoteBody")})})});
+    u64 h2 = B.node(Kind::heading, {Arg::N(ArgK::level, 2.0), Arg::S(ArgK::label, "h2")},
+                    {B.text("第二节")});
+    u64 refTitle = B.node(Kind::para, {}, {B.node(Kind::ref, {Arg::S(ArgK::target, "h1"), Arg::S(ArgK::form, "title")}, {})});
+    u64 prePara = B.node(Kind::para, {},
+                         {B.node(Kind::styled, {Arg::S(ArgK::textSpace, "pre")}, {B.text("keep\npre")}),
+                          B.text("a \nb\n\nc")});
+    for (u64 id : {toc, h1, h2, refTitle, prePara}) B.emit(id);
+    std::string ops = B.finish();
+
+    Doc doc;
+    doc.configure(R"({"doc":{"lang":"zh-CN"}})");
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const std::string wantTitle = "第一章 §1.1";
+    CHECK(doc.index.instances.size() >= 3);
+    CHECK(doc.index.instances[0].title == wantTitle);  // footnote body AND marker excluded
+    const std::string contents = doc.product("contents");
+    const std::string sem = doc.product("semantic");
+    CHECK(contents.find(wantTitle) != std::string::npos);
+    CHECK(sem.find("第一章 §1.1") != std::string::npos);
+    CHECK(sem.find("keep\npre") != std::string::npos);
+    CHECK(sem.find("a b c") != std::string::npos);
+
+    // Cyclic title ref emits ref-cycle without infinite loop
+    OpBuilder2A C;
+    u64 ch1 = C.node(Kind::heading, {Arg::N(ArgK::level, 1.0), Arg::S(ArgK::label, "c1")},
+                     {C.text("A "), C.node(Kind::ref, {Arg::S(ArgK::target, "c2"), Arg::S(ArgK::form, "title")}, {})});
+    u64 ch2 = C.node(Kind::heading, {Arg::N(ArgK::level, 1.0), Arg::S(ArgK::label, "c2")},
+                     {C.text("B "), C.node(Kind::ref, {Arg::S(ArgK::target, "c1"), Arg::S(ArgK::form, "title")}, {})});
+    C.emit(ch1);
+    C.emit(ch2);
+    std::string cOps = C.finish();
+    Doc cdoc;
+    CHECK(cdoc.ingest((const u8*)cOps.data(), cOps.size()) && typesetWithMock(cdoc));
+    CHECK(hasDiag(cdoc.diags, "ref-cycle"));
+  }
+
+  // 5. Semantics & i18n: dterm-item + glossary, uncited bibentry isolation, non-mutating cited-then-all,
+  // deterministic refsection ordinal, dup bibliography, mixed ref group, counter cap, within cycle,
+  // en-GB chain, zh-SG/zh-CN isolation, $.locale hyphenate, reachable-only detectDocumentLang, 512B manifest+marker
+  {
+    // dterm-item + glossary
+    OpBuilder2A G;
+    u64 tItem = G.node(Kind::item, {Arg::S(ArgK::role, "dterm"), Arg::S(ArgK::label, "g-alpha")},
+                       {G.node(Kind::group, {Arg::S(ArgK::slot, "term")}, {G.text("AlphaTerm")}),
+                        G.node(Kind::para, {}, {G.text("Definition body.")})});
+    G.emit(G.node(Kind::terms, {}, {tItem}));
+    G.emit(G.node(Kind::collect, {Arg::S(ArgK::what, "glossary")}, {}));
+    std::string gOps = G.finish();
+    Doc gdoc;
+    CHECK(gdoc.ingest((const u8*)gOps.data(), gOps.size()) && typesetWithMock(gdoc));
+    const Row* grow = gdoc.index.row("glossary", "g-alpha");
+    CHECK(grow && grow->title == "AlphaTerm" && grow->bodyText == "Definition body.");
+
+    // Uncited bibentry isolation: with only cited: "cited", an uncited bibentry holding @missing-k is never walked
+    {
+      OpBuilder2A U;
+      U.emit(U.node(Kind::para, {}, {U.node(Kind::ref, {Arg::S(ArgK::target, "smith")}, {})}));
+      U.emit(U.node(Kind::collect, {Arg::S(ArgK::what, "bibliography"), Arg::S(ArgK::cited, "cited")}, {}));
+      U.emit(U.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "smith")}, {U.text("SmithOK")}));
+      U.emit(U.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "uncited")},
+                    {U.node(Kind::ref, {Arg::S(ArgK::target, "missing-k")}, {})}));
+      std::string uOps = U.finish();
+      Doc udoc;
+      CHECK(udoc.ingest((const u8*)uOps.data(), uOps.size()) && typesetWithMock(udoc));
+      CHECK(!hasDiag(udoc.diags, "ref-unresolved"));
+    }
+
+    // Cited-then-all non-mutating, duplicate bibliography w/ classed items, mixed ref group
+    OpBuilder2A B;
+    u64 fig = B.node(Kind::group, {Arg::S(ArgK::role, "figure"), Arg::S(ArgK::label, "fig-m")},
+                     {B.node(Kind::para, {}, {B.text("FigCap")})});
+    B.emit(fig);
+    B.emit(B.node(Kind::para, {},
+                  {B.node(Kind::ref, {}, {B.node(Kind::ref, {Arg::S(ArgK::target, "fig-m")}, {}),
+                                          B.node(Kind::ref, {Arg::S(ArgK::target, "smith")}, {})})}));
+    B.emit(B.node(Kind::collect, {Arg::S(ArgK::what, "bibliography"), Arg::S(ArgK::cited, "cited-then-all")}, {}));
+    B.emit(B.node(Kind::collect, {Arg::S(ArgK::what, "bibliography"), Arg::S(ArgK::cited, "cited")}, {}));
+    B.emit(B.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "smith")},
+                  {B.text("SmithRef "),
+                   B.node(Kind::term, {Arg::S(ArgK::name, "SmithTerm")}, {B.text("TermBody")})}));
+    B.emit(B.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "uncited1")},
+                  {B.text("Uncited1")}));
+    B.emit(B.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "uncited2")},
+                  {B.text("DeadRef")}));
+    std::string bOps = B.finish();
+    Doc bdoc;
+    CHECK(bdoc.ingest((const u8*)bOps.data(), bOps.size()) && typesetWithMock(bdoc));
+    CHECK(!hasDiag(bdoc.diags, "ref-unresolved"));
+    const Row* ru1 = bdoc.index.row("bib", "uncited1");
+    const Row* ru2 = bdoc.index.row("bib", "uncited2");
+    CHECK(ru1 && ru1->ordinal == 0 && ru2 && ru2->ordinal == 0);  // cited-then-all does not mutate Counters
+    const std::string bsem = bdoc.product("semantic");
+    size_t firstBib = bsem.find("SmithRef");
+    CHECK(firstBib != std::string::npos);
+    CHECK(bsem.find("DeadRef", firstBib) != std::string::npos);
+    size_t secondBib = bsem.find("SmithRef", firstBib + 1);
+    CHECK(secondBib != std::string::npos);
+    CHECK(bsem.find("DeadRef", secondBib) == std::string::npos);  // second cited-only bib omits uncited DeadRef
+    CHECK(bsem.find("Figure 1") != std::string::npos && bsem.find("[1]") != std::string::npos);
+
+    // Deterministic refsection Row::ordinal across multiple refsections
+    OpBuilder2A R;
+    R.emit(R.node(Kind::group, {Arg::S(ArgK::role, "refsection")},
+                  {R.node(Kind::para, {}, {R.node(Kind::ref, {Arg::S(ArgK::target, "k2")}, {}),
+                                           R.node(Kind::ref, {Arg::S(ArgK::target, "k1")}, {})})}));
+    R.emit(R.node(Kind::group, {Arg::S(ArgK::role, "refsection")},
+                  {R.node(Kind::para, {}, {R.node(Kind::ref, {Arg::S(ArgK::target, "k1")}, {}),
+                                           R.node(Kind::ref, {Arg::S(ArgK::target, "k2")}, {})})}));
+    R.emit(R.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "k1")}, {R.text("One")}));
+    R.emit(R.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "k2")}, {R.text("Two")}));
+    std::string rOps = R.finish();
+    Doc rdoc;
+    CHECK(rdoc.ingest((const u8*)rOps.data(), rOps.size()) && typesetWithMock(rdoc));
+    const Row* rk1 = rdoc.index.row("bib", "k1");
+    const Row* rk2 = rdoc.index.row("bib", "k2");
+    CHECK(rk1 && rk2 && rk1->ordinal == 2 && rk2->ordinal == 1);  // earliest refsection wins deterministically
+
+    // Counter * / Additive 64-char cap + within cycle rejection
+    bool ov = false;
+    std::string capped = formatNumber("*", {400}, Registry::builtin(), &ov);
+    CHECK(ov && capped.size() <= 64);
+    std::string starErr;
+    auto starReg = Registry::fromJson(R"({"counters":{"star":{"pattern":"*"}}})", starErr);
+    CHECK(starReg != nullptr);
+    DiagSink ovDiags;
+    Counters ovCounters(*starReg, &ovDiags);
+    u16 starId = ovCounters.counterNamed("star");
+    Counters::Event ev399;
+    ev399.set = "399";
+    ovCounters.apply(starId, ev399);
+    (void)ovCounters.step(starId, 1);
+    CHECK(hasDiag(ovDiags, "counter-overflow"));
+    std::string withinErr;
+    auto cycReg = Registry::fromJson(
+        R"({"counters":{"c1":{"within":{"counter":"c2"}},"c2":{"within":{"counter":"c1"}}}})",
+        withinErr);
+    CHECK(!cycReg && !withinErr.empty());
+
+    // Locale chain, zh-SG/zh-CN isolation, $.locale hyphenate override
+    std::vector<std::string> gbChain = localeChain("en-GB");
+    auto it001 = std::find(gbChain.begin(), gbChain.end(), "en-001");
+    auto itEn = std::find(gbChain.begin(), gbChain.end(), "en");
+    CHECK(it001 != gbChain.end() && itEn != gbChain.end() && it001 < itEn);
+
+    OpBuilder2A L;
+    L.decl(declType("locale"), 0, 1,
+           {Arg::S(ArgK::name, "zh-CN"), Arg::ExtS("figure", "FIGCN")});
+    L.decl(declType("locale"), 1, 2,
+           {Arg::S(ArgK::name, "fr"), Arg::ExtB("hyphenate", false)});
+    // Dead un-emitted English node vs emitted Japanese text for detectDocumentLang
+    (void)L.node(Kind::para, {}, {L.text("Unused English words for dead code elimination")});
+    L.emit(L.node(Kind::group, {Arg::S(ArgK::role, "figure"), Arg::S(ArgK::label, "f1")},
+                  {L.node(Kind::para, {}, {L.text("日本語テスト")})}));
+    std::string lOps = L.finish();
+    Doc ldoc;
+    ldoc.configure(R"({"doc":{"lang":"zh-SG"}})");
+    CHECK(ldoc.ingest((const u8*)lOps.data(), lOps.size()) && typesetWithMock(ldoc));
+    CHECK(ldoc.product("semantic").find("FIGCN") == std::string::npos);  // zh-SG ignores zh-CN override
+    CHECK(!localeHyphenates("fr", &ldoc.tree.decls, &ldoc.strs));
+    CHECK(detectDocumentLang(ldoc.raw) == "ja");
+
+    // 512-byte manifest label cap + marker: true
+    std::string longLbl(600, 'a');
+    std::string manBad =
+        R"([{"v":1,"doc":"other","labels":[{"label":")" + longLbl +
+        R"(","class":"footnote","level":1,"number":[["footnote",[1]]],"title":"","anchor":"fn-1"}]}])";
+    ExternalLabels extOut;
+    std::string manErr;
+    CHECK(!decodeLabelManifests(manBad, "self", extOut, manErr));
+    std::string manOk =
+        R"([{"v":1,"doc":"other","labels":[{"label":"mref","class":"footnote","level":1,"marker":true,"number":[["footnote",[2]]],"title":"","anchor":"fnref-2"}]}])";
+    CHECK(decodeLabelManifests(manOk, "self", extOut, manErr) && extOut.byLabel.at("mref").marker);
+
+    OpBuilder2A Ext;
+    Ext.emit(Ext.node(Kind::para, {}, {Ext.node(Kind::ref, {Arg::S(ArgK::target, "mref")}, {})}));
+    std::string extOps = Ext.finish();
+    Doc extDoc;
+    extDoc.configure(R"({"project":{"doc":"self","urls":{"other":"/other.html"}}})");
+    extDoc.setInput("labels", manOk);
+    CHECK(extDoc.ingest((const u8*)extOps.data(), extOps.size()) && typesetWithMock(extDoc));
+    CHECK(extDoc.product("semantic").find("/other.html#tsr-fnref-2") != std::string::npos);
+  }
+
+  // 6. 4-level config, forkInto preserving host engine-default mask, fonts, tokens, MathEnv decl_mark epoch
+  {
+    OpBuilder2A B;
+    B.setting(0, R"({"doc":{"baseSize":24},"render":{"idPrefix":"evil-"}})", 0, 5);  // Template tier + HostOnly ignored
+    B.setting(1, R"({"doc":{"leading":2.0}})", 5, 10);                              // Doc tier
+    B.font("CustomSerif", "/fonts/custom.woff2", "400", "normal", "body", "/fonts/custom.metrics", 0, 5);
+    B.token(0, "brand-accent", "#ff5500", 0, 5);           // invalid: missing --tsr-
+    B.token(0, "--tsr-lh-bad", "#000000", 0, 5);           // invalid: reserved --tsr-lh-
+    B.token(0, "--tsr-brand-accent", "#ff5500", 0, 5);     // valid tier 0
+    B.token(0, "--tsr-override-me", "red", 0, 5);          // valid tier 0
+    B.token(1, "--tsr-override-me", "blue", 0, 5);         // valid tier 1 overrides tier 0
+    B.decl(declType("math.symbol"), 0, 1,
+           {Arg::S(ArgK::name, "alpha"), Arg::ExtS("char", "α")});
+    B.decl(declType("math.symbol"), 1, 2,
+           {Arg::S(ArgK::name, "alpha"), Arg::ExtS("char", "Α")});
+    u64 m1 = B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {}, {B.text("alpha")})});
+    u64 m2 = B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {}, {B.text("alpha")})});
+    // Stamp epoch 1 on m1 and epoch 2 on m2 via decl_mark
+    B.emit(B.node(Kind::decl_mark, {Arg::N(ArgK::epoch, 1.0)}, {}));
+    B.emit(B.node(Kind::para, {}, {m1}));
+    B.emit(B.node(Kind::decl_mark, {Arg::N(ArgK::epoch, 2.0)}, {}));
+    B.emit(B.node(Kind::para, {}, {m2}));
+    std::string ops = B.finish();
+
+    Doc doc;
+    // Explicitly configure host doc.baseSize to engine default (18)
+    doc.configure(R"({"doc":{"baseSize":18}})");
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    CHECK(hasDiag(doc.diags, "setting-ignored"));
+    CHECK(hasDiag(doc.diags, "token-invalid"));
+    CHECK(doc.cfg.idPrefix == "tsr-");
+    CHECK(doc.cfg.baseSizePx == 18.0);  // Host setting (even at engine default) beat Template 24
+    CHECK(doc.cfg.lineHeight == 2.0);   // Doc setting applied
+
+    Doc fork;
+    CHECK(doc.forkInto(fork, "{}"));
+    CHECK(fork.cfg.baseSizePx == 18.0);  // forkInto preserved hostMask_ over Template setting
+
+    const std::string fontsJ = doc.product("fonts");
+    CHECK(fontsJ.find("CustomSerif") != std::string::npos &&
+          fontsJ.find("/fonts/custom.metrics") != std::string::npos);
+
+    const std::string html = doc.product("html");
+    const std::string sem = doc.product("semantic");
+    CHECK(html.find("--tsr-brand-accent:#ff5500") != std::string::npos);
+    CHECK(html.find("--tsr-override-me:blue") != std::string::npos);
+    CHECK(html.find("--tsr-override-me:red") == std::string::npos);
+    CHECK(html.find("--tsr-lh-bad") == std::string::npos);
+    CHECK(sem.find("--tsr-brand-accent:#ff5500") != std::string::npos);
+    CHECK(sem.find("--tsr-override-me:blue") != std::string::npos);
+
+    // MathEnv decl_mark epoch ordering: decl_mark does not stay in root->kids, m1 (epoch 1) vs m2 (epoch 2)
+    CHECK(doc.tree.root->kids.size() == 2);
+    u32 ep1 = doc.tree.root->kids[0]->declEpoch;
+    u32 ep2 = doc.tree.root->kids[1]->declEpoch;
+    CHECK(ep1 >= 1 && ep2 > ep1);
+    const MathDeclRow* r1 = doc.mathEnv.find("alpha", ep1);
+    const MathDeclRow* r2 = doc.mathEnv.find("alpha", ep2);
+    CHECK(r1 && r2 && r1->cp != r2->cp);
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -4033,6 +4715,7 @@ int main(int argc, char** argv) {
   unitPhase1AFixes(fs::path(root));
   unitPhase1B();
   unitPhase1C(fs::path(root));
+  unitPhase2A();
   unitGrid();
   unitFragment();
   unitImageSrc();

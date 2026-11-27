@@ -298,7 +298,7 @@ const flagsOf = (attrDom) => Object.fromEntries(attrDom.split(':').slice(1).join
 const CT = { weight: 'u16', bool: 'bool', flags: 'u8', enum: 'u8', mul: 'float', str: 'StrRef', px: 'float', internal: 'u8' };
 const INIT = { weight: '0', bool: 'false', flags: '0', enum: '0', mul: '1.0f', str: '0', px: '0', internal: '0' };
 const isFloat = (r) => r.type === 'mul' || r.type === 'px';
-let ph = `// ${HDR}\n// Run style properties (schema "props"; plans P1-02, P2-08; design T4 M2/M5).\n#pragma once\n#include <cstring>\n\n#include "../ops/ops.h"\n\nnamespace tsr {\n\n` +
+let ph = `// ${HDR}\n// Run style properties (schema "props"; plans P1-02, P2-08; design T4 M2/M5).\n#pragma once\n#include <cmath>\n#include <cstring>\n\n#include "../ops/ops.h"\n\nnamespace tsr {\n\n` +
   `// The effective run style: one field per property row, in row order. 0 /\n// false / StrRef 0 = not set.\nstruct Styling {\n`;
 for (const [n, r] of props) ph += `  ${CT[r.type]} ${r.field} = ${INIT[r.type]};  // ${n}\n`;
 ph += `  bool operator==(const Styling& o) const {\n    return ${props.map(([, r]) => `${r.field} == o.${r.field}`).join(' &&\n           ')};\n  }\n};\n\n`;
@@ -315,10 +315,10 @@ for (const [, r] of props)
     ? `    {\n      u32 b;\n      std::memcpy(&b, &s.${r.field}, 4);\n      mix(b);\n    }\n`
     : `    mix((u64)s.${r.field});\n`;
 ph += `    return (size_t)h;\n  }\n};\n\n`;
-ph += `// canonical floats (plan P0-08): -0 → +0, NaN (and a negative px) → the initial value\ninline void canonicalize(Styling& s) {\n`;
+ph += `// canonical floats (plan P0-08): -0 → +0, NaN/Inf/out-of-range → clamped initial/bound\ninline void canonicalize(Styling& s) {\n`;
 for (const [, r] of props) {
-  if (r.type === 'mul') ph += `  if (!(s.${r.field} == s.${r.field})) s.${r.field} = 1.0f;\n  if (s.${r.field} == 0) s.${r.field} = 0.0f;\n`;
-  if (r.type === 'px') ph += `  if (!(s.${r.field} == s.${r.field}) || s.${r.field} < 0) s.${r.field} = 0;\n  if (s.${r.field} == 0) s.${r.field} = 0.0f;\n`;
+  if (r.type === 'mul') ph += `  if (!std::isfinite(s.${r.field}) || s.${r.field} < 0.0f) s.${r.field} = 1.0f;\n  else if (s.${r.field} > 1000.0f) s.${r.field} = 1000.0f;\n  if (s.${r.field} == 0) s.${r.field} = 0.0f;\n`;
+  if (r.type === 'px') ph += `  if (!std::isfinite(s.${r.field}) || s.${r.field} < 0.0f) s.${r.field} = 0.0f;\n  else if (s.${r.field} > 10000.0f) s.${r.field} = 10000.0f;\n  if (s.${r.field} == 0) s.${r.field} = 0.0f;\n`;
 }
 ph += `}\n\n// folds one styled attribute — a delta node's: a styled node's own, a node's
 // \`style\`, a STYLE_PUSH's (plan P2-08) — onto a style (values were validated
@@ -637,10 +637,19 @@ sh += `\n` +
   `// host policy (schema "policy"): how hosts drive the engine\n` +
   policy.filter(([, r]) => typeof r.def === 'number').map(([n, r]) => `constexpr u32 kPolicy${cap(n)} = ${r.def};  // ${r.doc}\n`).join('') +
   policy.filter(([, r]) => Array.isArray(r.def)).map(([n, r]) => `constexpr double kPolicy${cap(n)}[] = {${r.def.join(', ')}};  // ${r.doc}\n`).join('') +
+  `\n// explicit presence bitmask for 4-level config merging (Template < Doc < Host)\n` +
+  `struct SettingMask {\n  u64 lo = 0, hi = 0;\n` +
+  `  bool get(u32 i) const { return i < 64 ? ((lo >> i) & 1ull) != 0 : (i < 128 && ((hi >> (i - 64)) & 1ull) != 0); }\n` +
+  `  void set(u32 i) { if (i < 64) lo |= (1ull << i); else if (i < 128) hi |= (1ull << (i - 64)); }\n` +
+  `  void merge(const SettingMask& o) { lo |= o.lo; hi |= o.hi; }\n` +
+  `  bool any() const { return lo != 0 || hi != 0; }\n` +
+  `};\n` +
+  `enum class SettingTier : u8 { Template = 0, Doc = 1, Host = 2 };\n` +
   `\n// the result of a settings document: which stages its applied rows affect\nstruct SettingsPatch {\n  bool ok = true;       // the document parsed\n` +
-  `  u32 applied = 0;      // rows applied\n  u32 affects = 0;      // stageBit() set of the applied rows\n};\n` +
-  `// applies a JSON settings document onto c in row order; unknown paths and\n// bad values are diagnostics (the row keeps its value)\n` +
-  `SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags);\n` +
+  `  u32 applied = 0;      // rows applied\n  u32 affects = 0;      // stageBit() set of the applied rows\n  SettingMask touched;\n};\n` +
+  `// applies a JSON settings document onto c in row order; unknown paths,\n// bad values and host-only rows at non-host tiers are diagnostics\n` +
+  `SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags, SettingTier tier = SettingTier::Host, Span span = {});\n` +
+  `// merges rows marked in mask from src onto dst\nvoid mergeConfig(Config& dst, const Config& src, const SettingMask& mask);\n` +
   `// the effective settings as one JSON document (every row)\nstd::string settingsJson(const Config& c);\n\n}  // namespace tsr\n`;
 
 const rowCase = ([n, r], k) => {
@@ -676,8 +685,8 @@ const rowCase = ([n, r], k) => {
 };
 let sc = `// ${HDR}\n#include "settings.gen.h"\n\n#include <algorithm>\n#include <cmath>\n#include <cstdio>\n\n#include "../ops/domains.gen.h"\n#include "../support/json.h"\n#include "config.h"\n\nnamespace tsr {\n\n` +
   `// the stages' views of a Config (settings_views.gen.h)\n${viewCtors}\nnamespace {\n\n` +
-  `struct Row {\n  const char* path;\n  u32 affects;  // stageBit set\n  bool group;   // the value is an object (map rows)\n};\nconst Row kRows[] = {\n` +
-  settings.map(([n, r]) => `    {${JSON.stringify(n)}, ${r.affects.map((a) => `stageBit(Stage::${a})`).join(' | ')}, ${r.dom.startsWith('map') || r.dom.startsWith('json')}},`).join('\n') +
+  `struct Row {\n  const char* path;\n  u32 affects;  // stageBit set\n  bool group;   // the value is an object (map rows)\n  bool hostOnly;\n};\nconst Row kRows[] = {\n` +
+  settings.map(([n, r]) => `    {${JSON.stringify(n)}, ${r.affects.map((a) => `stageBit(Stage::${a})`).join(' | ')}, ${r.dom.startsWith('map') || r.dom.startsWith('json')}, ${r.prec === 'HostOnly' || r.affects.includes('Compile') || r.affects.includes('Execute')}},`).join('\n') +
   `\n};\nconstexpr u32 kRowCount = sizeof kRows / sizeof kRows[0];\n\n` +
   `bool type(std::string& why, const char* want) {\n  why = std::string("expected ") + want;\n  return false;\n}\n` +
   `bool num(const JsonValue& v, double lo, double hi, bool integral, double& x, std::string& why) {\n` +
@@ -698,13 +707,19 @@ let sc = `// ${HDR}\n#include "settings.gen.h"\n\n#include <algorithm>\n#include
   `    if (r >= 0) hits.push_back({(u32)r, &v});\n    else if (v.t == JsonValue::T::Obj && isPrefix(path)) collect(v, path, hits, diags);\n` +
   `    else diags.add(Sev::Warning, "setting-unknown", {}, "unknown setting '" + path + "'");\n  }\n}\n\n` +
   `void num(std::string& out, double v) {\n  char b[40];\n  std::snprintf(b, sizeof b, "%.15g", v);\n  out += b;\n}\n\n}  // namespace\n\n` +
-  `SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags) {\n  SettingsPatch p;\n  JsonValue doc;\n  JsonReader rd;\n` +
-  `  if (!rd.parse(json, doc)) {\n    diags.add(Sev::Error, "setting-json", {}, std::string("settings: ") + rd.error() + " at byte " + std::to_string(rd.offset()));\n    p.ok = false;\n    return p;\n  }\n` +
-  `  if (doc.t != JsonValue::T::Obj) {\n    diags.add(Sev::Error, "setting-json", {}, "settings: expected an object");\n    p.ok = false;\n    return p;\n  }\n` +
+  `SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags, SettingTier tier, Span span) {\n  SettingsPatch p;\n  JsonValue doc;\n  JsonReader rd;\n` +
+  `  if (!rd.parse(json, doc)) {\n    diags.add(Sev::Error, "setting-json", span, std::string("settings: ") + rd.error() + " at byte " + std::to_string(rd.offset()));\n    p.ok = false;\n    return p;\n  }\n` +
+  `  if (doc.t != JsonValue::T::Obj) {\n    diags.add(Sev::Error, "setting-json", span, "settings: expected an object");\n    p.ok = false;\n    return p;\n  }\n` +
   `  std::vector<Hit> hits;\n  collect(doc, "", hits, diags);\n` +
   `  std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.row < b.row; });  // row order\n` +
-  `  for (const Hit& h : hits) {\n    std::string why;\n    if (applyRow(c, h.row, *h.v, why)) {\n      p.applied++;\n      p.affects |= kRows[h.row].affects;\n` +
-  `    } else {\n      diags.add(Sev::Warning, "setting-type", {}, std::string(kRows[h.row].path) + ": " + why);\n    }\n  }\n  return p;\n}\n\n` +
+  `  for (const Hit& h : hits) {\n    if (tier != SettingTier::Host && kRows[h.row].hostOnly) {\n      diags.add(Sev::Warning, "setting-ignored", span, std::string("setting '") + kRows[h.row].path + "' is host-only and ignored");\n      continue;\n    }\n    std::string why;\n    if (applyRow(c, h.row, *h.v, why)) {\n      p.applied++;\n      p.affects |= kRows[h.row].affects;\n      p.touched.set(h.row);\n` +
+  `    } else {\n      diags.add(Sev::Warning, "setting-type", span, std::string(kRows[h.row].path) + ": " + why);\n    }\n  }\n  return p;\n}\n\n` +
+  `void mergeConfig(Config& dst, const Config& src, const SettingMask& mask) {\n` +
+  settings.map(([, r], idx) => {
+    const fld = r.field.startsWith('cost.') ? `cost.${r.field.slice(5)}` : r.field;
+    return `  if (mask.get(${idx})) dst.${fld} = src.${fld};`;
+  }).join('\n') +
+  `\n}\n\n` +
   `std::string settingsJson(const Config& c) {\n  std::string out = "{";\n`;
 // one object per section, in the order sections first appear (a section's
 // rows need not be adjacent in the schema: a reader keeps one of two equal keys)

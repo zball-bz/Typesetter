@@ -498,7 +498,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
   "render.idPrefix": {
     "dom": "ident",
     "def": "tsr-",
-    "prec": "HostDefault",
+    "prec": "HostOnly",
     "affects": [
       "Paint"
     ]
@@ -506,7 +506,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
   "source.frontMatter": {
     "dom": "bool",
     "def": false,
-    "prec": "HostDefault",
+    "prec": "HostOnly",
     "affects": [
       "Compile"
     ]
@@ -538,7 +538,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
   "a11y.mathLabel": {
     "dom": "bool",
     "def": true,
-    "prec": "HostDefault",
+    "prec": "HostOnly",
     "affects": [
       "Paint"
     ]
@@ -546,7 +546,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
   "a11y.textLayer": {
     "dom": "bool",
     "def": false,
-    "prec": "HostDefault",
+    "prec": "HostOnly",
     "affects": [
       "Paint"
     ]
@@ -728,7 +728,7 @@ export const POLICY = Object.freeze(Object.assign(Object.create(null), {
   "resourceFailureTtlMs": 10000,
   "checkExecution": false
 }));
-export const STAGES = Object.freeze(["Compile","Execute","Ingest","Resolve","BoxTree","Emit","Measure","Layout","Paginate","Paint"]);
+export const STAGES = Object.freeze(["Compile","Execute","Ingest","Resolve","SoftBreak","BoxTree","Emit","Measure","Layout","Paginate","Paint"]);
 const isSafeKey = (k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
 // the value of a dotted setting in a (partial) settings document, else its default
 export function settingOf(settings, path) {

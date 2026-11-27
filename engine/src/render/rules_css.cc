@@ -319,7 +319,7 @@ u64 envHash(const Cascade& cascade, RuleEnvId env, const Interner& strs) {
     mixStr(r->sel.role);
     mixStr(r->sel.cls);
     mixStr(r->sel.lang);
-    mix(&r->sel.depth, 1);
+    mix(&r->sel.depth, sizeof r->sel.depth);
     for (const auto& [k, v] : r->sel.where) {
       mix(&k, sizeof k);
       mixStr(v);

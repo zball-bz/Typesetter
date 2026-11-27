@@ -10,8 +10,8 @@
 <p data-s="162" data-e="169">A quote</p>
 <p data-s="198" data-e="206">by the author.</p>
 </blockquote>
-<p data-pid="3" data-s="219" data-e="285"> Inside, n is 10.  Outside, n is 1.</p>
-<p data-pid="4" data-s="287" data-e="346"> Row 1  Row 2 </p>
+<p data-pid="3" data-s="219" data-e="285"> Inside, n is 10. Outside, n is 1.</p>
+<p data-pid="4" data-s="287" data-e="346"> Row 1 Row 2 </p>
 <div data-role="aside" data-pid="5" data-s="348" data-e="427">
 <p data-s="386" data-e="419">A region holds statements: inside a region.</p>
 </div>

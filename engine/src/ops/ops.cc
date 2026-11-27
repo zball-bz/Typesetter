@@ -69,10 +69,12 @@ struct Reader {
 
 // Shared arg decoding for MAKE_NODE args and STYLE_PUSH patches (v2).
 static const char* readArg(Reader& rd, const RawOps& r, ArgVal& a, bool allowNode) {
-  a.key = (ArgK)rd.varint();
+  const u64 rawKey = rd.varint();
+  if (rd.fail || rawKey >= ARGK_COUNT) return "arg bad key";
+  a.key = (ArgK)rawKey;
   if (a.key == ArgK::ext) {  // EXT (plan P2-05): argKey nameStrRef argVal
     u64 nm = rd.varint();
-    if (rd.fail || nm >= r.strings.size()) return "EXT bad name";
+    if (rd.fail || nm >= r.nWireStrings) return "EXT bad name";
     a.name = (u32)nm;
   }
   a.tag = (ArgTag)rd.byte();
@@ -82,7 +84,7 @@ static const char* readArg(Reader& rd, const RawOps& r, ArgVal& a, bool allowNod
     case ArgTag::Num: a.num = rd.f64(); break;  // domains are checked per kind (validate)
     case ArgTag::Str: {
       u64 s = rd.varint();
-      if (rd.fail || s >= r.strings.size()) return "arg bad str";
+      if (rd.fail || s >= r.nWireStrings) return "arg bad str";
       a.ref = (u32)s;
       break;
     }
@@ -116,8 +118,12 @@ static const AttrSpec* findSpec(u16 kind, u16 key) {
 static bool validateArg(ArgVal& a, const AttrSpec& sp, const RawOps& r, std::string& why) {
   if (a.tag == ArgTag::Null) return false;  // null means absent
   if (sp.dom == Dom::Delta) {  // (plan P2-08) a style change: a childless styled node
-    if (a.tag != ArgTag::Node || a.ref >= r.nodes.size() || r.nodes[a.ref].kind != Kind::styled ||
-        !r.nodes[a.ref].children.empty()) {
+    if (a.tag != ArgTag::Node || a.ref >= r.nodes.size()) {
+      why = "expected a style change (a childless styled node)";
+      return false;
+    }
+    const RawNode& tn = resolveAlias(r, a.ref);
+    if (tn.kind != Kind::styled || !tn.children.empty()) {
       why = "expected a style change (a childless styled node)";
       return false;
     }
@@ -190,7 +196,15 @@ static bool validateArg(ArgVal& a, const AttrSpec& sp, const RawOps& r, std::str
         why = "EXT name is not [a-z][a-z0-9-]{0,31}";
         return false;
       }
-      return a.tag == ArgTag::Bool || a.tag == ArgTag::Num || a.tag == ArgTag::Str;
+      if (a.tag == ArgTag::Num) {
+        if (!std::isfinite(a.num)) {
+          why = "EXT number must be finite";
+          return false;
+        }
+        if (a.num == 0) a.num = 0;  // -0 → +0
+        return true;
+      }
+      return a.tag == ArgTag::Bool || a.tag == ArgTag::Str;
     }
     case Dom::Enum: {
       bool ok = false;
@@ -220,10 +234,38 @@ static const char* execDiagCode(std::string_view code) {
                                        "script-syntax", "region-error", "fence-error", "bib-load",
                                        "ctor-arg", "ctor-error", "hook-recursion", "row-spans-markup",
                                        "style-in-value", "fragment-splice", "fragment-parse", "table-cells",
-                                       "labels-import", "use-module", "exec-nondeterministic"};
+                                       "labels-import", "use-module", "exec-nondeterministic",
+                                       "style-underflow", "use-cycle", "unsafe-script"};
   for (const char* c : kCodes)
     if (code == c) return c;
   return "script-diag";
+}
+
+bool validCssTokenName(std::string_view name) {
+  if (name.size() < 7 || name.size() > 64) return false;
+  if (name.rfind("--tsr-", 0) != 0 || name.rfind("--tsr-lh-", 0) == 0) return false;
+  for (size_t i = 6; i < name.size(); i++) {
+    const char c = name[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
+  }
+  return true;
+}
+
+bool validCssTokenValue(std::string_view val) {
+  if (val.empty() || val.size() > 256) return false;
+  if (val.find("/*") != std::string_view::npos || val.find("*/") != std::string_view::npos) return false;
+  std::string low;
+  low.reserve(val.size());
+  for (unsigned char c : val) {
+    if (c < 0x20 || c == 0x7f || c == ';' || c == '{' || c == '}' || c == '@' || c == '\\' || c == '"' ||
+        c == '\'' || c == '<' || c == '>' || c == '!')
+      return false;
+    if (c != ' ' && c != '\t') low += (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c;
+  }
+  if (low.find("url(") != std::string::npos || low.find("expression(") != std::string::npos ||
+      low.find("javascript:") != std::string::npos)
+    return false;
+  return true;
 }
 
 bool checkStyledValue(ArgVal& a, std::string_view text, std::string& why) {
@@ -234,6 +276,7 @@ bool checkStyledValue(ArgVal& a, std::string_view text, std::string& why) {
   }
   RawOps r;
   r.strings.push_back(text);
+  r.nWireStrings = 1;
   const u32 ref = a.ref;
   a.ref = 0;
   const bool ok = validateArg(a, *sp, r, why);
@@ -283,6 +326,9 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
     r.strings.push_back(std::string_view(r.blob).substr(prev, off - prev));
     prev = off;
   }
+  r.nWireStrings = r.strings.size();  // freeze wire strings during op decode
+  u32 emitCount = 0;
+  u32 nextDeclId = 0;
   for (u64 k = 0; k < nOps; k++) {
     u8 opb = rd.byte();
     if (rd.fail) { bad("truncated ops"); return; }
@@ -290,7 +336,7 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
     switch ((Op)opb) {
       case Op::MAKE_TEXT: {
         u64 s = rd.varint();
-        if (rd.fail || s >= r.strings.size()) { bad("MAKE_TEXT bad str"); return; }
+        if (rd.fail || s >= r.nWireStrings) { bad("MAKE_TEXT bad str"); return; }
         RawNode n;
         n.kind = Kind::text;
         n.isText = true;
@@ -321,6 +367,8 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
         // validate against the schema
         std::string invalid;
         if (kind >= KIND_COUNT) invalid = "unknown kind " + std::to_string(kind);
+        else if (kind == (u64)Kind::doc || kind == (u64)Kind::text)
+          invalid = std::string("kind ") + kindName((Kind)kind) + " cannot be built with MAKE_NODE";
         else if (kKinds[kind].since > ver) invalid = std::string("kind ") + kindName(n.kind) + " is newer than the buffer";
         std::vector<ArgVal> kept;
         for (ArgVal& a : n.args) {
@@ -343,9 +391,6 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
           n.kind = Kind::error;
           n.children.clear();
           kept.clear();
-          ArgVal m{ArgK::message, ArgTag::Str, 0, addString(r, "invalid ops: " + invalid)};
-          ArgVal c{ArgK::code, ArgTag::Str, 0, addString(r, "ops-invalid")};
-          kept = {m, c};
           pendingErr.push_back({(u32)r.nodes.size(), invalid});
         }
         n.args = std::move(kept);
@@ -356,12 +401,14 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
         u64 id = rd.varint();
         if (rd.fail || id >= r.nodes.size()) { bad("EMIT bad id"); return; }
         r.sched.push_back({Op::EMIT, (u32)id});
+        emitCount++;
         break;
       }
       case Op::STYLE_PUSH: {  // (plan P2-08) a delta node: a childless styled node
         u64 id = rd.varint();
         if (rd.fail || id >= r.nodes.size()) { bad("STYLE_PUSH bad id"); return; }
-        if (r.nodes[id].kind != Kind::styled || !r.nodes[id].children.empty()) {
+        const RawNode& dn = resolveAlias(r, (u32)id);
+        if (dn.kind != Kind::styled || !dn.children.empty()) {
           bad("STYLE_PUSH: not a style change (a childless styled node)");
           return;
         }
@@ -370,7 +417,7 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
       }
       case Op::STYLE_POP_TO: {
         u64 h = rd.varint();
-        if (rd.fail) { bad("STYLE_POP_TO truncated"); return; }
+        if (rd.fail || h > 0xFFFFFFFFull) { bad("STYLE_POP_TO bad height"); return; }
         r.sched.push_back({Op::STYLE_POP_TO, (u32)h});
         break;
       }
@@ -378,7 +425,7 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
         u64 id = rd.varint();
         u64 s = rd.varint();
         u64 e = rd.varint();
-        if (rd.fail || id >= r.nodes.size()) { bad("SPAN bad id"); return; }
+        if (rd.fail || id >= r.nodes.size() || s > e || e > 0xFFFFFFFFull) { bad("SPAN malformed"); return; }
         r.nodes[id].span = {(u32)s, (u32)e};
         break;
       }
@@ -388,7 +435,7 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
         u64 id = rd.varint();
         u64 s = rd.varint();
         u64 e = rd.varint();
-        if (rd.fail || id >= r.nodes.size()) { bad("AT bad id"); return; }
+        if (rd.fail || id >= r.nodes.size() || s > e || e > 0xFFFFFFFFull) { bad("AT malformed"); return; }
         RawNode n;
         const RawNode& t = r.nodes[id];
         n.kind = t.kind;
@@ -402,11 +449,9 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
         // a declaration (plan P2-05): type s e nargs (argKey argVal)* ntempl id*
         RawDecl d;
         u64 type = rd.varint(), s = rd.varint(), e = rd.varint(), nargs = rd.varint();
-        if (rd.fail || nargs > 64) { bad("DECL bad header"); return; }
-        d.span = {(u32)s, (u32)std::max(s, e)};
-        u32 emits = 0;
-        for (const SchedItem& it : r.sched) emits += it.op == Op::EMIT;
-        d.flowIndex = emits;
+        if (rd.fail || nargs > 64 || s > e || e > 0xFFFFFFFFull) { bad("DECL bad header"); return; }
+        d.span = {(u32)s, (u32)e};
+        d.flowIndex = emitCount;
         bool ok = type > 0 && type < DECL_COUNT && kDecls[type].since <= ver;
         d.type = ok ? (u16)type : 0;
         for (u64 i = 0; i < nargs; i++) {
@@ -416,8 +461,18 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
           const bool named = a.key == ArgK::name && a.tag == ArgTag::Str;
           const bool ext = a.key == ArgK::ext && matchDomain(TextDomain::Extname, r.strings[a.name]) &&
                            (a.tag == ArgTag::Bool || a.tag == ArgTag::Num || a.tag == ArgTag::Str);
-          if (named || ext) d.args.push_back(a);
-          else diags.add(Sev::Warning, "ops-arg", d.span, "DECL: an argument is neither its name nor EXT data");
+          if (named || ext) {
+            if (a.tag == ArgTag::Num) {
+              if (!std::isfinite(a.num)) {
+                diags.add(Sev::Warning, "ops-arg", d.span, "DECL: non-finite number ignored");
+                continue;
+              }
+              if (a.num == 0) a.num = 0;
+            }
+            d.args.push_back(a);
+          } else {
+            diags.add(Sev::Warning, "ops-arg", d.span, "DECL: an argument is neither its name nor EXT data");
+          }
         }
         u64 nt = rd.varint();
         if (rd.fail || nt > 1u << 16) { bad("DECL bad template count"); return; }
@@ -426,25 +481,30 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
           if (rd.fail || id >= r.nodes.size()) { bad("DECL template id out of range"); return; }
           d.templates.push_back((u32)id);
         }
+        d.declId = nextDeclId++;
         if (ok) r.decls.push_back(std::move(d));
         else diags.add(Sev::Error, "ops-invalid", d.span, "DECL: unknown declaration type " + std::to_string(type));
         break;
       }
       case Op::RAWMAP: {
-        // a text's cooked→raw map (plan P2-04): cooked offsets increasing
-        // inside the text, raw offsets non-decreasing; a bad map is dropped
-        // with a warning (the text keeps its span)
+        // a text's cooked→raw map (plan P2-04): (0,0) when non-empty, cooked
+        // offsets strictly increasing inside text, raw offsets non-decreasing;
+        // a bad map is dropped with a warning (the text keeps its span)
         u64 id = rd.varint();
         u64 n = rd.varint();
         if (rd.fail || id >= r.nodes.size() || n > (u64)(rd.end - rd.p)) { bad("RAWMAP bad header"); return; }
         std::vector<u32> m;
         bool ok = r.nodes[id].isText && r.nodes[id].alias == kNoAlias;
+        const u64 strLen = ok ? r.strings[r.nodes[id].str].size() : 0;
         u64 pc = 0, pr = 0;
         for (u64 k = 0; k < n; k++) {
           u64 c = rd.varint(), raw = rd.varint();
           if (rd.fail) { bad("RAWMAP truncated"); return; }
-          if (ok && ((k && c <= pc) || raw < pr || c > r.strings[r.nodes[id].str].size() || raw > 0xFFFFFFFFu))
-            ok = false;
+          if (ok) {
+            if (k == 0 && (c != 0 || raw != 0)) ok = false;
+            else if (k > 0 && (c <= pc || raw < pr)) ok = false;
+            if (c > strLen || raw > 0xFFFFFFFFull) ok = false;
+          }
           m.push_back((u32)c);
           m.push_back((u32)raw);
           pc = c;
@@ -463,12 +523,67 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
         u64 msg = rd.varint();
         u64 s = rd.varint();
         u64 e = rd.varint();
-        if (rd.fail || code >= r.strings.size() || msg >= r.strings.size() || s > e || e > 0xFFFFFFFFull) {
+        if (rd.fail || code >= r.nWireStrings || msg >= r.nWireStrings || s > e || e > 0xFFFFFFFFull) {
           bad("DIAG malformed");
           return;
         }
         pendingDiag.push_back({sev == 2 ? Sev::Error : sev == 0 ? Sev::Info : Sev::Warning,
                                execDiagCode(r.strings[code]), Span{(u32)s, (u32)e}, std::string(r.strings[msg])});
+        break;
+      }
+      case Op::SETTING: {
+        u8 tier = rd.byte();
+        u64 json = rd.varint(), s = rd.varint(), e = rd.varint();
+        if (rd.fail || tier > 1 || json >= r.nWireStrings || s > e || e > 0xFFFFFFFFull) {
+          bad("SETTING malformed");
+          return;
+        }
+        r.settings.push_back({tier, (StrRef)json, Span{(u32)s, (u32)e}});
+        break;
+      }
+      case Op::FONT: {
+        u64 family = rd.varint(), src = rd.varint(), weight = rd.varint(), style = rd.varint(), role = rd.varint(),
+            metricsUrl = rd.varint(), s = rd.varint(), e = rd.varint();
+        if (rd.fail || family >= r.nWireStrings || src >= r.nWireStrings || weight >= r.nWireStrings ||
+            style >= r.nWireStrings || role >= r.nWireStrings || metricsUrl >= r.nWireStrings || s > e ||
+            e > 0xFFFFFFFFull) {
+          bad("FONT malformed");
+          return;
+        }
+        const Span sp{(u32)s, (u32)e};
+        const std::string_view famSv = r.strings[family], srcSv = r.strings[src], metSv = r.strings[metricsUrl];
+        if (!matchDomain(TextDomain::Font, famSv) || (!srcSv.empty() && !urlAllowed(srcSv, UrlUse::Load)) ||
+            (!metSv.empty() && !urlAllowed(metSv, UrlUse::Load))) {
+          diags.add(Sev::Warning, "ops-arg", sp, "FONT: invalid font family or disallowed URL");
+          break;
+        }
+        r.fonts.push_back({(StrRef)family, (StrRef)src, (StrRef)weight, (StrRef)style, (StrRef)role, (StrRef)metricsUrl, sp});
+        break;
+      }
+      case Op::TOKEN: {
+        u8 tier = rd.byte();
+        u64 name = rd.varint(), val = rd.varint(), s = rd.varint(), e = rd.varint();
+        if (rd.fail || tier > 1 || name >= r.nWireStrings || val >= r.nWireStrings || s > e || e > 0xFFFFFFFFull) {
+          bad("TOKEN malformed");
+          return;
+        }
+        const Span sp{(u32)s, (u32)e};
+        if (!validCssTokenName(r.strings[name]) || !validCssTokenValue(r.strings[val])) {
+          diags.add(Sev::Warning, "token-invalid", sp,
+                    "invalid CSS token '" + std::string(r.strings[name]) + "'");
+          break;
+        }
+        r.tokens.push_back({tier, (StrRef)name, (StrRef)val, sp});
+        break;
+      }
+      case Op::SOURCE: {
+        u64 id = rd.varint(), sid = rd.varint(), uri = rd.varint(), cs = rd.varint(), ce = rd.varint();
+        if (rd.fail || id >= r.nodes.size() || sid > 0xFFFFFFFFull || uri >= r.nWireStrings || cs > ce ||
+            ce > 0xFFFFFFFFull) {
+          bad("SOURCE malformed");
+          return;
+        }
+        r.nodeSources[(u32)id] = RawNodeSource{(u32)sid, (StrRef)uri, Span{(u32)cs, (u32)ce}};
         break;
       }
       default:
@@ -477,9 +592,14 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
   }
   if (rd.p != rd.end) { bad("trailing bytes"); return; }
   for (const ExecDiag& d : pendingDiag) diags.add(d.sev, d.code, d.span, d.msg);
-  // value diagnostics carry the node's span (SPAN ops follow MAKE_NODE)
-  for (const Pending& p : pendingErr)
+  // value diagnostics carry the node's span (SPAN ops follow MAKE_NODE);
+  // synthesized error strings are added only after decoding every wire op.
+  for (const Pending& p : pendingErr) {
     diags.add(Sev::Error, "ops-invalid", r.nodes[p.node].span, p.msg);
+    RawNode& en = r.nodes[p.node];
+    en.args.push_back({ArgK::message, ArgTag::Str, 0, addString(r, "invalid ops: " + p.msg)});
+    en.args.push_back({ArgK::code, ArgTag::Str, 0, addString(r, "ops-invalid")});
+  }
   for (const Pending& p : pendingWarn)
     diags.add(Sev::Warning, "ops-arg", r.nodes[p.node].span, p.msg);
   r.ok = true;

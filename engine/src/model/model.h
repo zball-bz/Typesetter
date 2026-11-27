@@ -212,11 +212,19 @@ struct Decl {
   u32 flowIndex = 0;
   Span span;
   bool superseded = false;
+  u32 epoch = 0;
+};
+
+struct NodeSource {
+  u32 sourceId = 0;
+  StrRef uri = 0;
+  Span callSite;
 };
 
 struct ContentTree {
   ContentNode* root = nullptr;  // kind doc; children = pid-bearing blocks
   std::vector<Decl> decls;      // in document order
+  std::unordered_map<const ContentNode*, NodeSource> nodeSources;
 };
 
 // InstLimits (plan P0-07): the instantiated tree holds at most

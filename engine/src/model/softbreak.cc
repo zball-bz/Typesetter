@@ -24,6 +24,7 @@ struct Stream {
   std::vector<Piece> pieces;
   bool soft = false;
   std::vector<CtxEntry> v;
+  std::vector<u8> isNl;  // 1 when Blank is a non-pre soft-break newline
   bool ambiguous = false;
   struct Text {
     ContentNode* node;
@@ -31,6 +32,10 @@ struct Stream {
   };
   std::vector<Text> texts;
   void evidence(CtxEntry::K k) { pieces.push_back({nullptr, k}); }
+  void pushCtx(CtxEntry c, u8 nl = 0) {
+    v.push_back(c);
+    isNl.push_back(nl);
+  }
 };
 
 struct Pass {
@@ -51,7 +56,7 @@ struct Pass {
     }
     for (const Stream::Piece& p : s.pieces) {
       if (p.text) text(p.text, s);
-      else s.v.push_back({p.k});
+      else s.pushCtx({p.k}, 0);
     }
     s.pieces.clear();
     s.soft = false;
@@ -59,12 +64,21 @@ struct Pass {
     for (Stream::Text& t : s.texts) {
       ContentNode* n = t.node;
       auto join = [&](u32 k) {
-        if (k >= t.breaks.size()) return false;  // (never: one entry per newline byte)
+        if (k >= t.breaks.size()) return false;
         const u32 e = t.breaks[k];
-        if (e == 0 || e + 1 >= s.v.size()) return false;
-        const CtxEntry& a = s.v[e - 1];
-        const CtxEntry& b = s.v[e + 1];
-        return a.k == CtxEntry::Char && b.k == CtxEntry::Char && joinsWithoutSpace(a.cp, a.wide, b.cp, b.wide);
+        u32 lo = e;
+        while (lo > 0 && s.v[lo - 1].k == CtxEntry::Blank) lo--;
+        u32 hi = e + 1;
+        while (hi < s.v.size() && s.v[hi].k == CtxEntry::Blank) hi++;
+        for (u32 j = lo; j < hi; j++)
+          if (!s.isNl[j]) return true;  // explicit space/pre newline already present
+        if (lo > 0 && hi < s.v.size()) {
+          const CtxEntry& a = s.v[lo - 1];
+          const CtxEntry& b = s.v[hi];
+          if (a.k == CtxEntry::Char && b.k == CtxEntry::Char && joinsWithoutSpace(a.cp, a.wide, b.cp, b.wide))
+            return true;
+        }
+        return e != lo;  // collapse consecutive soft breaks into at most one space
       };
       std::string str(strs.get(n->str));
       std::vector<u32> map(n->rawmap, n->rawmap + n->nrawmap);
@@ -82,6 +96,7 @@ struct Pass {
       }
     }
     s.v.clear();
+    s.isNl.clear();
     s.texts.clear();
     s.ambiguous = false;
   }
@@ -97,6 +112,7 @@ struct Pass {
   void text(ContentNode* n, Stream& s) {
     const std::string_view str = strs.get(n->str);
     const Styling& st = styles.get(n->style);
+    const bool pre = st.space == SPACE_PRE;
     const MarkClass marks = markClassOf(st.lang ? strs.get(st.lang) : std::string_view{});
     Stream::Text t{n, {}};
     for (u32 i = 0; i < str.size();) {
@@ -107,19 +123,31 @@ struct Pass {
       // (plan P5-02, fuzz finding) every newline byte is a soft break, as the
       // rewrite counts them — also one inside a cluster ("\r\n" is one)
       const u32 nls = (u32)std::count(str.begin() + start, str.begin() + i, '\n');
-      if (nls > 0 || cp == ' ' || cp == '\t') {
-        for (u32 k = 0; k < nls; k++) t.breaks.push_back((u32)s.v.size());
-        s.v.push_back({CtxEntry::Blank});
+      if (nls > 0) {
+        for (u32 k = 0; k < nls; k++) {
+          if (!pre) t.breaks.push_back((u32)s.v.size());
+          s.pushCtx({CtxEntry::Blank}, pre ? 0 : 1);
+        }
+      } else if (cp == ' ' || cp == '\t') {
+        s.pushCtx({CtxEntry::Blank}, 0);
       } else {
-        s.v.push_back(ctxChar(cp, marks, s.ambiguous));
+        s.pushCtx(ctxChar(cp, marks, s.ambiguous), 0);
       }
     }
     if (!t.breaks.empty()) s.texts.push_back(std::move(t));
   }
 
   void walk(ContentNode* n, Stream& s) {
-    if (verbatim(n->kind)) {  // inline code is Latin-class evidence; a code block, a comment end nothing
+    if (verbatim(n->kind)) {  // inline code is Latin-class evidence; walk margin/tag slots apart
       if (kKinds[(u16)n->kind].inl == InlineShape::Code) s.evidence(CtxEntry::Narrow);
+      for (ContentNode* k : n->kids) {
+        const SlotId sl = slotOf(k, strs);
+        if ((sl == SlotId::Margin || sl == SlotId::Tag) && slotOn(sl, n->kind)) {
+          Stream inner;
+          walk(k, inner);
+          flush(inner);
+        }
+      }
       return;
     }
     if (levelOf(n->kind) == Level::Block) {  // a block ends the stream; its inline content is one
@@ -130,7 +158,8 @@ struct Pass {
     switch (kKinds[(u16)n->kind].inl) {
       case InlineShape::Text:
         s.pieces.push_back({n, CtxEntry::Char});
-        s.soft = s.soft || strs.get(n->str).find('\n') != std::string_view::npos;
+        if (styles.get(n->style).space != SPACE_PRE)
+          s.soft = s.soft || strs.get(n->str).find('\n') != std::string_view::npos;
         return;
       case InlineShape::Container:
         for (ContentNode* k : n->kids) walk(k, s);

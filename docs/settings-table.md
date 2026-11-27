@@ -64,13 +64,13 @@ The settings document of document-model §11 / docs/host-protocol-design.md, gen
 | `project.doc` | str | `""` | HostOnly | Resolve |  |
 | `project.starts` | json | `{}` | HostOnly | Resolve |  |
 | `project.urls` | json | `{}` | HostOnly | Paint |  |
-| `render.idPrefix` | ident | `"tsr-"` | HostDefault | Paint |  |
-| `source.frontMatter` | bool | `false` | HostDefault | Compile |  |
+| `render.idPrefix` | ident | `"tsr-"` | HostOnly | Paint |  |
+| `source.frontMatter` | bool | `false` | HostOnly | Compile |  |
 | `render.runWidths` | bool | `false` | HostDefault | Paint |  |
 | `render.math` | enum:boxes\|source | `"boxes"` | HostDefault | Paint |  |
 | `render.profile` | enum:page\|feed | `"page"` | HostDefault | Paint |  |
-| `a11y.mathLabel` | bool | `true` | HostDefault | Paint |  |
-| `a11y.textLayer` | bool | `false` | HostDefault | Paint |  |
+| `a11y.mathLabel` | bool | `true` | HostOnly | Paint |  |
+| `a11y.textLayer` | bool | `false` | HostOnly | Paint |  |
 | `exec.trust` | enum:trusted\|safe | `"trusted"` | HostOnly | Compile | `trust` |
 | `render.allowRawHtml` | bool | `false` | HostOnly | Ingest | `allowRawHtml` |
 | `style.rules` | json:array | `[]` | HostDefault | Ingest |  |

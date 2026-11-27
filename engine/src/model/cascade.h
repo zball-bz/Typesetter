@@ -47,9 +47,9 @@ class NodePropsTable {
 };
 
 struct StyleSelector {
-  u16 kind = 0xFFFF;  // any
+  u16 kind = 0xFFFF;  // any (0xFFFE: fail-closed never-match sentinel)
   StrRef role = 0, cls = 0, lang = 0;  // lang: a BCP-47 prefix of the node's language
-  u8 depth = 0;                        // 0 = any; else ancestors of its kind + 1
+  u16 depth = 0;                       // 0 = any; else ancestors of its kind + 1
   std::vector<std::pair<ArgK, StrRef>> where;  // its own attributes, as text
 };
 struct StyleRule {
@@ -88,7 +88,7 @@ class Cascade {
     StrRef role = 0, cls = 0;
     const std::vector<ArgVal>* args = nullptr;  // its own attributes (document StrRefs)
     StrRef lang = 0;  // its language (inherited, or its own delta's)
-    u8 depth = 1;
+    u16 depth = 1;
   };
   // a node's computed run style and block properties: from its parent's
   // (`style`, `props`), the rules of `env` that match it (and the base
@@ -115,14 +115,24 @@ class Cascade {
 
  private:
   bool matches(const StyleSelector& s, const NodeView& n) const;
+  void foldImpl(Styling& st, NodeProps* props, const NodeView& n, RuleEnvId env, const std::vector<ArgVal>& own,
+                bool base, bool includeForced) const;
+  void applyForced(Styling& st, NodeProps* props, const NodeView& n, const Styling* resetSizeFrom = nullptr) const;
   Interner& strs_;
   std::vector<StyleRule> base_;                  // env 0 then env 1
-  std::vector<std::vector<u32>> byKind_;    // base rules by selector kind (+ one list for any kind, last)
+  std::vector<std::vector<u32>> byKind_;         // non-forced base rules by kind (+ any kind last)
+  std::vector<std::vector<u32>> forcedByKind_;   // force:true host rules by kind (+ any kind last)
+  bool hasForced_ = false;
   struct Ext {
-    RuleEnvId parent;
+    RuleEnvId parent = 0;
+    RuleEnvId prevSameKind = 0;
+    RuleEnvId lastWild = 0;
+    u64 kindMaskLo = 0, kindMaskHi = 0;  // bit k (<127), bit 63 of Hi = wildcards
+    u32 bucketChunk[8] = {};
     StyleRule rule;
   };
   std::vector<Ext> ext_;  // env id k + 1 = ext_[k]
+  std::vector<std::array<RuleEnvId, 16>> chunks_{std::array<RuleEnvId, 16>{}};  // chunk 0 = all 0s
   bool depthRules_ = false;
 };
 

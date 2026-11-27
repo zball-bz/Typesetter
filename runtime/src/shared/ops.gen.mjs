@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
-export const OPS_VERSION = 16;
+export const OPS_VERSION = 17;
 export const OPS_MIN_COMPAT = 11;
-export const SCHEMA_HASH = '3ee57df8';
+export const SCHEMA_HASH = '6c5ef359';
 export const SINCE = Object.freeze({
   "op": {
     "1": 6,
@@ -13,7 +13,11 @@ export const SINCE = Object.freeze({
     "7": 7,
     "8": 8,
     "9": 8,
-    "10": 9
+    "10": 9,
+    "11": 17,
+    "12": 17,
+    "13": 17,
+    "14": 17
   },
   "kind": {
     "0": 6,
@@ -54,7 +58,8 @@ export const SINCE = Object.freeze({
     "35": 12,
     "36": 12,
     "37": 12,
-    "38": 15
+    "38": 15,
+    "39": 17
   },
   "attr": {
     "0": {},
@@ -589,6 +594,18 @@ export const SINCE = Object.freeze({
       "35": 9,
       "54": 11,
       "55": 11
+    },
+    "39": {
+      "0": 9,
+      "6": 9,
+      "31": 9,
+      "32": 9,
+      "33": 9,
+      "34": 9,
+      "35": 9,
+      "54": 11,
+      "55": 11,
+      "112": 17
     }
   }
 });
@@ -602,7 +619,11 @@ export const OP = Object.freeze(Object.assign(Object.create(null), {
   "DIAG": 7,
   "AT": 8,
   "RAWMAP": 9,
-  "DECL": 10
+  "DECL": 10,
+  "SETTING": 11,
+  "FONT": 12,
+  "TOKEN": 13,
+  "SOURCE": 14
 }));
 export const KIND = Object.freeze(Object.assign(Object.create(null), {
   "doc": 0,
@@ -643,7 +664,8 @@ export const KIND = Object.freeze(Object.assign(Object.create(null), {
   "mathsrc": 35,
   "equations": 36,
   "fill": 37,
-  "terms": 38
+  "terms": 38,
+  "decl_mark": 39
 }));
 export const ARGK = Object.freeze(Object.assign(Object.create(null), {
   "label": 0,
@@ -757,7 +779,8 @@ export const ARGK = Object.freeze(Object.assign(Object.create(null), {
   "textWrap": 108,
   "autospace": 109,
   "hyphens": 110,
-  "overflowWrap": 111
+  "overflowWrap": 111,
+  "epoch": 112
 }));
 export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
   "doc": {
@@ -1560,6 +1583,25 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
     "body": "items",
     "inline": "unsupported",
     "attrs": {
+      "label": "label",
+      "role": "ident",
+      "slot": "ident",
+      "syn": "ident",
+      "copy": "copy",
+      "class": "classlist",
+      "ext": "ext",
+      "style": "delta",
+      "attach": "enum:prev|next|both"
+    },
+    "resolved": []
+  },
+  "decl_mark": {
+    "id": 39,
+    "level": "trivia",
+    "body": "none",
+    "inline": "skip",
+    "attrs": {
+      "epoch": "int:0:1073741824",
       "label": "label",
       "role": "ident",
       "slot": "ident",

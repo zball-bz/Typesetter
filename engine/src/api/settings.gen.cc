@@ -108,77 +108,78 @@ struct Row {
   const char* path;
   u32 affects;  // stageBit set
   bool group;   // the value is an object (map rows)
+  bool hostOnly;
 };
 const Row kRows[] = {
-    {"host.width", stageBit(Stage::Layout) | stageBit(Stage::Paint), false},
-    {"host.dppx", stageBit(Stage::Measure), false},
-    {"host.loadedFaces", stageBit(Stage::Measure), false},
-    {"host.epsilonSu", stageBit(Stage::Emit) | stageBit(Stage::Measure), false},
-    {"doc.lang", stageBit(Stage::Resolve) | stageBit(Stage::BoxTree) | stageBit(Stage::Measure) | stageBit(Stage::Paint), false},
-    {"doc.baseSize", stageBit(Stage::BoxTree) | stageBit(Stage::Emit) | stageBit(Stage::Measure) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false},
-    {"doc.leading", stageBit(Stage::Emit) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false},
-    {"doc.parGap", stageBit(Stage::Layout) | stageBit(Stage::Paint), false},
-    {"doc.cjkJustify", stageBit(Stage::Emit), false},
-    {"fonts.body", stageBit(Stage::Measure) | stageBit(Stage::Paint), false},
-    {"fonts.cjk", stageBit(Stage::Measure) | stageBit(Stage::Paint), false},
-    {"fonts.mono", stageBit(Stage::Measure) | stageBit(Stage::Paint), false},
-    {"fonts.monoCjk", stageBit(Stage::Measure) | stageBit(Stage::Paint), false},
-    {"par.indent", stageBit(Stage::Ingest), false},
-    {"list.indent", stageBit(Stage::Ingest), false},
-    {"quote.indent", stageBit(Stage::Ingest), false},
-    {"cjk.punctCompress", stageBit(Stage::Emit), false},
-    {"break.hyphenPenalty", stageBit(Stage::Emit), false},
-    {"break.exHyphenPenalty", stageBit(Stage::Emit), false},
-    {"break.urlPenalty", stageBit(Stage::Emit), false},
-    {"break.urlMinLen", stageBit(Stage::Emit), false},
-    {"math.fonts", stageBit(Stage::Resolve), true},
-    {"math.referenceInk", stageBit(Stage::Emit), false},
-    {"math.breakAfter", stageBit(Stage::Emit), false},
-    {"math.breakBefore", stageBit(Stage::Emit), false},
-    {"cost.exponent", stageBit(Stage::Layout), false},
-    {"cost.shrinkThreshold", stageBit(Stage::Layout), false},
-    {"cost.shrinkCoeff", stageBit(Stage::Layout), false},
-    {"cost.cap", stageBit(Stage::Layout), false},
-    {"code.scale", stageBit(Stage::Ingest) | stageBit(Stage::Layout), false},
-    {"code.contIndent", stageBit(Stage::Ingest), false},
-    {"code.sidecarFrac", stageBit(Stage::Ingest), false},
-    {"code.snapKerning", stageBit(Stage::Ingest), false},
-    {"code.breakAfter", stageBit(Stage::Layout), false},
-    {"code.commentAware", stageBit(Stage::Layout), false},
-    {"code.minCols", stageBit(Stage::Layout), false},
-    {"code.snapTolerance", stageBit(Stage::Layout), false},
-    {"code.snapMaxQ", stageBit(Stage::Layout), false},
-    {"code.fontFeatures", stageBit(Stage::Ingest), false},
-    {"code.fontFeaturesByLang", stageBit(Stage::Ingest), true},
-    {"layout.minWrapWidth", stageBit(Stage::Layout), false},
-    {"table.cellPad", stageBit(Stage::Layout), false},
-    {"table.rowPad", stageBit(Stage::Layout), false},
-    {"terms.heading", stageBit(Stage::Resolve), false},
-    {"terms.table", stageBit(Stage::Resolve), false},
-    {"terms.figure", stageBit(Stage::Resolve), false},
-    {"terms.equation", stageBit(Stage::Resolve), false},
-    {"terms.captionSep", stageBit(Stage::Resolve), false},
-    {"page.height", stageBit(Stage::Paginate), false},
-    {"page.width", stageBit(Stage::Paginate), false},
-    {"page.margin", stageBit(Stage::Paginate), false},
-    {"semantics.elements", stageBit(Stage::Ingest), true},
-    {"semantics.counters", stageBit(Stage::Ingest), true},
-    {"semantics.collectors", stageBit(Stage::Ingest), true},
-    {"semantics.html", stageBit(Stage::Ingest), true},
-    {"semantics.systems", stageBit(Stage::Ingest), true},
-    {"project.doc", stageBit(Stage::Resolve), false},
-    {"project.starts", stageBit(Stage::Resolve), true},
-    {"project.urls", stageBit(Stage::Paint), true},
-    {"render.idPrefix", stageBit(Stage::Paint), false},
-    {"source.frontMatter", stageBit(Stage::Compile), false},
-    {"render.runWidths", stageBit(Stage::Paint), false},
-    {"render.math", stageBit(Stage::Paint), false},
-    {"render.profile", stageBit(Stage::Paint), false},
-    {"a11y.mathLabel", stageBit(Stage::Paint), false},
-    {"a11y.textLayer", stageBit(Stage::Paint), false},
-    {"exec.trust", stageBit(Stage::Compile), false},
-    {"render.allowRawHtml", stageBit(Stage::Ingest), false},
-    {"style.rules", stageBit(Stage::Ingest), true},
+    {"host.width", stageBit(Stage::Layout) | stageBit(Stage::Paint), false, true},
+    {"host.dppx", stageBit(Stage::Measure), false, true},
+    {"host.loadedFaces", stageBit(Stage::Measure), false, true},
+    {"host.epsilonSu", stageBit(Stage::Emit) | stageBit(Stage::Measure), false, true},
+    {"doc.lang", stageBit(Stage::Resolve) | stageBit(Stage::BoxTree) | stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
+    {"doc.baseSize", stageBit(Stage::BoxTree) | stageBit(Stage::Emit) | stageBit(Stage::Measure) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
+    {"doc.leading", stageBit(Stage::Emit) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
+    {"doc.parGap", stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
+    {"doc.cjkJustify", stageBit(Stage::Emit), false, false},
+    {"fonts.body", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
+    {"fonts.cjk", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
+    {"fonts.mono", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
+    {"fonts.monoCjk", stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
+    {"par.indent", stageBit(Stage::Ingest), false, false},
+    {"list.indent", stageBit(Stage::Ingest), false, false},
+    {"quote.indent", stageBit(Stage::Ingest), false, false},
+    {"cjk.punctCompress", stageBit(Stage::Emit), false, false},
+    {"break.hyphenPenalty", stageBit(Stage::Emit), false, false},
+    {"break.exHyphenPenalty", stageBit(Stage::Emit), false, false},
+    {"break.urlPenalty", stageBit(Stage::Emit), false, false},
+    {"break.urlMinLen", stageBit(Stage::Emit), false, false},
+    {"math.fonts", stageBit(Stage::Resolve), true, false},
+    {"math.referenceInk", stageBit(Stage::Emit), false, false},
+    {"math.breakAfter", stageBit(Stage::Emit), false, false},
+    {"math.breakBefore", stageBit(Stage::Emit), false, false},
+    {"cost.exponent", stageBit(Stage::Layout), false, false},
+    {"cost.shrinkThreshold", stageBit(Stage::Layout), false, false},
+    {"cost.shrinkCoeff", stageBit(Stage::Layout), false, false},
+    {"cost.cap", stageBit(Stage::Layout), false, false},
+    {"code.scale", stageBit(Stage::Ingest) | stageBit(Stage::Layout), false, false},
+    {"code.contIndent", stageBit(Stage::Ingest), false, false},
+    {"code.sidecarFrac", stageBit(Stage::Ingest), false, false},
+    {"code.snapKerning", stageBit(Stage::Ingest), false, false},
+    {"code.breakAfter", stageBit(Stage::Layout), false, false},
+    {"code.commentAware", stageBit(Stage::Layout), false, false},
+    {"code.minCols", stageBit(Stage::Layout), false, false},
+    {"code.snapTolerance", stageBit(Stage::Layout), false, false},
+    {"code.snapMaxQ", stageBit(Stage::Layout), false, false},
+    {"code.fontFeatures", stageBit(Stage::Ingest), false, false},
+    {"code.fontFeaturesByLang", stageBit(Stage::Ingest), true, false},
+    {"layout.minWrapWidth", stageBit(Stage::Layout), false, false},
+    {"table.cellPad", stageBit(Stage::Layout), false, false},
+    {"table.rowPad", stageBit(Stage::Layout), false, false},
+    {"terms.heading", stageBit(Stage::Resolve), false, false},
+    {"terms.table", stageBit(Stage::Resolve), false, false},
+    {"terms.figure", stageBit(Stage::Resolve), false, false},
+    {"terms.equation", stageBit(Stage::Resolve), false, false},
+    {"terms.captionSep", stageBit(Stage::Resolve), false, false},
+    {"page.height", stageBit(Stage::Paginate), false, false},
+    {"page.width", stageBit(Stage::Paginate), false, false},
+    {"page.margin", stageBit(Stage::Paginate), false, false},
+    {"semantics.elements", stageBit(Stage::Ingest), true, false},
+    {"semantics.counters", stageBit(Stage::Ingest), true, false},
+    {"semantics.collectors", stageBit(Stage::Ingest), true, false},
+    {"semantics.html", stageBit(Stage::Ingest), true, false},
+    {"semantics.systems", stageBit(Stage::Ingest), true, false},
+    {"project.doc", stageBit(Stage::Resolve), false, true},
+    {"project.starts", stageBit(Stage::Resolve), true, true},
+    {"project.urls", stageBit(Stage::Paint), true, true},
+    {"render.idPrefix", stageBit(Stage::Paint), false, true},
+    {"source.frontMatter", stageBit(Stage::Compile), false, true},
+    {"render.runWidths", stageBit(Stage::Paint), false, false},
+    {"render.math", stageBit(Stage::Paint), false, false},
+    {"render.profile", stageBit(Stage::Paint), false, false},
+    {"a11y.mathLabel", stageBit(Stage::Paint), false, true},
+    {"a11y.textLayer", stageBit(Stage::Paint), false, true},
+    {"exec.trust", stageBit(Stage::Compile), false, true},
+    {"render.allowRawHtml", stageBit(Stage::Ingest), false, true},
+    {"style.rules", stageBit(Stage::Ingest), true, false},
 };
 constexpr u32 kRowCount = sizeof kRows / sizeof kRows[0];
 
@@ -674,17 +675,17 @@ void num(std::string& out, double v) {
 
 }  // namespace
 
-SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags) {
+SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags, SettingTier tier, Span span) {
   SettingsPatch p;
   JsonValue doc;
   JsonReader rd;
   if (!rd.parse(json, doc)) {
-    diags.add(Sev::Error, "setting-json", {}, std::string("settings: ") + rd.error() + " at byte " + std::to_string(rd.offset()));
+    diags.add(Sev::Error, "setting-json", span, std::string("settings: ") + rd.error() + " at byte " + std::to_string(rd.offset()));
     p.ok = false;
     return p;
   }
   if (doc.t != JsonValue::T::Obj) {
-    diags.add(Sev::Error, "setting-json", {}, "settings: expected an object");
+    diags.add(Sev::Error, "setting-json", span, "settings: expected an object");
     p.ok = false;
     return p;
   }
@@ -692,15 +693,92 @@ SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags) {
   collect(doc, "", hits, diags);
   std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.row < b.row; });  // row order
   for (const Hit& h : hits) {
+    if (tier != SettingTier::Host && kRows[h.row].hostOnly) {
+      diags.add(Sev::Warning, "setting-ignored", span, std::string("setting '") + kRows[h.row].path + "' is host-only and ignored");
+      continue;
+    }
     std::string why;
     if (applyRow(c, h.row, *h.v, why)) {
       p.applied++;
       p.affects |= kRows[h.row].affects;
+      p.touched.set(h.row);
     } else {
-      diags.add(Sev::Warning, "setting-type", {}, std::string(kRows[h.row].path) + ": " + why);
+      diags.add(Sev::Warning, "setting-type", span, std::string(kRows[h.row].path) + ": " + why);
     }
   }
   return p;
+}
+
+void mergeConfig(Config& dst, const Config& src, const SettingMask& mask) {
+  if (mask.get(0)) dst.widthPx = src.widthPx;
+  if (mask.get(1)) dst.dppx = src.dppx;
+  if (mask.get(2)) dst.loadedFaces = src.loadedFaces;
+  if (mask.get(3)) dst.epsilonPerWordSu = src.epsilonPerWordSu;
+  if (mask.get(4)) dst.lang = src.lang;
+  if (mask.get(5)) dst.baseSizePx = src.baseSizePx;
+  if (mask.get(6)) dst.lineHeight = src.lineHeight;
+  if (mask.get(7)) dst.paraSpacingEm = src.paraSpacingEm;
+  if (mask.get(8)) dst.cjkJustifyK = src.cjkJustifyK;
+  if (mask.get(9)) dst.bodyFont = src.bodyFont;
+  if (mask.get(10)) dst.cjkFont = src.cjkFont;
+  if (mask.get(11)) dst.monoFont = src.monoFont;
+  if (mask.get(12)) dst.monoCjkFont = src.monoCjkFont;
+  if (mask.get(13)) dst.paraIndentEm = src.paraIndentEm;
+  if (mask.get(14)) dst.listIndentEm = src.listIndentEm;
+  if (mask.get(15)) dst.quoteIndentEm = src.quoteIndentEm;
+  if (mask.get(16)) dst.punctCompress = src.punctCompress;
+  if (mask.get(17)) dst.hyphenPenalty = src.hyphenPenalty;
+  if (mask.get(18)) dst.exHyphenPenalty = src.exHyphenPenalty;
+  if (mask.get(19)) dst.urlBreakPenalty = src.urlBreakPenalty;
+  if (mask.get(20)) dst.urlBreakMinLen = src.urlBreakMinLen;
+  if (mask.get(21)) dst.mathFonts = src.mathFonts;
+  if (mask.get(22)) dst.mathReferenceInk = src.mathReferenceInk;
+  if (mask.get(23)) dst.mathBreakAfter = src.mathBreakAfter;
+  if (mask.get(24)) dst.mathBreakBefore = src.mathBreakBefore;
+  if (mask.get(25)) dst.cost.exponent = src.cost.exponent;
+  if (mask.get(26)) dst.cost.shrinkThreshold = src.cost.shrinkThreshold;
+  if (mask.get(27)) dst.cost.shrinkCoeff = src.cost.shrinkCoeff;
+  if (mask.get(28)) dst.cost.cap = src.cost.cap;
+  if (mask.get(29)) dst.codeScale = src.codeScale;
+  if (mask.get(30)) dst.verbatimContIndent = src.verbatimContIndent;
+  if (mask.get(31)) dst.sidebarFrac = src.sidebarFrac;
+  if (mask.get(32)) dst.verbatimSnapKerning = src.verbatimSnapKerning;
+  if (mask.get(33)) dst.verbatimBreakAfter = src.verbatimBreakAfter;
+  if (mask.get(34)) dst.verbatimCommentAware = src.verbatimCommentAware;
+  if (mask.get(35)) dst.verbatimMinCols = src.verbatimMinCols;
+  if (mask.get(36)) dst.verbatimSnapTolerance = src.verbatimSnapTolerance;
+  if (mask.get(37)) dst.verbatimSnapMaxQ = src.verbatimSnapMaxQ;
+  if (mask.get(38)) dst.codeFontFeatures = src.codeFontFeatures;
+  if (mask.get(39)) dst.codeFontFeaturesByLang = src.codeFontFeaturesByLang;
+  if (mask.get(40)) dst.minWrapWidthEm = src.minWrapWidthEm;
+  if (mask.get(41)) dst.tableCellPadEm = src.tableCellPadEm;
+  if (mask.get(42)) dst.tableRowPadEm = src.tableRowPadEm;
+  if (mask.get(43)) dst.supHeading = src.supHeading;
+  if (mask.get(44)) dst.supTable = src.supTable;
+  if (mask.get(45)) dst.supFigure = src.supFigure;
+  if (mask.get(46)) dst.supEquation = src.supEquation;
+  if (mask.get(47)) dst.capSep = src.capSep;
+  if (mask.get(48)) dst.pageHeightPx = src.pageHeightPx;
+  if (mask.get(49)) dst.pageWidthPx = src.pageWidthPx;
+  if (mask.get(50)) dst.pageMarginPx = src.pageMarginPx;
+  if (mask.get(51)) dst.semElements = src.semElements;
+  if (mask.get(52)) dst.semCounters = src.semCounters;
+  if (mask.get(53)) dst.semCollectors = src.semCollectors;
+  if (mask.get(54)) dst.semHtml = src.semHtml;
+  if (mask.get(55)) dst.semSystems = src.semSystems;
+  if (mask.get(56)) dst.projectDoc = src.projectDoc;
+  if (mask.get(57)) dst.projectStarts = src.projectStarts;
+  if (mask.get(58)) dst.projectUrls = src.projectUrls;
+  if (mask.get(59)) dst.idPrefix = src.idPrefix;
+  if (mask.get(60)) dst.frontMatter = src.frontMatter;
+  if (mask.get(61)) dst.runWidths = src.runWidths;
+  if (mask.get(62)) dst.renderMath = src.renderMath;
+  if (mask.get(63)) dst.renderProfile = src.renderProfile;
+  if (mask.get(64)) dst.a11yMathLabel = src.a11yMathLabel;
+  if (mask.get(65)) dst.a11yTextLayer = src.a11yTextLayer;
+  if (mask.get(66)) dst.trust = src.trust;
+  if (mask.get(67)) dst.allowRawHtml = src.allowRawHtml;
+  if (mask.get(68)) dst.styleRules = src.styleRules;
 }
 
 std::string settingsJson(const Config& c) {

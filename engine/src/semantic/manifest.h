@@ -21,6 +21,7 @@ struct ExternalLabel {
   std::string doc;   // its document's key
   std::string cls;   // its class ("": a plain label)
   int level = 1;
+  bool marker = false;
   std::vector<std::pair<std::string, std::vector<int>>> number;  // (counter, values), outermost first
   std::string title;
   std::string anchor;  // its anchor key (the importer's page spells it)

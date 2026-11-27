@@ -26,7 +26,7 @@ ObjKind objectKindOf(Kind k) {
     case Kind::comment: case Kind::text: case Kind::styled: case Kind::link: case Kind::code: case Kind::ref:
     case Kind::hardbreak: case Kind::seq: case Kind::note: case Kind::field: case Kind::event:
     case Kind::entry: case Kind::slot: case Kind::when: case Kind::each: case Kind::math: case Kind::mathsrc:
-    case Kind::equations: case Kind::fill: case Kind::terms:
+    case Kind::equations: case Kind::fill: case Kind::terms: case Kind::decl_mark:
       return ObjKind::Error;  // not an object row: the error box
   }
 }

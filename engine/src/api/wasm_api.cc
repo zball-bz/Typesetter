@@ -408,7 +408,7 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
   d->productOut.assign(4, '\0');
   if (name == "paintcss") {
     if (view == "semantic") {
-      if (!d->doc.done(Stage::Resolve)) return kEmptyBin;
+      if (!d->doc.done(Stage::SoftBreak)) return kEmptyBin;
       d->productOut += d->doc.renderSemanticCss();
     } else if (view == "paged" || pageHeightPx > 0) {
       if (!d->doc.done(Stage::Layout) || pageHeightPx <= 0) return kEmptyBin;

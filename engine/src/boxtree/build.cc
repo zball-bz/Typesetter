@@ -39,8 +39,9 @@ constexpr const char* kSides[] = {"left", "right"};
 
 class Builder {
  public:
-  Builder(Interner& s, StyleTable& st, const NodePropsTable& np, const BoxTreeSettings& c, const Registry& r)
-      : strs(s), styles(st), cfg(c), reg(r), props(np) {
+  Builder(Interner& s, StyleTable& st, const NodePropsTable& np, const BoxTreeSettings& c, const Registry& r,
+          const std::vector<Decl>* decls = nullptr)
+      : strs(s), styles(st), cfg(c), reg(r), props(np), decls_(decls) {
     for (const char* side : kSides) sideRefs.push_back(s.find(side));
   }
 
@@ -104,6 +105,7 @@ class Builder {
   BoxTreeSettings cfg;
   const Registry& reg;
   const NodePropsTable& props;
+  const std::vector<Decl>* decls_ = nullptr;
   std::vector<StrRef> sideRefs;
   TopTree* t = nullptr;
   std::vector<LeafSource>* leaves = nullptr;
@@ -174,7 +176,7 @@ class Builder {
   bool hyphenates(StrRef lang) {
     auto it = hyphenates_.find(lang);
     if (it != hyphenates_.end()) return it->second;
-    return hyphenates_[lang] = localeHyphenates(lang ? strs.get(lang) : std::string_view(cfg.lang));
+    return hyphenates_[lang] = localeHyphenates(lang ? strs.get(lang) : std::string_view(cfg.lang), decls_, &strs);
   }
   // a node's block properties (plan P3-01) as the traits layout reads
   void traitsOf(const ContentNode* n, BlockTraits& tr) {
@@ -379,7 +381,7 @@ class Builder {
     s.node = n;
     switch (n->kind) {
       case Kind::para: {
-        const bool caption = figDepth > 0;
+        const bool caption = figDepth > 0 || slotOf(n, strs) == SlotId::Caption;
         if (caption) s.role = LeafSource::Role::Caption;
         // (plan P3-34) a description item's term runs in here
         const ContentNode* runIn = std::exchange(runIn_, nullptr);
@@ -405,6 +407,7 @@ class Builder {
         return;
       }
       case Kind::list: {
+        const u32 savedFig = std::exchange(figDepth, 0);
         const bool ordered = attrBool(n, ArgK::ordered, false);
         int num = attrInt(n, ArgK::start, 1);
         u32 list = open(LayouterId::Stack, Painter::None, TraitsId::List, n, parent, x);
@@ -436,9 +439,11 @@ class Builder {
           close(it);
         }
         close(list);
+        figDepth = savedFig;
         return;
       }
       case Kind::terms: {
+        const u32 savedFig = std::exchange(figDepth, 0);
         // (plan P3-34; D-L08) a description list: an item's term (its part in
         // slot term; bold by the slot's default rule) runs in at the start of
         // its first paragraph, whose lines after the first hang block.indent
@@ -482,6 +487,7 @@ class Builder {
           close(it);
         }
         close(list);
+        figDepth = savedFig;
         return;
       }
       case Kind::equations: {  // (plan P3-29, D-S11) display rows a jot apart, aligned at their `&`
@@ -491,11 +497,13 @@ class Builder {
         return;
       }
       case Kind::quote: {
+        const u32 savedFig = std::exchange(figDepth, 0);
         u32 q = open(LayouterId::Stack, Painter::None, TraitsId::Quote, n, parent, x);
         const Su pad = lenSu(props.get(n->props).blockIndent, n);  // its block.indent (plan P3-01)
         t->blocks[q].pad = pad;
         for (const ContentNode* k : n->kids) walk(k, q, x + pad, 0);
         close(q);
+        figDepth = savedFig;
         return;
       }
       case Kind::codeblock: {
@@ -660,7 +668,10 @@ class Builder {
           }
           figDepth++;
         }
+        const bool isCaptionSlot = slotOf(n, strs) == SlotId::Caption;
+        const u32 savedFig = (role && role->captions) || isCaptionSlot ? figDepth : std::exchange(figDepth, 0);
         for (const ContentNode* k : n->kids) walk(k, g, x, 0);
+        figDepth = savedFig;
         if (role && role->captions) figDepth--;
         close(g);
         return;
@@ -669,7 +680,7 @@ class Builder {
       case Kind::collect: case Kind::text: case Kind::styled: case Kind::link: case Kind::code:
       case Kind::ref: case Kind::mathinline: case Kind::hardbreak: case Kind::seq: case Kind::note:
       case Kind::field: case Kind::event: case Kind::entry: case Kind::slot: case Kind::when:
-      case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::fill: // transparent: its children stand in its place
+      case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::fill: case Kind::decl_mark: // transparent: its children stand in its place
         for (const ContentNode* k : n->kids) walk(k, parent, x, 0);
         return;
     }
@@ -684,7 +695,7 @@ BoxTree buildBoxTree(const ContentTree& tree, Interner& strs, StyleTable& styles
                      const BoxTreeSettings& cfg, const Registry& reg) {
   BoxTree bt;
   if (!tree.root) return bt;
-  Builder b(strs, styles, props, cfg, reg);
+  Builder b(strs, styles, props, cfg, reg, &tree.decls);
   u32 pid = 0;
   for (const ContentNode* child : tree.root->kids) {
     TopTree t;

@@ -28,6 +28,7 @@ add_library(tsr_core STATIC
   src/ops/schema.gen.cc
   src/ops/domains.gen.cc
   src/api/settings.gen.cc
+  src/api/doc.cc
   src/model/model.cc
   src/model/cascade.cc
   src/model/normalize.cc

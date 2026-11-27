@@ -1,6 +1,9 @@
 #include "materialize.h"
 
+#include <algorithm>
 #include <functional>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace tsr {
 
@@ -44,6 +47,9 @@ struct Slots {
       }
     set(k, std::move(v));
   }
+  void dropText(std::string_view k) {
+    std::erase_if(text, [&](const auto& p) { return p.first == k; });
+  }
   const std::string* textOf(std::string_view k) const {
     for (const auto& [n, v] : text)
       if (n == k) return &v;
@@ -71,6 +77,23 @@ struct Mat {
   std::vector<char> placed = std::vector<char>(e.ix.instances.size(), 0);
   const ContentNode* root_ = nullptr;
   std::vector<const FlowDef*> sectionFlows;  // flows placed at their sections' ends
+  std::vector<u16> kindStack;
+  std::vector<std::string> refStack;
+  std::unordered_map<const ContentNode*, ContentNode*> nodeMap;
+  bool silentRefs = false;
+
+  u16 depthOf(Kind k) const {
+    u16 d = 1;
+    for (u16 x : kindStack)
+      if (x == (u16)k) d++;
+    return d;
+  }
+
+  struct ScopedKind {
+    std::vector<u16>& s;
+    explicit ScopedKind(std::vector<u16>& st, Kind k) : s(st) { s.push_back((u16)k); }
+    ~ScopedKind() { s.pop_back(); }
+  };
 
   static bool contains(const std::vector<std::string>& v, const std::string& s) {
     for (const std::string& x : v)
@@ -97,6 +120,7 @@ struct Mat {
     v.role = attrStr(n, ArgK::role);
     v.cls = attrStr(n, ArgK::class_);
     v.lang = st.lang;
+    v.depth = depthOf(n->kind);
     e.cascade.make(st, sc, v, c.env, c.d, c.size);
     n->style = e.styles.idOf(st);
     n->scope = e.styles.idOf(sc);
@@ -120,10 +144,33 @@ struct Mat {
     *c = *n;
     return c;
   }
-  ContentNode* deepClone(const ContentNode* n) {
-    ContentNode* c = clone1(n);
-    for (ContentNode*& k : c->kids) k = deepClone(k);
-    return c;
+  ContentNode* deepClone(const ContentNode* root) {
+    if (!root) return nullptr;
+    struct Frame {
+      const ContentNode* src;
+      ContentNode* dstParent;
+      int depth;
+    };
+    ContentNode* clonedRoot = nullptr;
+    std::vector<Frame> work{{root, nullptr, 0}};
+    while (!work.empty()) {
+      Frame f = work.back();
+      work.pop_back();
+      ContentNode* c = clone1(f.src);
+      if (f.src->cls) {
+        if (auto it = e.ix.instOf.find(f.src); it != e.ix.instOf.end()) e.ix.instOf[c] = it->second;
+      }
+      c->kids.clear();
+      if (f.depth >= 64) {
+        e.diags.add(Sev::Warning, "clone-depth", f.src->span, "cloned subtree exceeds maximum depth");
+      } else {
+        c->kids.reserve(f.src->kids.size());
+        for (size_t i = f.src->kids.size(); i-- > 0;) work.push_back({f.src->kids[i], c, f.depth + 1});
+      }
+      if (f.dstParent) f.dstParent->kids.push_back(c);
+      else clonedRoot = c;
+    }
+    return clonedRoot;
   }
   void setArg(ContentNode* n, ArgK k, std::string_view v) {
     for (ArgVal& a : n->args)
@@ -141,13 +188,16 @@ struct Mat {
         return;
       }
   }
-  // a delta over inserted content: every node of the subtree, once
-  ContentNode* delta(ContentNode* n, const Ctx& c) {
+  // a delta over inserted content: every node of the subtree, once (depth-bounded)
+  ContentNode* delta(ContentNode* n, const Ctx& c, int depth = 0) {
     if (c.d.empty() && c.size == 1.0f) return n;
     ContentNode* d = clone1(n);
     d->style = compose(e.styles, n->style, c.d, c.size);
     d->scope = compose(e.styles, n->scope, c.d, c.size);
-    for (ContentNode*& k : d->kids) k = delta(k, c);
+    if (depth < 64)
+      for (ContentNode*& k : d->kids) k = delta(k, c, depth + 1);
+    else
+      d->kids.clear();
     return d;
   }
 
@@ -252,8 +302,10 @@ struct Mat {
     // site, its role and attributes selecting rules, and its content under it
     if (inline_ || it.siteStyle) {
       make(n, c);
+      ScopedKind sk(kindStack, n->kind);
       inst(it.kids, under(n, c.span), s, n, n->kids);
     } else {
+      ScopedKind sk(kindStack, n->kind);
       inst(it.kids, c, s, n, n->kids);
     }
     if (n->kind == Kind::ref) resolveRef(n);  // a generated reference reads like any other
@@ -329,6 +381,19 @@ struct Mat {
     std::string target(e.strs.get(attrStr(r, ArgK::target)));
     Ctx c = siteAt(r);
     if (!members.empty()) return group(r, members, extra, c);
+    if (refStack.size() >= 32 || std::find(refStack.begin(), refStack.end(), target) != refStack.end()) {
+      e.diags.add(Sev::Warning, "ref-cycle", r->span, "reference cycle involving '" + target + "'");
+      Slots s;
+      s.set("label", target);
+      inst(e.reg.unresolved, c, s, r, r->kids);
+      return r;
+    }
+    struct ScopedRef {
+      std::vector<std::string>& st;
+      ~ScopedRef() { st.pop_back(); }
+    };
+    refStack.push_back(target);
+    ScopedRef scopedRef{refStack};
     auto it = e.ix.labels.find(target);
     if (it == e.ix.labels.end()) {
       // not a label: a citation (a group of one; a JS target "a, b" still
@@ -341,21 +406,24 @@ struct Mat {
       if (e.external)  // (plan P3-31) a label of another document of the project
         if (auto x = e.external->byLabel.find(target); x != e.external->byLabel.end())
           return externalRef(r, target, x->second, extra, c);
-      e.diags.add(Sev::Warning, "ref-unresolved", r->span, "reference '" + target + "' has no label");
+      if (!silentRefs)
+        e.diags.add(Sev::Warning, "ref-unresolved", r->span, "reference '" + target + "' has no label");
       Slots s;
       s.set("label", target);
       inst(e.reg.unresolved, c, s, r, r->kids);
       return r;
     }
-    for (const CollectorDef& t : e.reg.collectors)
-      if (t.citeable && e.ix.row(t.table, target)) {
-        e.diags.add(Sev::Warning, "ref-shadowed", r->span,
-                    "'" + target + "' is both a label and a " + t.name + " key (the label wins)");
-        break;
-      }
-    if (e.external && e.external->byLabel.count(target))  // (plan P3-31)
-      e.diags.add(Sev::Info, "ref-shadowed", r->span,
-                  "'" + target + "' is a label here and in " + e.external->byLabel.at(target).doc + " (this one wins)");
+    if (!silentRefs) {
+      for (const CollectorDef& t : e.reg.collectors)
+        if (t.citeable && e.ix.row(t.table, target)) {
+          e.diags.add(Sev::Warning, "ref-shadowed", r->span,
+                      "'" + target + "' is both a label and a " + t.name + " key (the label wins)");
+          break;
+        }
+      if (e.external && e.external->byLabel.count(target))  // (plan P3-31)
+        e.diags.add(Sev::Info, "ref-shadowed", r->span,
+                    "'" + target + "' is a label here and in " + e.external->byLabel.at(target).doc + " (this one wins)");
+    }
     const LabelTarget& lt = it->second;
     const Template* form = nullptr;
     Slots s;
@@ -365,6 +433,7 @@ struct Mat {
       const Instance& in = e.ix.instances[lt.inst];
       const ElementClass& C = e.reg.cls(in.cls);
       instanceSlots(in, s);
+      if (in.titleNode) titleSlot(in, c, s);
       // ref(target, {supplement}) replaces the supplement word (plan P2-07)
       if (StrRef sup = attrStr(r, ArgK::supplement)) s.put("supplement", std::string(e.strs.get(sup)));
       if (lt.k == LabelTarget::K::Marker && C.flow && C.flow->markerAlias.hasRef) form = &C.flow->markerAlias.ref;
@@ -372,8 +441,9 @@ struct Mat {
       if (StrRef f = attrStr(r, ArgK::form)) form = namedForm(C, e.strs.get(f), form, r);
     }
     if (!form) {
-      e.diags.add(Sev::Info, "ref-unnumbered", r->span,
-                  "'" + target + "' names an unnumbered element; its label text is shown");
+      if (!silentRefs)
+        e.diags.add(Sev::Info, "ref-unnumbered", r->span,
+                    "'" + target + "' names an unnumbered element; its label text is shown");
       form = &e.reg.unnumbered;
     }
     r->anchorTo = e.strs.intern(target);  // its target's anchor (plan P3-04; the serializers spell it)
@@ -392,9 +462,12 @@ struct Mat {
     const auto* starts = e.starts && e.starts->count(x.doc) ? &e.starts->at(x.doc) : nullptr;
     for (size_t g = 0; g < x.number.size(); g++) {
       std::vector<int> vals = x.number[g].second;
-      if (starts && !vals.empty())
-        if (auto it = starts->find(x.number[g].first); it != starts->end()) vals[0] += it->second;
       const u16 cn = e.counters.counterNamed(x.number[g].first);
+      if (starts && !vals.empty() && cn != kNoIndex) {
+        const CounterDef& cd = e.reg.counters[cn];
+        if (!cd.keyed && cd.within == kNoIndex && !cd.scope)
+          if (auto it = starts->find(x.number[g].first); it != starts->end()) vals[0] += it->second;
+      }
       if (g) number += cn != kNoIndex ? e.reg.counters[cn].withinSep : std::string(".");
       number += formatNumber(cn != kNoIndex ? std::string_view(e.reg.counters[cn].pattern) : std::string_view{}, vals,
                              e.reg);
@@ -409,7 +482,8 @@ struct Mat {
       const ElementClass& C = e.reg.cls(cid);
       s.set("supplement", supplementText(C.supplement));
       if (StrRef sup = attrStr(r, ArgK::supplement)) s.put("supplement", std::string(e.strs.get(sup)));
-      if (C.hasRef) form = &C.ref;
+      if (x.marker && C.flow && C.flow->markerAlias.hasRef) form = &C.flow->markerAlias.ref;
+      else if (C.hasRef) form = &C.ref;
       if (StrRef f = attrStr(r, ArgK::form)) form = namedForm(C, e.strs.get(f), form, r);
     }
     if (!form) {
@@ -424,13 +498,28 @@ struct Mat {
     return r;
   }
 
-  // a group reference (@[a, b]): citations read through their table's cite
-  // template (one bracket, ranges compressed); labels each as their own
-  // reference, the ref-sep word between (the parent links nowhere itself)
+  // a group reference (@[a, b]): homogeneous citations share their table's
+  // cite template; label groups and mixed groups (@[fig1, smith]) resolve item
+  // by item separated by ref-sep
   ContentNode* group(ContentNode* r, const std::vector<std::string>& members, const std::vector<ContentNode*>& extra,
                      const Ctx& c) {
-    if (const CollectorDef* T = citeTable(members)) {
-      cite(r, *T, members, extra, c);
+    const CollectorDef* singleT = citeTable(members);
+    bool allSameTable = singleT != nullptr;
+    if (allSameTable) {
+      for (const std::string& m : members) {
+        if (e.ix.labels.count(m) || (e.external && e.external->byLabel.count(m))) {
+          allSameTable = false;
+          break;
+        }
+        const CollectorDef* mt = citeTable({m});
+        if (mt && mt != singleT) {
+          allSameTable = false;
+          break;
+        }
+      }
+    }
+    if (allSameTable) {
+      cite(r, *singleT, members, extra, c);
       return r;
     }
     for (size_t i = 0; i < members.size(); i++) {
@@ -439,13 +528,30 @@ struct Mat {
         tx->str = e.strs.intern(e.terms.get("ref-sep"));
         r->kids.push_back(tx);
       }
+      const bool isLabel = e.ix.labels.count(members[i]) || (e.external && e.external->byLabel.count(members[i]));
+      const CollectorDef* ct = isLabel ? nullptr : citeTable({members[i]});
+      if (ct) {
+        std::vector<std::string> run{members[i]};
+        while (i + 1 < members.size()) {
+          const std::string& nxt = members[i + 1];
+          if (e.ix.labels.count(nxt) || (e.external && e.external->byLabel.count(nxt))) break;
+          const CollectorDef* nt = citeTable({nxt});
+          if (nt && nt != ct) break;
+          run.push_back(nxt);
+          i++;
+        }
+        ContentNode* cm = mk(Kind::ref, r->span, r);
+        cite(cm, *ct, run, std::vector<ContentNode*>{}, c);
+        r->kids.push_back(cm);
+        continue;
+      }
       ContentNode* m = mk(Kind::ref, r->span, r);
       setArg(m, ArgK::target, members[i]);
       for (ArgK k : {ArgK::form, ArgK::supplement})
         if (StrRef v = attrStr(r, k)) setArg(m, k, e.strs.get(v));
       r->kids.push_back(resolveRef(m));
     }
-    if (!extra.empty())
+    if (!extra.empty() && !silentRefs)
       e.diags.add(Sev::Info, "ref-extra", r->span, "the bracket after a group of labels is not read (it is a citation's locator)");
     return r;
   }
@@ -461,7 +567,7 @@ struct Mat {
     if (name == "number") return &kNumber;
     if (name == "title" || name == "name") return &kTitle;
     if (name == "supplement") return &kSupplement;
-    if (name != "full")
+    if (name != "full" && !silentRefs)
       e.diags.add(Sev::Warning, "ref-form", r->span,
                   "a " + C.name + " has no reference form '" + std::string(name) + "' (the full form is used)");
     return dflt;
@@ -494,7 +600,7 @@ struct Mat {
           ks.set("row", "1");
           ks.set("anchor", rowAnchorIn(T.rowAnchor, keys[i], keyedHere(T.rowCounter)));
           ks.set("ordinal", std::to_string(ord[i]));
-        } else {
+        } else if (!silentRefs) {
           e.diags.add(Sev::Warning, "ref-unresolved", r->span,
                       "citation key '" + keys[i] + "' has no " + T.name + " entry");
         }
@@ -527,14 +633,20 @@ struct Mat {
     std::vector<ContentNode*> kids;
     const Instance* in = n->cls ? instanceOf(n) : nullptr;
     if (in) scope.push_back(in);
-    bool changed = kidsOf(n, kids);
+    bool changed = false;
+    {
+      ScopedKind sk(kindStack, n->kind);
+      changed = kidsOf(n, kids);
+    }
     if (in) scope.pop_back();
     ContentNode* o = const_cast<ContentNode*>(n);
     if (changed) {
       o = clone1(n);
       o->kids = std::move(kids);
     }
-    return own(n, o);
+    o = own(n, o);
+    if (o != n) nodeMap[n] = o;
+    return o;
   }
   bool kidsOf(const ContentNode* n, std::vector<ContentNode*>& out) {
     bool changed = false;
@@ -577,6 +689,7 @@ struct Mat {
         ContentNode* a = clone1(k);
         a->kids.clear();
         setArg(a, ArgK::label, in->label);
+        nodeMap[k] = a;
         out.push_back(a);
         return;
       }
@@ -621,8 +734,13 @@ struct Mat {
         e.diags.add(Sev::Warning, "ref-unresolved", k->span, "link target '" + target + "' has no label");
       }
       l->kids.clear();  // its content, walked like any other
-      kidsOf(k, l->kids);
-      out.push_back(own(k, l));
+      {
+        ScopedKind sk(kindStack, k->kind);
+        kidsOf(k, l->kids);
+      }
+      l = own(k, l);
+      nodeMap[k] = l;
+      out.push_back(l);
       return;
     }
     if (k->kind == Kind::field) {  // (plan P2-05, P2-07) a slot of the enclosing instance, or of `of`'s
@@ -661,7 +779,9 @@ struct Mat {
         const Instance* in = instanceOf(k);
         Slots s;
         instanceSlots(*in, s);
+        const size_t before = out.size();
         inst(C.flow->marker, siteAt(k), s, nullptr, out);
+        for (size_t j = before; j < out.size(); j++) out[j]->synthetic = true;
         return;
       }
     }
@@ -766,7 +886,9 @@ struct Mat {
           break;
         }
     if (!hit) return nullptr;
+    const ContentNode* prev = *hit;
     *hit = clone1(*hit);
+    if (*hit != prev) nodeMap[prev] = *hit;
     return *hit;
   }
 
@@ -799,14 +921,22 @@ struct Mat {
                        return a.first == ArgK::role && a.second.k == TArg::K::Text && a.second.s == what;
                      });
     std::vector<ContentNode*>* dst = &out;
+    ContentNode* wrapGroup = nullptr;
     if (!own) {
       ContentNode* g = mk(Kind::group, k->span);
       g->args.push_back({ArgK::role, ArgTag::Str, 0, e.strs.intern(what)});
       make(g, cc);
       out.push_back(g);
+      wrapGroup = g;
       cc = under(g, cc.span);
       dst = &g->kids;
     }
+    if (wrapGroup) kindStack.push_back((u16)wrapGroup->kind);
+    struct PopGroup {
+      std::vector<u16>& st;
+      bool active;
+      ~PopGroup() { if (active) st.pop_back(); }
+    } popGroup{kindStack, wrapGroup != nullptr};
     if (C->hasHead) inst(C->head, cc, Slots{}, nullptr, *dst);  // (plan P3-13) its static head
     switch (C->src) {
       case CollectorDef::Src::Outline: outline(*C, cc, *dst); return;
@@ -877,26 +1007,36 @@ struct Mat {
       s.set("title", in.title);
       return;
     }
+    s.dropText("title");
     std::vector<ContentNode*> nodes;
     for (const ContentNode* k : in.titleNode->kids)
       cloneTitle(k, dest, in.titleNode->scope, in.titleNode->env, nodes);
     s.nodes.push_back({"title", nodes});
   }
   // cloneTitle (design T3 B3): a title's content copied into a collector —
-  // what a site generated, flows (a footnote: its marker), anchors,
+  // what a site generated, flows (a footnote: its marker), anchors, links,
   // collectors, events and entries left out, a reference as its resolved
   // text; the author's own styling kept and the destination's context
   // taken (Cascade.lift); the copy belongs to the collector (its span, no
   // raw map) and is never walked again
   void cloneTitle(const ContentNode* k, const Ctx& dest, StyleId oldParentScope, RuleEnvId env,
-                  std::vector<ContentNode*>& out) {
+                  std::vector<ContentNode*>& out, int depth = 0) {
+    if (depth >= 64) return;
     if (k->synthetic || k->kind == Kind::comment || k->kind == Kind::collect || k->kind == Kind::event ||
         k->kind == Kind::entry)
       return;
     if (k->cls && e.reg.cls(k->cls).flow) return;  // a flow item (a footnote) stays where it is
+    if (k->kind == Kind::link) {  // strip inner <a> to avoid nested links in collector entries
+      ScopedKind sk(kindStack, k->kind);
+      for (const ContentNode* x : k->kids) cloneTitle(x, dest, k->scope, k->env, out, depth + 1);
+      return;
+    }
     if (k->kind == Kind::ref) {  // its resolved text, unlinked
+      const bool prevSilent = silentRefs;
+      silentRefs = true;
       ContentNode* r = resolveRef(clone1(k));
-      for (const ContentNode* x : r->kids) cloneTitle(x, dest, k->scope, k->env, out);
+      silentRefs = prevSilent;
+      for (const ContentNode* x : r->kids) cloneTitle(x, dest, k->scope, k->env, out, depth + 1);
       return;
     }
     ContentNode* d = clone1(k);
@@ -905,7 +1045,8 @@ struct Mat {
     v.args = &k->args;
     v.role = attrStr(k, ArgK::role);
     v.cls = attrStr(k, ArgK::class_);
-    v.lang = e.styles.get(k->scope).lang;
+    v.lang = e.styles.get(k->style).lang;
+    v.depth = depthOf(k->kind);
     e.cascade.reenter(st, v, env, e.styles.get(k->scope), e.styles.get(oldParentScope));
     d->style = e.styles.idOf(st);
     d->props = ~0u;  // kPropsUnset: the destination's
@@ -919,7 +1060,10 @@ struct Mat {
     d->kids.clear();
     Ctx under = dest;
     under.style = d->style;
-    for (const ContentNode* x : k->kids) cloneTitle(x, under, k->scope, k->env, d->kids);
+    {
+      ScopedKind sk(kindStack, k->kind);
+      for (const ContentNode* x : k->kids) cloneTitle(x, under, k->scope, k->env, d->kids, depth + 1);
+    }
     out.push_back(d);
   }
 
@@ -933,6 +1077,10 @@ struct Mat {
         items.push_back(&in);
         minLevel = std::min(minLevel, in.level);
       }
+    if (items.empty() && C.hasEmpty) {
+      inst(C.empty, cc, Slots{}, nullptr, out);
+      return;
+    }
     Kind filler = !C.entry.empty() && C.entry[0].k == TItem::K::Node ? C.entry[0].kind : Kind::item;
     auto entry = [&](const Instance& in, ContentNode* container) {
       Slots s;
@@ -1011,9 +1159,15 @@ struct Mat {
           s.set("key", r.key);
           s.set("anchor", anchorOf(&r));
           s.set("body-text", r.bodyText);
-          if (r.node && !r.node->kids.empty()) {  // its content, as a title is cloned
+          if (r.node && !r.node->kids.empty()) {  // its content, as a title is cloned (skipping titlePart if set)
+            const ElementClass* RC = (r.inst != kNoInst && r.inst < e.ix.instances.size())
+                                         ? &e.reg.cls(e.ix.instances[r.inst].cls)
+                                         : nullptr;
             std::vector<ContentNode*> body;
-            for (const ContentNode* x : r.node->kids) cloneTitle(x, cc, r.node->scope, r.node->env, body);
+            for (const ContentNode* x : r.node->kids) {
+              if (RC && RC->title == ElementClass::Title::Part && slotOf(x, e.strs) == RC->titlePart) continue;
+              cloneTitle(x, cc, r.node->scope, r.node->env, body);
+            }
             s.nodes.push_back({"body", body});
           }
           // each{of: occurrences}: every row of the key, its back-link
@@ -1033,16 +1187,19 @@ struct Mat {
       return;
     }
     // keyed rows: the cited ones in citation order, then (cited-then-all)
-    // every other row in document order
+    // every other row in document order, without mutating shared Counters
     // (plan P3-13) in its scope: a refsection's bibliography lists its citations
     const u32 ks = keyedHere(C.rowCounter);
     std::vector<std::string> keys = e.counters.keyOrder(C.rowCounter, ks);
+    std::unordered_map<std::string, int> localOrd;
+    for (const std::string& key : keys) localOrd[key] = e.counters.keyedIfSeen(C.rowCounter, key, ks);
+    int nextOrd = (int)keys.size() + 1;
     std::string_view cited = e.strs.get(attrStr(k, ArgK::cited));
     if (cited.empty() && e.strs.get(attrStr(k, ArgK::form)) == "all") cited = "cited-then-all";  // (v6–9 buffers)
     if (cited == "cited-then-all" || (cited.empty() && C.cited == CollectorDef::Cited::CitedThenAll))
       for (const Row& r : e.ix.rows)
-        if (r.table == C.table && !e.counters.keyedIfSeen(C.rowCounter, r.key, ks)) {
-          e.counters.keyed(C.rowCounter, r.key, ks);
+        if (r.table == C.table && !localOrd.count(r.key)) {
+          localOrd[r.key] = nextOrd++;
           keys.push_back(r.key);
         }
     if (keys.empty()) {
@@ -1062,7 +1219,7 @@ struct Mat {
         const Row* r = e.ix.row(C.table, key);
         if (!r || !r->node) continue;  // a cited key without a row
         Slots s;
-        s.set("ordinal", std::to_string(e.counters.keyedIfSeen(C.rowCounter, key, ks)));
+        s.set("ordinal", std::to_string(localOrd[key]));
         s.set("anchor", anchors ? rowAnchorIn(C.rowAnchor, key, ks) : std::string());
         std::vector<ContentNode*> body;
         for (ContentNode* x : r->node->kids) body.push_back(first ? x : deepClone(x));
@@ -1167,7 +1324,7 @@ struct Mat {
   // re-entered under a new parent (`style`): each keeps its own delta and
   // its scope, the rules of its old place fold in again; block properties
   // are the destination's (settled after materialize)
-  ContentNode* lift(const ContentNode* k, StyleId style, StyleId oldParentScope, RuleEnvId env) {
+  ContentNode* lift(const ContentNode* k, StyleId style, StyleId oldParentScope, RuleEnvId env, int depth = 0) {
     ContentNode* d = clone1(k);
     Styling st = e.styles.get(style);
     Cascade::NodeView v{k->kind};
@@ -1175,12 +1332,18 @@ struct Mat {
     v.role = attrStr(k, ArgK::role);
     v.cls = attrStr(k, ArgK::class_);
     v.lang = e.styles.get(k->scope).lang;
+    v.depth = depthOf(k->kind);
     e.cascade.reenter(st, v, env, e.styles.get(k->scope), e.styles.get(oldParentScope));
     d->style = e.styles.idOf(st);
     d->props = ~0u;  // kPropsUnset
     d->env = kEnvUnset;  // (block properties: the destination's)
     e.made++;
-    for (ContentNode*& kid : d->kids) kid = lift(kid, d->style, k->scope, k->env);
+    if (depth >= 64) {
+      d->kids.clear();
+    } else {
+      ScopedKind sk(kindStack, k->kind);
+      for (ContentNode*& kid : d->kids) kid = lift(kid, d->style, k->scope, k->env, depth + 1);
+    }
     return d;
   }
 
@@ -1253,6 +1416,47 @@ struct Mat {
       if (!C.flow || !C.flow->atEnd() || contains(seen, C.flow->name)) continue;
       seen.push_back(C.flow->name);
       placeRest(*C.flow, siteAt(root), o->kids);
+    }
+    auto remap = [&](const ContentNode* orig) -> const ContentNode* {
+      const ContentNode* cur = orig;
+      for (int hops = 0; cur && hops < 64; hops++) {
+        auto it = nodeMap.find(cur);
+        if (it == nodeMap.end() || it->second == cur) break;
+        cur = it->second;
+      }
+      return cur;
+    };
+    for (Instance& in : e.ix.instances) {
+      in.node = remap(in.node);
+      const ElementClass& C = e.reg.cls(in.cls);
+      if (C.title == ElementClass::Title::Part && in.node) {
+        in.titleNode = nullptr;
+        for (const ContentNode* k : in.node->kids)
+          if (slotOf(k, e.strs) == C.titlePart) {
+            in.titleNode = k;
+            break;
+          }
+      } else {
+        in.titleNode = remap(in.titleNode);
+      }
+    }
+    for (Row& r : e.ix.rows) {
+      const ContentNode* prev = r.node;
+      r.node = remap(r.node);
+      if (r.node && r.node == prev) {
+        bool anyChanged = false;
+        for (const ContentNode* k : r.node->kids)
+          if (remap(k) != k) {
+            anyChanged = true;
+            break;
+          }
+        if (anyChanged) {
+          ContentNode* copy = clone1(r.node);
+          for (ContentNode*& k : copy->kids) k = const_cast<ContentNode*>(remap(k));
+          nodeMap[prev] = copy;
+          r.node = copy;
+        }
+      }
     }
     return o;
   }

@@ -39,11 +39,11 @@ class JsonReader {
   static constexpr size_t kMaxBytes = 1 << 20;
 
   // false on malformed input: error() and offset() say why and where
-  bool parse(std::string_view text, JsonValue& out) {
+  bool parse(std::string_view text, JsonValue& out, size_t maxBytes = kMaxBytes) {
     s_ = text;
     i_ = 0;
     err_ = nullptr;
-    if (text.size() > kMaxBytes) return fail("document too large");
+    if (text.size() > maxBytes) return fail("document too large");
     ws();
     if (!value(out, 0)) return false;
     ws();

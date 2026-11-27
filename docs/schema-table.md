@@ -1,7 +1,7 @@
 <!-- GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit. -->
 # Ops vocabulary (generated)
 
-The kind table of document-model §2.1, generated from `engine/schema/schema.json`. Ops version 16, min compat 11.
+The kind table of document-model §2.1, generated from `engine/schema/schema.json`. Ops version 17, min compat 11.
 
 | id | kind | level | body | inline | attributes (writer order: domain) | constructor |
 |---|---|---|---|---|---|---|
@@ -44,6 +44,7 @@ The kind table of document-model §2.1, generated from `engine/schema/schema.jso
 | 36 | `equations` | block | blocks | unsupported | `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | `equations({options}, …)` |
 | 37 | `fill` | inline | none | fill | `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | `fill({options}, …)` (nullary) |
 | 38 | `terms` | block | items | unsupported | `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | `terms({options}, …)` |
+| 39 | `decl_mark` | trivia | none | skip | `epoch`: int:0:1073741824; `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | — |
 
 Derived constructors (`stdlib.ctors`): `strong({options}, …)`, `em({options}, …)`, `style({options}, …)`, `figure(body, {options}, …)`, `toc({options}, …)` (nullary), `glossary({options}, …)` (nullary), `lof({options}, …)` (nullary), `lot({options}, …)` (nullary), `index({options}, …)` (nullary), `notes({options}, …)` (nullary), `pagebreak({options}, …)` (nullary), `linebreak({options}, …)` (nullary), `attach(attach, {options}, …)`, `bibliography(src, {options}, …)`, `counterUpdate(counter, {options}, …)`, `node(kind, {options}, …)` (sealed). Std functions: `val`, `m`, `plain`, `use`.
 
@@ -59,6 +60,10 @@ Derived constructors (`stdlib.ctors`): `strong({options}, …)`, `em({options}, 
 | AT | 8 |
 | RAWMAP | 9 |
 | DECL | 10 |
+| SETTING | 11 |
+| FONT | 12 |
+| TOKEN | 13 |
+| SOURCE | 14 |
 
 Slots (the universal `slot` attribute's values a kind gives a meaning; plan P2-16):
 

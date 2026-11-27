@@ -404,7 +404,7 @@ struct Sem {
       case Kind::tcell: case Kind::term: case Kind::collect: case Kind::mathblock: case Kind::raw:
       case Kind::seq: case Kind::image: case Kind::note: case Kind::field: case Kind::event: case Kind::slot:
       case Kind::when: case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::equations:
-      case Kind::fill: case Kind::terms: 
+      case Kind::fill: case Kind::terms: case Kind::decl_mark:
         // an inline object of the shaper's flatten table (plan P1-13) is
         // painted, never dropped; other kinds keep their content (block
         // kinds in inline position are the placement rules', P2-11/P3-17)
@@ -899,7 +899,7 @@ struct Sem {
       case Kind::collect: case Kind::text: case Kind::link: case Kind::code: case Kind::ref:
       case Kind::mathinline: case Kind::hardbreak: case Kind::seq: case Kind::note: case Kind::field:
       case Kind::event: case Kind::entry: case Kind::slot: case Kind::when: case Kind::each: case Kind::math:
-      case Kind::mathsrc: case Kind::fill: 
+      case Kind::mathsrc: case Kind::fill: case Kind::decl_mark:
         // inline content at block level (defensive): wrap in a paragraph
         open("p", n, pid);
         inl(n);
@@ -913,9 +913,18 @@ struct Sem {
 
 std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& styles,
                            const ResourceTable* rt, const Registry* reg, const Cascade* cascade,
-                           const NodePropsTable* props, const SemanticMath& math, PaintStyleSheet* css) {
+                           const NodePropsTable* props, const SemanticMath& math, PaintStyleSheet* css,
+                           const std::vector<std::pair<std::string, std::string>>* tokens) {
   std::string out;
-  out += "<div class=\"tsr-flow\">\n";
+  if (tokens && !tokens->empty()) {
+    Tag t(out, "div");
+    t.attrSafe("class", "tsr-flow");
+    for (const auto& [k, v] : *tokens) t.declEsc(k, v);
+    t.open();
+    out += "\n";
+  } else {
+    out += "<div class=\"tsr-flow\">\n";
+  }
   if (tree.root) {
     int pid = 0;
     for (const ContentNode* k : tree.root->kids) {

@@ -39,6 +39,22 @@
   "DECL": [
    10,
    9
+  ],
+  "SETTING": [
+   11,
+   17
+  ],
+  "FONT": [
+   12,
+   17
+  ],
+  "TOKEN": [
+   13,
+   17
+  ],
+  "SOURCE": [
+   14,
+   17
   ]
  },
  "kinds": {
@@ -197,6 +213,10 @@
   "terms": [
    38,
    15
+  ],
+  "decl_mark": [
+   39,
+   17
   ]
  },
  "keys": {
@@ -311,7 +331,8 @@
   "textWrap": 108,
   "autospace": 109,
   "hyphens": 110,
-  "overflowWrap": 111
+  "overflowWrap": 111,
+  "epoch": 112
  },
  "attrs": {
   "para.cont": 14,
@@ -771,7 +792,17 @@
   "terms.class": 9,
   "terms.ext": 9,
   "terms.style": 11,
-  "terms.attach": 11
+  "terms.attach": 11,
+  "decl_mark.epoch": 17,
+  "decl_mark.label": 9,
+  "decl_mark.role": 9,
+  "decl_mark.slot": 9,
+  "decl_mark.syn": 9,
+  "decl_mark.copy": 9,
+  "decl_mark.class": 9,
+  "decl_mark.ext": 9,
+  "decl_mark.style": 11,
+  "decl_mark.attach": 11
  },
  "decls": {
   "element": [

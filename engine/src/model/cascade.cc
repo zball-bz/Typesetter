@@ -3,30 +3,72 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "../support/json.h"
 #include "semantic_data.gen.h"
 
 namespace tsr {
 
+static_assert(KIND_COUNT <= 127, "kindMask supports up to 127 kinds");
+
 void Cascade::setBase(std::vector<StyleRule> defaults, std::vector<StyleRule> host) {
   ext_.clear();  // a new instantiation: the document's envs start over
+  chunks_.assign(1, std::array<RuleEnvId, 16>{});
   depthRules_ = false;
+  hasForced_ = false;
   base_ = std::move(defaults);
   for (StyleRule& r : host) base_.push_back(std::move(r));
   byKind_.assign(KIND_COUNT + 1, {});
+  forcedByKind_.assign(KIND_COUNT + 1, {});
   for (u32 i = 0; i < (u32)base_.size(); i++) {
     const u16 k = base_[i].sel.kind;
-    byKind_[k < KIND_COUNT ? k : KIND_COUNT].push_back(i);
+    if (k == 0xFFFE) continue;  // fail-closed never-match sentinel
+    const u16 bucket = k < KIND_COUNT ? k : KIND_COUNT;
+    if (base_[i].force) {
+      forcedByKind_[bucket].push_back(i);
+      hasForced_ = true;
+    } else {
+      byKind_[bucket].push_back(i);
+    }
     depthRules_ = depthRules_ || base_[i].sel.depth;
   }
 }
 
 RuleEnvId Cascade::extend(RuleEnvId env, StyleRule r) {
   depthRules_ = depthRules_ || r.sel.depth;
-  ext_.push_back({env, std::move(r)});
-  return (RuleEnvId)ext_.size();
+  Ext next;
+  next.parent = env;
+  if (env && env <= ext_.size()) {
+    const Ext& p = ext_[env - 1];
+    next.kindMaskLo = p.kindMaskLo;
+    next.kindMaskHi = p.kindMaskHi;
+    next.lastWild = p.lastWild;
+    std::memcpy(next.bucketChunk, p.bucketChunk, sizeof(next.bucketChunk));
+  }
+  const RuleEnvId id = (RuleEnvId)ext_.size() + 1;
+  const u16 sk = r.sel.kind;
+  if (sk == 0xFFFF) {
+    next.prevSameKind = next.lastWild;
+    next.lastWild = id;
+    next.kindMaskHi |= (1ull << 63);
+  } else if (sk < KIND_COUNT && sk < 127) {
+    const u32 cIdx = sk >> 4;
+    const u32 slot = sk & 15;
+    const u32 oldChunk = next.bucketChunk[cIdx];
+    next.prevSameKind = chunks_[oldChunk][slot];
+    const u32 newChunk = (u32)chunks_.size();
+    chunks_.push_back(chunks_[oldChunk]);
+    chunks_[newChunk][slot] = id;
+    next.bucketChunk[cIdx] = newChunk;
+    if (sk < 64) next.kindMaskLo |= (1ull << sk);
+    else next.kindMaskHi |= (1ull << (sk - 64));
+  }
+  next.rule = std::move(r);
+  ext_.push_back(std::move(next));
+  return id;
 }
 
 bool Cascade::matches(const StyleSelector& s, const NodeView& n) const {
@@ -57,84 +99,195 @@ bool Cascade::matches(const StyleSelector& s, const NodeView& n) const {
     const ArgVal* a = nullptr;
     if (n.args)
       for (const ArgVal& x : *n.args)
-        if (x.key == key) a = &x;
-    if (!a) return false;
+        if (x.key == key) {
+          a = &x;
+          break;  // first item wins, matching attr()
+        }
     const std::string_view want = strs_.get(val);
-    std::string have;
-    if (a->tag == ArgTag::Str) have = strs_.get(a->ref);
-    else if (a->tag == ArgTag::Bool) have = a->num != 0 ? "true" : "false";
-    else if (a->tag == ArgTag::Num) appendf(have, "%g", a->num);
-    else return false;
-    if (have != want) return false;
+    if (!a) {
+      bool matchedDef = false;
+      if ((u16)n.kind < KIND_COUNT) {
+        const KindInfo& ki = kKinds[(u16)n.kind];
+        for (u8 i = 0; i < ki.nAttrs; i++) {
+          const AttrSpec& sp = ki.attrs[i];
+          if (sp.key == (u16)key && sp.hasDef) {
+            if (sp.dom == Dom::Bool) {
+              matchedDef = want == (sp.def != 0 ? "true" : "false");
+            } else if (sp.dom == Dom::Int || sp.dom == Dom::Num) {
+              char buf[32];
+              const int len = std::snprintf(buf, sizeof buf, "%g", sp.def);
+              matchedDef = len > 0 && want == std::string_view(buf, (size_t)std::min(len, (int)sizeof buf - 1));
+            }
+            break;
+          }
+        }
+      }
+      if (!matchedDef) return false;
+      continue;
+    }
+    if (a->tag == ArgTag::Str) {
+      if (strs_.get(a->ref) != want) return false;
+    } else if (a->tag == ArgTag::Bool) {
+      if ((a->num != 0 ? std::string_view("true") : std::string_view("false")) != want) return false;
+    } else if (a->tag == ArgTag::Num) {
+      char buf[32];
+      const int len = std::snprintf(buf, sizeof buf, "%g", a->num);
+      if (len <= 0 || want != std::string_view(buf, (size_t)std::min(len, (int)sizeof buf - 1))) return false;
+    } else {
+      return false;
+    }
   }
   return true;
 }
 
-void Cascade::fold(Styling& st, NodeProps& props, const NodeView& n, RuleEnvId env,
-                   const std::vector<ArgVal>& own, bool base) const {
-  // the patches that apply, lowest first
-  const std::vector<ArgVal>* buf[32];
-  std::vector<const std::vector<ArgVal>*> more;
-  size_t nb = 0;
-  auto push = [&](const std::vector<ArgVal>* p) {
-    if (nb < 32) buf[nb++] = p;
-    else more.push_back(p);
-  };
-  std::vector<const std::vector<ArgVal>*> forced;
-  if (base && !base_.empty()) {
-    const std::vector<u32>& a = byKind_[(u16)n.kind < KIND_COUNT ? (u16)n.kind : KIND_COUNT];
-    const std::vector<u32>& b = byKind_[KIND_COUNT];
-    size_t i = 0, j = 0;
-    while (i < a.size() || j < b.size()) {
-      const u32 r = j >= b.size() || (i < a.size() && a[i] < b[j]) ? a[i++] : b[j++];
-      if (!matches(base_[r].sel, n)) continue;
-      if (base_[r].force) forced.push_back(&base_[r].patch);
-      else push(&base_[r].patch);
-    }
-  }
-  if (env) {  // the env's rules, outer (pushed first) to inner
-    u32 chain[16];
-    std::vector<u32> longer;
-    size_t nc = 0;
-    for (RuleEnvId e = env; e; e = ext_[e - 1].parent) {
-      if (nc < 16) chain[nc++] = e;
-      else longer.push_back(e);
-    }
-    for (size_t k = longer.size(); k-- > 0;)
-      if (matches(ext_[longer[k] - 1].rule.sel, n)) push(&ext_[longer[k] - 1].rule.patch);
-    for (size_t k = nc; k-- > 0;)
-      if (matches(ext_[chain[k] - 1].rule.sel, n)) push(&ext_[chain[k] - 1].rule.patch);
-  }
-  if (!own.empty()) push(&own);
-  if (nb == 0 && forced.empty()) return;
-  // per property the last value wins (a size: one slot for size and
-  // sizePx); decorations OR
-  std::array<const ArgVal*, ARGK_COUNT> last{};
+void Cascade::foldImpl(Styling& st, NodeProps* props, const NodeView& n, RuleEnvId env,
+                       const std::vector<ArgVal>& own, bool base, bool includeForced) const {
+  static_assert(ARGK_COUNT <= 128, "seen prop bitmask supports up to 128 ArgKs");
+  u64 seenLo = 0, seenHi = 0;
   u8 deco = 0;
   bool decoSet = false;
-  auto take = [&](const std::vector<ArgVal>* p) {
-    for (const ArgVal& a : *p) {
+  const auto intern = [](u32 r) { return r; };  // rule strings are document StrRefs already
+  const auto view = [&](u32 r) { return strs_.get(r); };
+
+  // Patches are applied in STRICTLY REVERSE priority order (highest -> lowest):
+  // the first setter of any property slot wins immediately without buffering!
+  auto applyRev = [&](const std::vector<ArgVal>& patch) {
+    for (size_t k = patch.size(); k-- > 0;) {
+      const ArgVal& a = patch[k];
       if ((u16)a.key >= ARGK_COUNT) continue;
       if (a.key == ArgK::decoration && a.tag == ArgTag::Num) {
         deco |= (u8)(u64)a.num;
         decoSet = true;
         continue;
       }
-      last[a.key == ArgK::sizePx ? (u16)ArgK::size : (u16)a.key] = &a;
+      const u16 slot = a.key == ArgK::sizePx ? (u16)ArgK::size : (u16)a.key;
+      if (slot < 64) {
+        const u64 bit = 1ull << slot;
+        if (seenLo & bit) continue;
+        seenLo |= bit;
+      } else {
+        const u64 bit = 1ull << (slot - 64);
+        if (seenHi & bit) continue;
+        seenHi |= bit;
+      }
+      if (isNodeArg(a.key)) {
+        if (props) applyNodeArg(*props, a, intern, view);
+      } else {
+        applyStyleArg(st, a, intern, view);
+      }
     }
   };
-  for (size_t k = 0; k < nb; k++) take(buf[k]);
-  for (const auto* p : more) take(p);
-  for (const auto* p : forced) take(p);
-  auto intern = [](u32 r) { return r; };  // rule strings are document StrRefs already
-  auto view = [&](u32 r) { return strs_.get(r); };
-  for (u16 k = 0; k < ARGK_COUNT; k++) {
-    const ArgVal* a = last[k];
-    if (!a) continue;
-    if (isNodeArg(a->key)) applyNodeArg(props, *a, intern, view);
-    else applyStyleArg(st, *a, intern, view);
+
+  // 0. Forced host rules (highest priority; supersede own size/props cleanly)
+  if (includeForced && hasForced_) {
+    const u16 bucket = (u16)n.kind < KIND_COUNT ? (u16)n.kind : KIND_COUNT;
+    const std::vector<u32>& fa = forcedByKind_[bucket];
+    const std::vector<u32>& fb = forcedByKind_[KIND_COUNT];
+    size_t i = fa.size(), j = (bucket == KIND_COUNT) ? 0 : fb.size();
+    while (i > 0 || j > 0) {
+      u32 r;
+      if (j == 0 || (i > 0 && fa[i - 1] > fb[j - 1])) r = fa[--i];
+      else r = fb[--j];
+      if (matches(base_[r].sel, n)) applyRev(base_[r].patch);
+    }
+  }
+
+  // 1. Node's own delta (highest before forced)
+  if (!own.empty()) applyRev(own);
+
+  // 2. Dynamic ext_ rules in this lexical chain, inner -> outer (descending RuleEnvId)
+  if (env && env <= ext_.size()) {
+    const Ext& e = ext_[env - 1];
+    const u16 k = (u16)n.kind;
+    const bool hasWild = (e.kindMaskHi & (1ull << 63)) != 0;
+    const bool hasKind = k < KIND_COUNT && k < 127 &&
+                         ((k < 64 ? (e.kindMaskLo >> k) : (e.kindMaskHi >> (k - 64))) & 1ull) != 0;
+    if (hasWild || hasKind) {
+      RuleEnvId a = hasKind ? chunks_[e.bucketChunk[k >> 4]][k & 15] : 0;
+      RuleEnvId b = hasWild ? e.lastWild : 0;
+      while (a || b) {
+        RuleEnvId r;
+        if (!b || (a && a > b)) {
+          r = a;
+          a = ext_[a - 1].prevSameKind;
+        } else {
+          r = b;
+          b = ext_[b - 1].prevSameKind;
+        }
+        if (matches(ext_[r - 1].rule.sel, n)) applyRev(ext_[r - 1].rule.patch);
+      }
+    }
+  }
+
+  // 3. Base non-forced rules, descending source order (host env 1 -> defaults env 0)
+  if (base && !base_.empty()) {
+    const u16 bucket = (u16)n.kind < KIND_COUNT ? (u16)n.kind : KIND_COUNT;
+    const std::vector<u32>& a = byKind_[bucket];
+    const std::vector<u32>& b = bucket == KIND_COUNT ? byKind_[KIND_COUNT] : byKind_[KIND_COUNT];
+    size_t i = a.size(), j = (bucket == KIND_COUNT) ? 0 : b.size();
+    while (i > 0 || j > 0) {
+      u32 r;
+      if (j == 0 || (i > 0 && a[i - 1] > b[j - 1])) r = a[--i];
+      else r = b[--j];
+      if (matches(base_[r].sel, n)) applyRev(base_[r].patch);
+    }
+  }
+
+  if (decoSet) st.decoration |= deco;
+}
+
+void Cascade::applyForced(Styling& st, NodeProps* props, const NodeView& n, const Styling* resetSizeFrom) const {
+  if (!hasForced_) return;
+  u64 seenLo = 0, seenHi = 0;
+  u8 deco = 0;
+  bool decoSet = false;
+  const auto intern = [](u32 r) { return r; };
+  const auto view = [&](u32 r) { return strs_.get(r); };
+  const u16 bucket = (u16)n.kind < KIND_COUNT ? (u16)n.kind : KIND_COUNT;
+  const std::vector<u32>& a = forcedByKind_[bucket];
+  const std::vector<u32>& b = forcedByKind_[KIND_COUNT];
+  size_t i = a.size(), j = (bucket == KIND_COUNT) ? 0 : b.size();
+  while (i > 0 || j > 0) {
+    u32 r;
+    if (j == 0 || (i > 0 && a[i - 1] > b[j - 1])) r = a[--i];
+    else r = b[--j];
+    if (!matches(base_[r].sel, n)) continue;
+    const std::vector<ArgVal>& patch = base_[r].patch;
+    for (size_t k = patch.size(); k-- > 0;) {
+      const ArgVal& av = patch[k];
+      if ((u16)av.key >= ARGK_COUNT) continue;
+      if (av.key == ArgK::decoration && av.tag == ArgTag::Num) {
+        deco |= (u8)(u64)av.num;
+        decoSet = true;
+        continue;
+      }
+      const u16 slot = av.key == ArgK::sizePx ? (u16)ArgK::size : (u16)av.key;
+      if (slot < 64) {
+        const u64 bit = 1ull << slot;
+        if (seenLo & bit) continue;
+        seenLo |= bit;
+      } else {
+        const u64 bit = 1ull << (slot - 64);
+        if (seenHi & bit) continue;
+        seenHi |= bit;
+      }
+      if (resetSizeFrom && slot == (u16)ArgK::size) {
+        st.sizePx = resetSizeFrom->sizePx;
+        st.sizeMul = resetSizeFrom->sizeMul;
+      }
+      if (isNodeArg(av.key)) {
+        if (props) applyNodeArg(*props, av, intern, view);
+      } else {
+        applyStyleArg(st, av, intern, view);
+      }
+    }
   }
   if (decoSet) st.decoration |= deco;
+}
+
+void Cascade::fold(Styling& st, NodeProps& props, const NodeView& n, RuleEnvId env,
+                   const std::vector<ArgVal>& own, bool base) const {
+  foldImpl(st, &props, n, env, own, base, base && hasForced_);
 }
 
 size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, const StyleTable& styles) {
@@ -181,8 +334,7 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
 void Cascade::make(Styling& st, Styling& scope, const NodeView& n, RuleEnvId env, const StyleDelta& own,
                    float mul) const {
   const Styling parent = st;
-  NodeProps unused;  // a made node's block properties: settleMade
-  fold(st, unused, n, env, {});
+  foldImpl(st, nullptr, n, env, {}, true, false);
   applyDelta(st, own);
   if (mul != 1.0f) {  // relative to the parent's size, over a rule's
     st.sizePx = parent.sizePx;
@@ -190,13 +342,13 @@ void Cascade::make(Styling& st, Styling& scope, const NodeView& n, RuleEnvId env
   }
   applyDelta(scope, own);
   scope.sizeMul *= mul;
+  applyForced(st, nullptr, n, &parent);
 }
 
 void Cascade::reenter(Styling& st, const NodeView& n, RuleEnvId env, const Styling& scope,
                       const Styling& scopeParent) const {
   const Styling parent = st;
-  NodeProps unused;
-  fold(st, unused, n, env, {});
+  foldImpl(st, nullptr, n, env, {}, true, false);
   const Styling& a = scope;
   const Styling& b = scopeParent;
   if (a.weight != b.weight) st.weight = a.weight;
@@ -208,14 +360,48 @@ void Cascade::reenter(Styling& st, const NodeView& n, RuleEnvId env, const Styli
   if (a.fontFamily != b.fontFamily) st.fontFamily = a.fontFamily;
   if (a.lang != b.lang) st.lang = a.lang;
   if (a.color != b.color) st.color = a.color;
+  if (a.features != b.features) st.features = a.features;
+  if (a.punct != b.punct) st.punct = a.punct;
+  if (a.space != b.space) st.space = a.space;
+  if (a.wrap != b.wrap) st.wrap = a.wrap;
+  if (a.autospace != b.autospace) st.autospace = a.autospace;
+  if (a.hyphens != b.hyphens) st.hyphens = a.hyphens;
+  if (a.overflowWrap != b.overflowWrap) st.overflowWrap = a.overflowWrap;
+  if (a.classes != b.classes && a.classes) {
+    // Only propagate class tokens introduced between scopeParent and scope.
+    const std::string_view have = b.classes ? strs_.get(b.classes) : std::string_view{};
+    const std::string_view cur = strs_.get(a.classes);
+    std::string added;
+    for (size_t at = 0; at < cur.size();) {
+      size_t sp = cur.find(' ', at);
+      if (sp == std::string_view::npos) sp = cur.size();
+      const std::string_view tok = cur.substr(at, sp - at);
+      if (!tok.empty()) {
+        bool inB = false;
+        for (size_t bt = 0; bt < have.size() && !inB;) {
+          size_t bsp = have.find(' ', bt);
+          if (bsp == std::string_view::npos) bsp = have.size();
+          inB = have.substr(bt, bsp - bt) == tok;
+          bt = bsp + 1;
+        }
+        if (!inB) {
+          if (!added.empty()) added += ' ';
+          added += tok;
+        }
+      }
+      at = sp + 1;
+    }
+    if (!added.empty()) st.classes = mergeClasses(strs_, st.classes, added);
+  }
   if (a.script != b.script) st.script = a.script;
   if (a.sizePx != b.sizePx) {  // an absolute size
     st.sizePx = a.sizePx;
     st.sizeMul = a.sizeMul;
   } else if (a.sizeMul != b.sizeMul) {  // a relative one, against the new parent's
     st.sizePx = parent.sizePx;
-    st.sizeMul = parent.sizeMul * (a.sizeMul / b.sizeMul);
+    st.sizeMul = b.sizeMul > 0.0f ? parent.sizeMul * (a.sizeMul / b.sizeMul) : a.sizeMul;
   }
+  applyForced(st, nullptr, n, &parent);
 }
 
 // ---- rules in JSON ------------------------------------------------------------

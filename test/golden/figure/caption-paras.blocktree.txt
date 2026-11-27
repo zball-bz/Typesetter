@@ -7,7 +7,7 @@ top pid=1 leaves=3
       paragraph caption unit=0 single-center carry="fig-two" @[144,172)
       stack list pad=1536su gap=1/3 @[174,200)
         stack item x=1536su @[174,200)
-          paragraph caption unit=1 x=1536su single-center marker="•" @[176,200)
+          paragraph para unit=1 x=1536su marker="•" @[176,200)
       paragraph caption unit=2 single-center @[202,231)
 top pid=2 leaves=1
   stack root gap=1/1 @[242,255)

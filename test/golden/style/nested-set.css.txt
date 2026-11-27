@@ -11,8 +11,8 @@
 :where(img){text-align:center;break-after:avoid}
 :where(p.tsr-mathblock){text-align:center}
 :where(.tsr-err){font-family:var(--tsr-font-mono, monospace);text-align:start}
-:where(h2[data-tsr-env="09f39c4ab14bfafd"],[data-tsr-env="09f39c4ab14bfafd"] h2){color:#2f5d8a}
-:where(h2[data-tsr-env="cc9c3b0a294a580a"],[data-tsr-env="cc9c3b0a294a580a"] h2){color:#2f5d8a}
-:where(:not(pre) > code[data-tsr-env="cc9c3b0a294a580a"],[data-tsr-env="cc9c3b0a294a580a"] :not(pre) > code){color:#a8432a}
-:where(h2[data-tsr-env="2917ee4d8e0a5846"],[data-tsr-env="2917ee4d8e0a5846"] h2){color:#2f5d8a}
-:where(:not(pre) > code[data-tsr-env="2917ee4d8e0a5846"],[data-tsr-env="2917ee4d8e0a5846"] :not(pre) > code){font-style:italic}
+:where(h2[data-tsr-env="6123df350561c037"],[data-tsr-env="6123df350561c037"] h2){color:#2f5d8a}
+:where(h2[data-tsr-env="4187315f6fdfa6ba"],[data-tsr-env="4187315f6fdfa6ba"] h2){color:#2f5d8a}
+:where(:not(pre) > code[data-tsr-env="4187315f6fdfa6ba"],[data-tsr-env="4187315f6fdfa6ba"] :not(pre) > code){color:#a8432a}
+:where(h2[data-tsr-env="ff2c6019b9a0c2d6"],[data-tsr-env="ff2c6019b9a0c2d6"] h2){color:#2f5d8a}
+:where(:not(pre) > code[data-tsr-env="ff2c6019b9a0c2d6"],[data-tsr-env="ff2c6019b9a0c2d6"] :not(pre) > code){font-style:italic}

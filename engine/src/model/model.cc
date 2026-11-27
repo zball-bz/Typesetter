@@ -2,9 +2,9 @@
 
 #include "../elements/registry.h"
 #include "cascade.h"
-#include "softbreak.h"
 
 #include <algorithm>
+#include <unordered_map>
 
 namespace tsr {
 
@@ -27,6 +27,9 @@ struct Inst {
   };
   std::vector<PathRec> paths;
   StrRef captionRole = strs.intern("caption");
+  const std::unordered_map<u32, size_t>* declById = nullptr;
+  std::vector<u32>* assignedEpoch = nullptr;
+  std::unordered_map<const ContentNode*, NodeSource>* nodeSources = nullptr;
 
   // an attribute with its strings in the document's interner
   ArgVal interned(const ArgVal& a) const {
@@ -41,7 +44,8 @@ struct Inst {
   }
   // a node in a slot of `parent` whose model is data (schema "slots": a
   // code block's margin)
-  bool dataPart(const RawNode& c, Kind parent) const {
+  bool dataPart(u32 id, Kind parent) const {
+    const RawNode& c = resolveAlias(raw, id);
     for (const ArgVal& a : c.args)
       if (a.key == ArgK::slot && a.tag == ArgTag::Str)
         for (u8 i = 1; i < SLOT_COUNT; i++)
@@ -75,16 +79,26 @@ struct Inst {
       } else if (a.key == ArgK::matchLang) {
         r.sel.lang = strs.intern(v);
       } else if (a.key == ArgK::matchDepth) {
-        r.sel.depth = (u8)a.num;
+        if (a.tag == ArgTag::Num && a.num > 0) r.sel.depth = (u16)std::clamp(a.num, 0.0, 65535.0);
       } else if (a.key == ArgK::matchWhere) {  // "level=1;ordered=true"
         for (size_t at = 0; at < v.size();) {
           size_t semi = v.find(';', at);
           if (semi == std::string_view::npos) semi = v.size();
           const std::string_view pair = v.substr(at, semi - at);
-          const size_t eq = pair.find('=');
-          if (eq != std::string_view::npos)
-            for (u16 k = 0; k < ARGK_COUNT; k++)
-              if (pair.substr(0, eq) == argName((ArgK)k)) r.sel.where.push_back({(ArgK)k, strs.intern(pair.substr(eq + 1))});
+          if (!pair.empty()) {
+            const size_t eq = pair.find('=');
+            bool found = false;
+            if (eq != std::string_view::npos) {
+              const std::string_view keyName = pair.substr(0, eq);
+              for (u16 k = 0; k < ARGK_COUNT; k++)
+                if (keyName == argName((ArgK)k)) {
+                  r.sel.where.push_back({(ArgK)k, strs.intern(pair.substr(eq + 1))});
+                  found = true;
+                  break;
+                }
+            }
+            if (!found) r.sel.kind = 0xFFFE;  // fail-closed on malformed where predicate
+          }
           at = semi + 1;
         }
       } else if (a.key != ArgK::style) {
@@ -98,11 +112,17 @@ struct Inst {
   void applyPatch(Styling& st, const ArgVal& a) {
     applyStyleArg(st, a, [&](u32 ref) { return strs.intern(raw.strings[ref]); },
                   [&](u32 ref) { return raw.strings[ref]; });
+    if (a.key == ArgK::class_ && a.tag == ArgTag::Str) st.classes = mergeClasses(strs, st.classes, raw.strings[a.ref]);
   }
   // fold a delta node (plan P2-08: a childless styled node — a STYLE_PUSH's,
-  // a node's own `style`) onto an effective style
-  void applyDelta(Styling& st, u32 id) {
-    for (const ArgVal& a : raw.nodes[id].args) applyPatch(st, a);
+  // a node's own `style`) onto an effective style and block properties
+  void applyDelta(Styling& st, NodeProps* np, u32 id) {
+    const auto intern = [&](u32 ref) { return strs.intern(raw.strings[ref]); };
+    const auto view = [&](u32 ref) { return raw.strings[ref]; };
+    for (const ArgVal& a : resolveAlias(raw, id).args) {
+      if (np && isNodeArg(a.key)) applyNodeArg(*np, a, intern, view);
+      else applyPatch(st, a);
+    }
   }
 
   // InstLimits (plan P0-07, D-I03): a DAG value emitted many times is copied
@@ -128,7 +148,8 @@ struct Inst {
 
   // rules: whether the rules in force apply (a declaration's template is
   // style-neutral: they apply where it is used)
-  ContentNode* copy(u32 rootId, const Styling& inherited, RuleEnvId env0 = 0, bool rules = true) {
+  ContentNode* copy(u32 rootId, const Styling& inherited, RuleEnvId env0 = 0, bool rules = true,
+                    PropsId props0 = 0, bool trackDeclMarks = true) {
     // verb: inside a code or verbatim body, whose newlines are its lines;
     // props: the parent's block properties, env: the rules in force
     struct Pending {
@@ -142,9 +163,13 @@ struct Inst {
       PropsId props;
       RuleEnvId env;
       u32 path;
+      bool directFigure;
+      bool overBudget;
     };
+    const bool rootOver = budget == 0;
+    if (!rootOver) budget--;
     std::vector<Pending> work;
-    work.push_back({nullptr, rootId, inherited, styles.idOf(inherited), 0, 0, false, 0, env0, ~0u});
+    work.push_back({nullptr, rootId, inherited, styles.idOf(inherited), 0, 0, false, props0, env0, ~0u, false, rootOver});
     ContentNode* result = nullptr;
     while (!work.empty()) {
       Pending p = std::move(work.back());
@@ -159,10 +184,25 @@ struct Inst {
       if (p.parent && !p.parent->span.empty() &&
           (sp.empty() || sp.start < p.parent->span.start || sp.end > p.parent->span.end))
         sp = p.parent->span;
+      if (rn.kind == Kind::decl_mark) {
+        if (trackDeclMarks && declById && assignedEpoch) {
+          u32 markEpoch = 0;
+          for (const ArgVal& a : rn.args)
+            if (a.key == ArgK::epoch && a.tag == ArgTag::Num && a.num > 0) {
+              markEpoch = (u32)std::clamp(a.num, 0.0, 1073741824.0);
+              break;
+            }
+          if (markEpoch > 0) {
+            auto dit = declById->find(markEpoch - 1);
+            if (dit != declById->end() && (*assignedEpoch)[dit->second] == 0)
+              (*assignedEpoch)[dit->second] = ++epoch;
+          }
+        }
+        continue;
+      }
       ContentNode* n;
-      bool descend = false;
       Styling ownStyle = p.inh;
-      if (budget == 0) {
+      if (p.overBudget) {
         n = limitNode(sp, "instantiation node budget");
       } else if (p.depth > kMaxDepth) {
         n = limitNode(sp, "maximum nesting depth");
@@ -175,7 +215,6 @@ struct Inst {
         n->args.push_back({ArgK::message, ArgTag::Str, 0, strs.intern("raw HTML is disabled")});
         n->args.push_back({ArgK::code, ArgTag::Str, 0, strs.intern("raw-disabled")});
       } else {
-        budget--;
         // its own delta: a styled node's attributes (unless it is a rule: a
         // style.where, whose patch is its subtree's), then its `style` (plan
         // P2-08); the cascade folds the rules in force under it (plan P3-01)
@@ -198,12 +237,20 @@ struct Inst {
         }
         for (const ArgVal& a : rn.args)
           if (a.key == ArgK::style && a.tag == ArgTag::Node)
-            for (const ArgVal& b : raw.nodes[a.ref].args) delta.push_back(interned(b));
+            for (const ArgVal& b : resolveAlias(raw, a.ref).args) delta.push_back(interned(b));
         n = arena.make<ContentNode>();
         n->kind = rn.kind;
         n->span = sp;
         n->declEpoch = epoch;
         n->env = kidsEnv;
+        if (nodeSources && !raw.nodeSources.empty()) {
+          auto sit = raw.nodeSources.find(p.id);
+          if (sit == raw.nodeSources.end() && an.alias != kNoAlias) sit = raw.nodeSources.find(an.alias);
+          if (sit != raw.nodeSources.end()) {
+            const RawNodeSource& rs = sit->second;
+            (*nodeSources)[n] = NodeSource{rs.sourceId, strs.intern(raw.strings[rs.uri]), rs.callSite};
+          }
+        }
         const bool own = an.alias == kNoAlias && sp.start == rn.span.start && sp.end == rn.span.end;
         const std::vector<u32>* map = own && !rn.rawmap.empty() ? &rn.rawmap : nullptr;
         std::vector<u32> identity;
@@ -262,10 +309,11 @@ struct Inst {
         Cascade::NodeView view{n->kind};
         view.args = &n->args;
         view.role = attrStr(n, ArgK::role);
-        // a paragraph of a figure-box element reads as its caption (T4: the
-        // class's slot role, as the figure constructor tags its own)
-        if (!view.role && n->kind == Kind::para && p.inside &&
-            reg.cls(p.inside).box == ElementClass::Box::Figure)
+        const SlotId nodeSlot = slotOf(n, strs);
+        // a direct paragraph of a figure-box element (or caption slot / transparent
+        // wrapper directly inside it) reads as its caption, without leaking into
+        // nested quote/list/non-caption group blocks
+        if (!view.role && n->kind == Kind::para && (p.directFigure || nodeSlot == SlotId::Caption))
           view.role = captionRole;
         view.cls = attrStr(n, ArgK::class_);
         view.lang = ownStyle.lang;
@@ -278,37 +326,53 @@ struct Inst {
           for (u32 up = p.path; up != ~0u; up = paths[up].up) view.depth += paths[up].kind == (u16)n->kind;
         }
         cascade.fold(ownStyle, np, view, rules ? p.env : 0, delta, rules);
-        // (plan P3-18) its class tokens join the classes in force on its runs
+        // (plan P3-18) its class tokens join the classes in force on its runs and scope
         if (view.cls) ownStyle.classes = mergeClasses(strs, ownStyle.classes, strs.get(view.cls));
         n->style = styles.idOf(ownStyle);
-        if (delta.empty()) {  // its scope: its own delta, no rule
+        if (delta.empty() && !view.cls) {  // its scope: its own delta, no rule
           n->scope = p.scope;
         } else {
           Styling a = styles.get(p.scope);
-          NodeProps unused;
-          cascade.fold(a, unused, view, 0, delta, false);
+          if (!delta.empty()) {
+            NodeProps unused;
+            cascade.fold(a, unused, view, 0, delta, false);
+          }
+          if (view.cls) a.classes = mergeClasses(strs, a.classes, strs.get(view.cls));
           n->scope = styles.idOf(a);
         }
         n->props = propsTable.idOf(np);
         n->kids.reserve(rn.children.size());
         n->cls = reg.classify(n, p.inside, strs);  // membership, once (plan P1-10)
-        descend = true;
-        if (descend)  // reversed, so children pop (and append) in order
-          for (size_t c = rn.children.size(); c-- > 0;) {
-            // a part in a data slot of this node (a code block's margin,
-            // plan P3-01) is beside its content, not in it: it takes the
-            // node's own context, not its computed style
-            const bool beside = dataPart(raw.nodes[rn.children[c]], n->kind);
-            work.push_back({n, rn.children[c], beside ? p.inh : ownStyle, beside ? p.scope : n->scope, p.depth + 1,
-                            n->cls ? n->cls : p.inside,
-                            p.verb || kKinds[(u16)n->kind].body == Body::Code ||
-                                kKinds[(u16)n->kind].body == Body::Text,
-                            beside ? p.props : n->props, beside ? p.env : kidsEnv, path});
-          }
+        const bool isFigureBox = n->cls && reg.cls(n->cls).box == ElementClass::Box::Figure;
+        const bool keepDirectFigure =
+            isFigureBox || (p.directFigure && (levelOf(n->kind) == Level::Transparent || nodeSlot == SlotId::Caption));
+        const size_t avail = std::min(rn.children.size(), budget);
+        budget -= avail;
+        if (avail < rn.children.size()) {
+          const u32 cid = rn.children[avail];
+          const bool beside = dataPart(cid, n->kind);
+          work.push_back({n, cid, beside ? p.inh : ownStyle, beside ? p.scope : n->scope, p.depth + 1,
+                          n->cls ? n->cls : p.inside,
+                          p.verb || kKinds[(u16)n->kind].body == Body::Code || kKinds[(u16)n->kind].body == Body::Text,
+                          beside ? p.props : n->props, beside ? p.env : kidsEnv, path,
+                          beside ? false : keepDirectFigure, true});
+        }
+        for (size_t c = avail; c-- > 0;) {
+          const u32 cid = rn.children[c];
+          // a part in a data slot of this node (a code block's margin,
+          // plan P3-01) is beside its content, not in it: it takes the
+          // node's own context, not its computed style
+          const bool beside = dataPart(cid, n->kind);
+          work.push_back({n, cid, beside ? p.inh : ownStyle, beside ? p.scope : n->scope, p.depth + 1,
+                          n->cls ? n->cls : p.inside,
+                          p.verb || kKinds[(u16)n->kind].body == Body::Code ||
+                              kKinds[(u16)n->kind].body == Body::Text,
+                          beside ? p.props : n->props, beside ? p.env : kidsEnv, path,
+                          beside ? false : keepDirectFigure, false});
+        }
       }
       if (p.parent) p.parent->kids.push_back(n);
       else result = n;
-      (void)descend;
     }
     return result;
   }
@@ -323,70 +387,108 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
   t.root = root;
   if (!raw.ok) return t;
 
-  Inst inst{raw, arena, strs, styles, diags, reg, cascade, props, allowRawHtml, 0, false, {}};
+  std::unordered_map<u32, size_t> declById;
+  std::vector<u32> assignedEpoch(raw.decls.size(), 0);
+  bool hasPositional = false;
+  for (size_t i = 0; i < raw.decls.size(); i++) {
+    const RawDecl& rd = raw.decls[i];
+    if (rd.type && !kDecls[rd.type].hoisted) {
+      hasPositional = true;
+      declById[rd.declId] = i;
+    }
+  }
+  std::vector<bool> deferred(raw.decls.size(), false);
+  if (hasPositional) {
+    for (const RawNode& rn : raw.nodes) {
+      if (rn.kind != Kind::decl_mark) continue;
+      for (const ArgVal& a : rn.args) {
+        if (a.key == ArgK::epoch && a.tag == ArgTag::Num && a.num > 0) {
+          const u32 targetId = (u32)std::clamp(a.num, 0.0, 1073741824.0) - 1;
+          auto it = declById.find(targetId);
+          if (it != declById.end()) deferred[it->second] = true;
+          break;
+        }
+      }
+    }
+  }
+  std::vector<size_t> nonDeferred;
+  for (size_t i = 0; i < raw.decls.size(); i++) {
+    const RawDecl& rd = raw.decls[i];
+    if (rd.type && !kDecls[rd.type].hoisted && !deferred[i]) nonDeferred.push_back(i);
+  }
+  std::stable_sort(nonDeferred.begin(), nonDeferred.end(),
+                   [&](size_t a, size_t b) { return raw.decls[a].flowIndex < raw.decls[b].flowIndex; });
+
+  Inst inst{raw, arena, strs, styles, diags, reg, cascade, props, allowRawHtml, 0, false, {},
+            strs.intern("caption"), &declById, &assignedEpoch, &t.nodeSources};
   inst.budget = std::max<size_t>(kInstMinBudget, kInstPerRawNode * raw.nodes.size());
   // depth selectors (plan P3-01) need each node's ancestors
   inst.depth = cascade.usesDepth();
   for (const RawNode& rn : raw.nodes)
     for (const ArgVal& a : rn.args) inst.depth = inst.depth || a.key == ArgK::matchDepth;
-  // the positional declarations' flow indices, in order (plan P2-15): EMIT k
-  // copies with epoch = how many have a flow index at most k
-  std::vector<u32> positional;
-  for (const RawDecl& rd : raw.decls)
-    if (rd.type && !kDecls[rd.type].hoisted) positional.push_back(rd.flowIndex);
-  std::stable_sort(positional.begin(), positional.end());
+  size_t posCursor = 0;
   u32 emits = 0;
-  // the schedule stack: style deltas (delta nodes) and rules (a $.set: a
-  // styled node with match attributes, plan P3-01), each with the rule env
-  // before it
-  std::vector<std::pair<const SchedItem*, RuleEnvId>> stack;
-  RuleEnvId env = 0;
-  auto refold = [&] {
-    Styling st{};
-    for (const auto& [d, e] : stack)
-      if (!Inst::isRule(raw.nodes[d->a])) inst.applyDelta(st, d->a);
-    return st;
+  // O(1) schedule snapshot stack: style delta, props delta, rule env before push
+  struct SchedSnap {
+    Styling st;
+    NodeProps np;
+    RuleEnvId env;
   };
+  std::vector<SchedSnap> stack;
   Styling cur{};
+  NodeProps curProps{};
+  RuleEnvId env = 0;
   for (const SchedItem& s : raw.sched) {
     switch (s.op) {
-      case Op::STYLE_PUSH:
-        stack.push_back({&s, env});
-        if (Inst::isRule(raw.nodes[s.a])) env = cascade.extend(env, inst.ruleOf(raw.nodes[s.a]));
-        else inst.applyDelta(cur, s.a);
+      case Op::STYLE_PUSH: {
+        stack.push_back({cur, curProps, env});
+        const RawNode& dn = resolveAlias(raw, s.a);
+        if (Inst::isRule(dn)) env = cascade.extend(env, inst.ruleOf(dn));
+        else inst.applyDelta(cur, &curProps, s.a);
         break;
+      }
       case Op::STYLE_POP_TO: {
         u32 h = s.a;
         if (h > stack.size()) {
           diags.add(Sev::Warning, "style-underflow", {}, "STYLE_POP_TO above height");
           h = (u32)stack.size();
         }
-        if (h < stack.size()) env = stack[h].second;
-        stack.resize(h);
-        cur = refold();
+        if (h < stack.size()) {
+          cur = std::move(stack[h].st);
+          curProps = std::move(stack[h].np);
+          env = stack[h].env;
+          stack.resize(h);
+        }
         break;
       }
-      case Op::EMIT:
-        while (inst.epoch < positional.size() && positional[inst.epoch] <= emits) inst.epoch++;
-        root->kids.push_back(inst.copy(s.a, cur, env));
+      case Op::EMIT: {
+        while (posCursor < nonDeferred.size() && raw.decls[nonDeferred[posCursor]].flowIndex <= emits)
+          assignedEpoch[nonDeferred[posCursor++]] = ++inst.epoch;
+        const PropsId curPropsId = props.idOf(curProps);
+        if (ContentNode* emitted = inst.copy(s.a, cur, env, true, curPropsId, true))
+          root->kids.push_back(emitted);
         emits++;
         break;
+      }
       case Op::MAKE_TEXT: case Op::MAKE_NODE: case Op::SPAN: case Op::DIAG: case Op::AT: case Op::RAWMAP:
-      case Op::DECL: 
+      case Op::DECL: case Op::SETTING: case Op::FONT: case Op::TOKEN: case Op::SOURCE:
         break;
     }
   }
+  while (posCursor < nonDeferred.size()) assignedEpoch[nonDeferred[posCursor++]] = ++inst.epoch;
   if (root->kids.empty() && !raw.nodes.empty() && raw.decls.empty())
     diags.add(Sev::Warning, "ops-invalid", {}, "buffer has nodes but no EMIT");
   // declarations (plan P2-05; D-I07: read after the whole buffer decoded,
   // in any order): templates instantiate style-neutral (their styles bind
   // where they are used); a hoisted name's last declaration wins
-  std::vector<std::pair<std::pair<u16, StrRef>, size_t>> last;
-  for (const RawDecl& rd : raw.decls) {
+  std::unordered_map<u64, size_t> last;
+  for (size_t i = 0; i < raw.decls.size(); i++) {
+    const RawDecl& rd = raw.decls[i];
     Decl d;
     d.type = rd.type;
     d.flowIndex = rd.flowIndex;
     d.span = rd.span;
+    d.epoch = assignedEpoch[i];
     for (const ArgVal& a : rd.args) {
       ArgVal v = a;
       if (a.tag == ArgTag::Str) v.ref = strs.intern(raw.strings[a.ref]);
@@ -397,10 +499,12 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
       if (a.key == ArgK::ext) v.name = strs.intern(raw.strings[a.name]);
       d.args.push_back(v);
     }
-    for (u32 id : rd.templates) d.templates.push_back(inst.copy(id, Styling{}, 0, false));
+    for (u32 id : rd.templates) {
+      if (ContentNode* tn = inst.copy(id, Styling{}, 0, false, 0, false)) d.templates.push_back(tn);
+    }
     if (kDecls[d.type].hoisted) {
-      auto it = std::find_if(last.begin(), last.end(),
-                             [&](const auto& e) { return e.first.first == d.type && e.first.second == d.name; });
+      const u64 key = ((u64)d.type << 32) | (u64)d.name;
+      auto it = last.find(key);
       if (it != last.end()) {
         Decl& prev = t.decls[it->second];
         prev.superseded = true;
@@ -409,7 +513,7 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
                       "' declared again: the later declaration wins");
         it->second = t.decls.size();
       } else {
-        last.push_back({{d.type, d.name}, t.decls.size()});
+        last.emplace(key, t.decls.size());
       }
     }
     t.decls.push_back(std::move(d));
@@ -420,7 +524,6 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
   // after the root span: an unwrapped block keeps its span; its wrappers
   // take the cascade at their place (plan P3-01)
   if (normalize(root, arena, strs, diags)) settleMade(root, cascade, props, styles);
-  resolveSoftBreaks(root, arena, strs, styles);  // (plan P4-02) with the paragraph context
   return t;
 }
 

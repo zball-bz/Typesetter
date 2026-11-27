@@ -4,11 +4,11 @@
 
 namespace tsr {
 
-constexpr std::uint8_t OPS_VERSION = 16;
+constexpr std::uint8_t OPS_VERSION = 17;
 constexpr std::uint8_t OPS_MIN_COMPAT = 11;
-constexpr const char* SCHEMA_HASH = "3ee57df8";
-constexpr std::uint16_t KIND_COUNT = 39;
-constexpr std::uint16_t ARGK_COUNT = 112;
+constexpr const char* SCHEMA_HASH = "6c5ef359";
+constexpr std::uint16_t KIND_COUNT = 40;
+constexpr std::uint16_t ARGK_COUNT = 113;
 
 enum class Level : std::uint8_t { Block, Inline, Adaptive, Transparent, Trivia };
 enum class Body : std::uint8_t { None, Inline, Blocks, Items, Code, Position, Rows, Cells, Data, Text };
@@ -69,6 +69,6 @@ struct KindInfo {
 
 extern const KindInfo kKinds[KIND_COUNT];  // indexed by Kind id
 // the version an opcode first appeared in (0 = no such opcode)
-constexpr std::uint8_t kOpSince[] = {0, 6, 6, 6, 6, 6, 6, 7, 8, 8, 9};
+constexpr std::uint8_t kOpSince[] = {0, 6, 6, 6, 6, 6, 6, 7, 8, 8, 9, 17, 17, 17, 17};
 
 }  // namespace tsr

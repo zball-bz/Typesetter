@@ -14,7 +14,7 @@
     "resolved after the normal form with the paragraph's context (plan P4-02: TextRules joinsWithoutSpace)",
     "— a space, or nothing between two joining characters; code and verbatim bodies keep their newlines."
   ],
-  "opsVersion": 16,
+  "opsVersion": 17,
   "minCompat": 11,
   "ops": {
     "MAKE_TEXT": {"id": 1, "since": 6},
@@ -26,7 +26,11 @@
     "DIAG": {"id": 7, "since": 7},
     "AT": {"id": 8, "since": 8},
     "RAWMAP": {"id": 9, "since": 8},
-    "DECL": {"id": 10, "since": 9}
+    "DECL": {"id": 10, "since": 9},
+    "SETTING": {"id": 11, "since": 17},
+    "FONT": {"id": 12, "since": 17},
+    "TOKEN": {"id": 13, "since": 17},
+    "SOURCE": {"id": 14, "since": 17}
   },
   "keys": {
     "label": 0, "level": 1, "ordered": 2, "start": 3, "lang": 4, "body": 5, "role": 6, "cols": 7,
@@ -46,7 +50,7 @@
     "beside": 91, "breakerTolerance": 92, "breakerStretch": 93, "placeFloat": 94,
     "tracks": 95, "rules": 96, "header": 97, "colspan": 98, "rowspan": 99, "valign": 100,
     "measure": 101, "minWidth": 102, "placeWidth": 103, "placeGap": 104, "cont": 105, "textSpace": 106, "overlays": 107,
-    "textWrap": 108, "autospace": 109, "hyphens": 110, "overflowWrap": 111
+    "textWrap": 108, "autospace": 109, "hyphens": 110, "overflowWrap": 111, "epoch": 112
   },
   "kinds": {
     "doc": {"id": 0, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "attrs": {}},
@@ -212,7 +216,9 @@
       "src": {"dom": "str"}}},
     "equations": {"id": 36, "level": "block", "inline": "unsupported", "body": "blocks", "since": 12, "ctor": {}, "attrs": {}},
     "fill": {"id": 37, "level": "inline", "inline": "fill", "body": "none", "since": 12, "ctor": {"nullary": true}, "attrs": {}},
-    "terms": {"$comment": "A description list (plan P3-34; D-L08): its items, each with its term in slot term; `/ term: description` lines.", "id": 38, "level": "block", "inline": "unsupported", "body": "items", "since": 15, "ctor": {}, "attrs": {}}
+    "terms": {"$comment": "A description list (plan P3-34; D-L08): its items, each with its term in slot term; `/ term: description` lines.", "id": 38, "level": "block", "inline": "unsupported", "body": "items", "since": 15, "ctor": {}, "attrs": {}},
+    "decl_mark": {"$comment": "Zero-render positional declaration epoch marker emitted in template body captures (v2 Spec 02/03).", "id": 39, "level": "trivia", "inline": "skip", "body": "none", "since": 17, "attrs": {
+      "epoch": {"dom": "int:0:1073741824", "since": 17}}}
   },
   "universal": {
     "$comment": [
@@ -1139,7 +1145,7 @@
       "field": "idPrefix",
       "dom": "ident",
       "def": "tsr-",
-      "prec": "HostDefault",
+      "prec": "HostOnly",
       "affects": [
         "Paint"
       ]
@@ -1149,7 +1155,7 @@
       "field": "frontMatter",
       "dom": "bool",
       "def": false,
-      "prec": "HostDefault",
+      "prec": "HostOnly",
       "affects": [
         "Compile"
       ]
@@ -1189,7 +1195,7 @@
       "field": "a11yMathLabel",
       "dom": "bool",
       "def": true,
-      "prec": "HostDefault",
+      "prec": "HostOnly",
       "affects": [
         "Paint"
       ]
@@ -1199,7 +1205,7 @@
       "field": "a11yTextLayer",
       "dom": "bool",
       "def": false,
-      "prec": "HostDefault",
+      "prec": "HostOnly",
       "affects": [
         "Paint"
       ]

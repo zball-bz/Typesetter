@@ -32,6 +32,16 @@ class Arena;
 inline void rewriteSoftBreaks(std::string& s, std::vector<u32>& map, u32 rawLen, bool mapped,
                               const std::function<bool(u32)>& join) {
   const u32 n = (u32)s.size();
+  if (n == 0) {
+    if (!mapped) return;
+    const u32 end = (map.size() >= 2 && map[map.size() - 2] == 0) ? map.back() : rawLen;
+    map.clear();
+    if (end > 0) {
+      map.push_back(0);
+      map.push_back(end);
+    }
+    return;
+  }
   // each cooked byte's raw offset, and the end
   std::vector<u32> raw(n);
   u32 end = rawLen;
@@ -42,9 +52,9 @@ inline void rewriteSoftBreaks(std::string& s, std::vector<u32>& map, u32 rawLen,
       size_t b = 0;
       for (u32 k = 0; k < n; k++) {
         while (b + 2 < map.size() && map[b + 2] <= k) b += 2;
-        raw[k] = map[b + 1] + (k - map[b]);
+        raw[k] = k < map[b] ? k : map[b + 1] + (k - map[b]);
       }
-      end = map[map.size() - 2] == n ? map.back() : raw[n - 1] + 1;
+      end = (map.size() >= 2 && map[map.size() - 2] == n) ? map.back() : raw[n - 1] + 1;
     }
   }
   std::string out;
@@ -53,6 +63,14 @@ inline void rewriteSoftBreaks(std::string& s, std::vector<u32>& map, u32 rawLen,
   outRaw.reserve(n);
   u32 nth = 0;
   for (u32 k = 0; k < n; k++) {
+    if (s[k] == '\r' && k + 1 < n && s[k + 1] == '\n') {
+      if (!join(nth++)) {
+        out += ' ';
+        if (mapped) outRaw.push_back(raw[k]);
+      }
+      k++;
+      continue;
+    }
     if (s[k] != '\n') {
       out += s[k];
       if (mapped) outRaw.push_back(raw[k]);

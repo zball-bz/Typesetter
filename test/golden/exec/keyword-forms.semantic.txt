@@ -6,6 +6,6 @@
 <li>beta</li>
 <li>gamma</li>
 </ul>
-<p data-pid="3" data-s="258" data-e="298"> Step 1.  Step 2.  Step 3. </p>
+<p data-pid="3" data-s="258" data-e="298"> Step 1. Step 2. Step 3. </p>
 <p data-pid="4" data-s="300" data-e="346">Inline loop: alpha, beta, gamma,  done.</p>
 </div>

@@ -85,8 +85,10 @@ struct Index {
 
 // target "a, b" → its keys, trimmed (a group reference)
 std::vector<std::string> splitKeys(std::string_view target);
-// the text of a subtree, comments skipped
-void excerptInto(const ContentNode* n, const Interner& strs, std::string& out);
+// the text of a subtree, comments (and optionally synthetic site prefixes) skipped
+void excerptInto(const ContentNode* n, const Interner& strs, std::string& out, bool skipSynthetic = false);
+// refresh Instance/Row text excerpts after SoftBreak and release live tree pointers
+void refreshExcerpts(Index& ix, const Registry& reg, const Interner& strs);
 
 void locate(const ContentNode* root, const Registry& reg, Counters& counters, const Interner& strs,
             Index& ix, DiagSink& diags);

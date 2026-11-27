@@ -1,4 +1,7 @@
 #include "index.h"
+
+#include <algorithm>
+
 #include "../math/env.h"
 
 namespace tsr {
@@ -39,8 +42,9 @@ std::vector<std::string> splitKeys(std::string_view target) {
   return keys;
 }
 
-void excerptInto(const ContentNode* n, const Interner& strs, std::string& out) {
-  if (n->kind == Kind::comment) return;
+void excerptInto(const ContentNode* n, const Interner& strs, std::string& out, bool skipSynthetic) {
+  if (!n || n->kind == Kind::comment) return;
+  if (skipSynthetic && n->synthetic) return;
   // a formula is its source (plan P2-15, interim: TOC and reference text
   // keep it; structured excerpts that clone it are T3's)
   if (n->kind == Kind::mathinline || n->kind == Kind::mathblock) {
@@ -51,7 +55,7 @@ void excerptInto(const ContentNode* n, const Interner& strs, std::string& out) {
     out += strs.get(n->str);
     return;
   }
-  for (const ContentNode* k : n->kids) excerptInto(k, strs, out);
+  for (const ContentNode* k : n->kids) excerptInto(k, strs, out, skipSynthetic);
 }
 
 namespace {
@@ -177,9 +181,11 @@ struct Locator {
       ix.flow(C.flow->name).push_back(id);
     }
     // a table row: keyed by its row-key argument (a citation key: the first
-    // row of a key wins), else by its label
+    // row of a key wins), else by FromArg label, else by User label or title (dterm-item)
     std::string key = C.rowKeyed ? std::string(strs.get(attrStr(n, C.rowKey)))
-                      : C.labels == ElementClass::Labels::FromArg ? in.label : std::string();
+                      : C.labels == ElementClass::Labels::FromArg ? in.label
+                      : C.labels == ElementClass::Labels::User    ? (!in.label.empty() ? in.label : in.title)
+                                                                  : std::string();
     if (!C.table.empty() && !key.empty() && !(C.rowKeyed && !C.multi && ix.row(C.table, key))) {
       Row r;
       r.table = C.table;
@@ -189,7 +195,10 @@ struct Locator {
       r.span = n->span;
       r.inst = id;
       r.title = in.title;
-      for (const ContentNode* k : n->kids) excerptInto(k, strs, r.bodyText);
+      for (const ContentNode* k : n->kids) {
+        if (C.title == ElementClass::Title::Part && slotOf(k, strs) == C.titlePart) continue;
+        excerptInto(k, strs, r.bodyText);
+      }
       ix.rowOf.emplace(C.table + '\0' + key, (u32)ix.rows.size());  // (a multi table: its first)
       ix.rows.push_back(std::move(r));
     }
@@ -273,6 +282,31 @@ struct Binder {
   Index& ix;
   DiagSink& diags;
   std::vector<u32> encl;
+  struct PendingRow {
+    u32 rowIdx;
+    u32 scope;
+  };
+  std::vector<PendingRow> pendingRows;
+  std::unordered_set<u64> visitedRows;
+
+  bool isCiteableRowNode(const ContentNode* n) const {
+    if (!n->cls) return false;
+    const ElementClass& C = reg.cls(n->cls);
+    if (C.table.empty()) return false;
+    const CollectorDef* T = reg.tableOwner(C.table);
+    return T && T->citeable;
+  }
+
+  void queueRow(std::string_view table, std::string_view key, u32 scope) {
+    std::string tk(table);
+    tk += '\0';
+    tk += key;
+    auto rit = ix.rowOf.find(tk);
+    if (rit == ix.rowOf.end()) return;
+    const u32 rowIdx = rit->second;
+    const u64 seenKey = ((u64)rowIdx << 32) | (u64)scope;
+    if (visitedRows.insert(seenKey).second) pendingRows.push_back({rowIdx, scope});
+  }
 
   // another marker of a flow item (a named note's): an occurrence, anchored
   // by the item's marker alias and its place among them
@@ -294,13 +328,16 @@ struct Binder {
   }
 
   void visit(const ContentNode* n) {
+    if (isCiteableRowNode(n)) return;  // uncited bibentry rows are skipped until cited
     if (n->kind == Kind::ref) {
       std::string target(strs.get(attrStr(n, ArgK::target)));
       if (!ix.labels.count(target)) {
         for (const std::string& k : splitKeys(target))
           for (const CollectorDef& c : reg.collectors)
             if (c.citeable && ix.row(c.table, k)) {
-              counters.keyed(c.rowCounter, k, keyedScope(reg, ix, c.rowCounter, encl));
+              const u32 sc = keyedScope(reg, ix, c.rowCounter, encl);
+              counters.keyed(c.rowCounter, k, sc);
+              queueRow(c.table, k, sc);
               break;
             }
       } else if (strs.get(attrStr(n, ArgK::form)) == "marker") {
@@ -313,6 +350,24 @@ struct Binder {
     for (const ContentNode* k : n->kids) visit(k);
     if (in != ix.instOf.end()) encl.pop_back();
   }
+
+  void flushCitedRows() {
+    while (!pendingRows.empty()) {
+      PendingRow pr = pendingRows.back();
+      pendingRows.pop_back();
+      const Row& r = ix.rows[pr.rowIdx];
+      if (!r.node) continue;
+      std::vector<u32> savedEncl = std::move(encl);
+      encl.clear();
+      if (pr.scope != kDocScope && pr.scope < ix.instances.size()) {
+        for (u32 a = pr.scope; a != kNoInst; a = ix.instances[a].parent) encl.push_back(a);
+        std::reverse(encl.begin(), encl.end());
+      }
+      if (r.inst != kNoInst) encl.push_back(r.inst);
+      for (const ContentNode* k : r.node->kids) visit(k);
+      encl = std::move(savedEncl);
+    }
+  }
 };
 
 }  // namespace
@@ -320,8 +375,42 @@ struct Binder {
 void bind(const ContentNode* root, const Registry& reg, Counters& counters, const Interner& strs, Index& ix,
           DiagSink& diags) {
   if (!root) return;
-  Binder b{reg, counters, strs, ix, diags, {}};
+  Binder b{reg, counters, strs, ix, diags, {}, {}, {}};
   b.visit(root);
+  b.flushCitedRows();
+}
+
+void refreshExcerpts(Index& ix, const Registry& reg, const Interner& strs) {
+  for (Instance& in : ix.instances) {
+    if (in.node) {
+      const ElementClass& C = reg.cls(in.cls);
+      if (C.title == ElementClass::Title::Text || C.title == ElementClass::Title::Part) {
+        const ContentNode* src = C.title == ElementClass::Title::Part ? in.titleNode : in.node;
+        if (src) {
+          in.title.clear();
+          excerptInto(src, strs, in.title, /*skipSynthetic=*/true);
+        }
+      }
+    }
+    in.node = nullptr;
+    in.titleNode = nullptr;
+  }
+  for (Row& r : ix.rows) {
+    if (r.inst < ix.instances.size()) r.title = ix.instances[r.inst].title;
+    if (r.node) {
+      const ElementClass* C = r.inst < ix.instances.size() ? &reg.cls(ix.instances[r.inst].cls) : nullptr;
+      r.bodyText.clear();
+      for (const ContentNode* k : r.node->kids) {
+        if (C && C->title == ElementClass::Title::Part && slotOf(k, strs) == C->titlePart) continue;
+        excerptInto(k, strs, r.bodyText, /*skipSynthetic=*/true);
+      }
+    }
+    r.node = nullptr;
+  }
+  ix.instOf.clear();
+  ix.refused.clear();
+  ix.collectAt.clear();
+  ix.occurrenceOf.clear();
 }
 
 std::string dumpIndex(const Index& ix, const Registry& reg) {

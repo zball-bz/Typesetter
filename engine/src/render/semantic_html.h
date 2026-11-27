@@ -40,7 +40,8 @@ struct SemanticMath {
 std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& styles,
                            const ResourceTable* rt = nullptr, const Registry* reg = nullptr,
                            const Cascade* cascade = nullptr, const NodePropsTable* props = nullptr,
-                           const SemanticMath& math = {}, PaintStyleSheet* css = nullptr);
+                           const SemanticMath& math = {}, PaintStyleSheet* css = nullptr,
+                           const std::vector<std::pair<std::string, std::string>>* tokens = nullptr);
 
 // (plan P3-06; design T7 ops.fragment) a preview: the content of the element
 // a label identifies on the semantic page — a list item's when the label is

@@ -35,7 +35,7 @@ doc @[56,616) [base]
       text @[262,264) [base] str="10"
       text @[264,265) [base] str="."
       text @[265,266) [base] str=" "
-    text @[268,281) [base] str=" Outside, n is " raw=0:0,1:0,15:13
+    text @[268,281) [base] str="Outside, n is " raw=0:0,14:13
     text @[282,284) [base] str="1"
     text @[284,285) [base] str="."
   para @[287,346) [base]
@@ -45,7 +45,7 @@ doc @[56,616) [base]
         text @[339,344) [base] str="Row "
         text @[339,344) [base] str="1"
       text @[344,345) [base] str=" "
-      text @[313,314) [base] str=" "
+      text @[313,314) [base] str="" raw=0:1
       seq @[339,344) [base]
         text @[339,344) [base] str="Row "
         text @[339,344) [base] str="2"

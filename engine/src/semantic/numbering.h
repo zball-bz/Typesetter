@@ -19,13 +19,14 @@
 namespace tsr {
 
 // a formatted number in a pattern ("" = 1.1)
-std::string formatNumber(std::string_view pattern, const std::vector<int>& comps, const Registry& reg);
+std::string formatNumber(std::string_view pattern, const std::vector<int>& comps, const Registry& reg,
+                         bool* overflow = nullptr);
 
 constexpr u32 kDocScope = ~0u;  // a keyed counter's document-wide scope
 
 class Counters {
  public:
-  explicit Counters(const Registry& reg);
+  explicit Counters(const Registry& reg, DiagSink* diags = nullptr);
   // steps counter c (at `level` for a by-level counter); the formatted number
   std::string step(u16 c, int level);
   // the level a node steps a by-level counter at (clamped into 1..depth)
@@ -35,6 +36,7 @@ class Counters {
   // refsection, counts its citations afresh; kDocScope: the document)
   int keyed(u16 c, const std::string& key, u32 scope = kDocScope);
   int keyedIfSeen(u16 c, const std::string& key, u32 scope = kDocScope) const;
+  int keyedIfSeenAnyScope(u16 c, const std::string& key) const;
   const std::vector<std::string>& keyOrder(u16 c, u32 scope = kDocScope) const;
   u16 counterNamed(std::string_view name) const;
 
@@ -67,10 +69,14 @@ class Counters {
     std::unordered_map<std::string, int> ord;
     std::vector<std::string> order;
   };
-  std::string format(u16 c) const;
-  std::string formatComps(u16 c, const std::vector<int>& comps) const;
+  std::string format(u16 c, bool* overflow = nullptr) const;
+  std::string formatComps(u16 c, const std::vector<int>& comps, int depth = 0, bool* overflow = nullptr) const;
   void restartWithin(u16 c, int level);
+  void restartWithinImpl(u16 c, int level, std::vector<u8>& visited);
+  std::vector<std::pair<u16, std::vector<int>>> groupsImpl(u16 c, int depth) const;
   const Registry& reg_;
+  DiagSink* diags_ = nullptr;
+  bool overflowReported_ = false;
   std::vector<std::vector<int>> v_;
   std::vector<std::string> pattern_;  // the current pattern of each counter
   std::vector<Supplement> sup_;

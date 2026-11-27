@@ -15,6 +15,8 @@
 namespace tsr {
 
 struct RawOps;
+struct Decl;
+class Interner;
 
 struct LocalePack {
   std::string lang;
@@ -24,6 +26,8 @@ struct LocalePack {
 
 // the built-in packs (engine/data/locale), parsed once
 const std::vector<LocalePack>& builtinLocalePacks();
+// canonical BCP-47 case (lang lower, Script title, REGION upper, '-' separator)
+std::string canonicalLocale(std::string_view tag);
 // a tag's likely subtags: "zh-TW" → "zh-Hant-TW"; an unknown tag as written
 // (canonical case, '_' as '-')
 std::string maximizeLocale(std::string_view tag);
@@ -32,8 +36,8 @@ std::vector<std::string> localeChain(std::string_view tag);
 // the built-in pack a tag reads first (its chain's first that has one; the
 // root's: "en")
 std::string localePackFor(std::string_view lang);
-// whether a language's words hyphenate (par.hyphenate: auto)
-bool localeHyphenates(std::string_view lang);
+// whether a language's words hyphenate (par.hyphenate: auto), including $.locale overrides
+bool localeHyphenates(std::string_view lang, const std::vector<Decl>* decls = nullptr, const Interner* strs = nullptr);
 
 // (D-T06) the language of a document's text, deterministically: kana make
 // it ja, hangul ko, Han zh-Hans or zh-Hant by the characters only one of the

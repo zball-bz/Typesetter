@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <unordered_map>
 
 #include "semantic_data.gen.h"
 
@@ -73,7 +74,7 @@ bool knownField(std::string_view section, std::string_view f) {
                                                   "flow",   "table", "row-key", "box",       "html",
                                                   "display", "marker", "refers-to", "preview", "multi"};
   static constexpr std::string_view kCounters[] = {"shape", "level-arg", "depth", "gap", "keyed", "within", "pattern", "start", "scope"};
-  static constexpr std::string_view kCollectors[] = {"query", "like", "context", "wrap", "entry", "empty", "rows", "cite", "head"};
+  static constexpr std::string_view kCollectors[] = {"query", "like", "context", "wrap", "entry", "empty", "rows", "cite", "head", "compress"};
   static constexpr std::string_view kSystems[] = {"symbols", "mode", "weights"};
   static constexpr std::string_view kHtml[] = {"element", "inline", "projection", "slots", "aria", "typeset", "like"};
   auto in = [&](const auto& xs) {
@@ -208,6 +209,8 @@ struct Conv {
       case Kind::note:
         // design T3 Templates rule 2: nothing counted, collected or flowing
         return err = std::string("a template may not contain ") + kindName(n.kind), false;
+      case Kind::decl_mark:
+        return true;
       case Kind::doc: case Kind::para: case Kind::heading: case Kind::list: case Kind::item:
       case Kind::quote: case Kind::codeblock: case Kind::rule: case Kind::group: case Kind::table:
       case Kind::trow: case Kind::tcell: case Kind::term: case Kind::mathblock: case Kind::error:
@@ -339,9 +342,7 @@ const JsonValue& builtinRows() {
 }
 
 bool load(const JsonValue& rows, std::unique_ptr<Registry>& out, std::string& err) {
-  std::string text;
-  jsonDump(text, rows);
-  out = Registry::fromJson(text, err);
+  out = Registry::fromJsonValue(rows, err);
   return out != nullptr;
 }
 
@@ -354,10 +355,11 @@ Built build(std::string_view base, const std::vector<Patch>& patches) {
     rd.parse(base, rows);
   }
   auto apply = [&](JsonValue& r, const Patch& p) {
-    // (D-S05) a patch that numbers a class, or gives it sites, shows its
-    // numbers unless it says display: false (the built-in heading row hides
-    // them)
-    if (std::string_view(p.section) == "classes" && (p.row.get("numbering") || p.row.get("sites")) &&
+    // (D-S05) a patch that numbers a class (other than numbering: "never"), or
+    // gives it sites, shows its numbers unless it says display: false
+    const JsonValue* nb = p.row.get("numbering");
+    const bool isNever = nb && nb->t == JsonValue::T::Str && nb->str == "never";
+    if (std::string_view(p.section) == "classes" && ((nb && !isNever) || p.row.get("sites")) &&
         !p.row.get("display")) {
       JsonValue row = p.row;
       JsonValue t;
@@ -439,14 +441,23 @@ std::shared_ptr<const Registry> declaredRegistry(const RawOps& raw, const Ingest
       if (a.key == ArgK::name && a.tag == ArgTag::Str) return raw.strings[a.ref];
     return std::string_view();
   };
+  std::unordered_map<std::string, size_t> lastDecl;
+  for (size_t i = 0; i < raw.decls.size(); i++) {
+    const RawDecl& d = raw.decls[i];
+    if (d.type >= DECL_COUNT || !sectionOf(kDecls[d.type].name)) continue;
+    std::string k = std::to_string(d.type);
+    k += '\0';
+    k += nameOf(d);
+    lastDecl[std::move(k)] = i;
+  }
   for (size_t i = 0; i < raw.decls.size(); i++) {
     const RawDecl& d = raw.decls[i];
     const char* section = d.type < DECL_COUNT ? sectionOf(kDecls[d.type].name) : nullptr;
     if (!section) continue;
-    bool superseded = false;
-    for (size_t j = i + 1; j < raw.decls.size() && !superseded; j++)
-      superseded = raw.decls[j].type == d.type && nameOf(raw.decls[j]) == nameOf(d);
-    if (superseded) continue;
+    std::string k = std::to_string(d.type);
+    k += '\0';
+    k += nameOf(d);
+    if (lastDecl[k] != i) continue;
     Patch p{section, {}, {}, d.span, false, kDecls[d.type].name};
     std::string err;
     if (!declRow(raw, d, p, err)) {
@@ -524,28 +535,29 @@ std::shared_ptr<const Registry> declaredRegistry(const RawOps& raw, const Ingest
 
 void checkDeclarations(const RawOps& raw, const ContentTree& tree, const Registry& reg, const Interner& strs,
                        DiagSink& diags) {
-  // decl-after-use: the first instance of a declared class before its declaration
-  std::vector<std::pair<ClassId, Span>> declared;
+  // decl-after-use: the first instance of an active declared class before its final declaration
+  std::unordered_map<ClassId, Span> activeDeclared;
   for (const RawDecl& d : raw.decls) {
     if (d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "element" || d.span.empty()) continue;
     for (const ArgVal& a : d.args)
       if (a.key == ArgK::name && a.tag == ArgTag::Str)
-        if (ClassId c = reg.classNamed(raw.strings[a.ref])) declared.push_back({c, d.span});
+        if (ClassId c = reg.classNamed(raw.strings[a.ref])) activeDeclared[c] = d.span;
   }
-  if (!declared.empty() && tree.root) {
+  if (!activeDeclared.empty() && tree.root) {
     std::vector<const ContentNode*> work{tree.root};
-    std::vector<bool> said(declared.size());
+    std::unordered_map<ClassId, bool> said;
     while (!work.empty()) {
       const ContentNode* n = work.back();
       work.pop_back();
-      if (n->cls && !n->span.empty())
-        for (size_t i = 0; i < declared.size(); i++)
-          if (!said[i] && declared[i].first == n->cls && n->span.end <= declared[i].second.start) {
-            said[i] = true;
-            diags.add(Sev::Info, "decl-after-use", n->span,
-                      "a " + reg.cls(n->cls).name + " before its declaration (declarations are hoisted)");
-          }
-      for (const ContentNode* k : n->kids) work.push_back(k);
+      if (n->cls && !n->span.empty()) {
+        auto it = activeDeclared.find(n->cls);
+        if (it != activeDeclared.end() && !said[n->cls] && n->span.end <= it->second.start) {
+          said[n->cls] = true;
+          diags.add(Sev::Info, "decl-after-use", n->span,
+                    "a " + reg.cls(n->cls).name + " before its declaration (declarations are hoisted)");
+        }
+      }
+      for (size_t k = n->kids.size(); k-- > 0;) work.push_back(n->kids[k]);
     }
   }
   (void)strs;
