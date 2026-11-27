@@ -696,7 +696,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
       const Box& b = flow[qlist[q]];
       i64 fInsH = 0;
       for (u32 gi : b.groups) fInsH += groupTotalH(groups[gi]);
-      const i64 needSkip = sheetIns.empty() && fInsH > 0 ? insSkip : 0;
+      const i64 needSkip = sheetIns.empty() && !b.groups.empty() ? insSkip : 0;
       if (q > 0 && cursor + b.h() + sheetInsH + fInsH + needSkip > H) break;
       emitBox(pg, b, cursor + pg.top - b.top, false);
       cursor += b.h();
@@ -751,12 +751,15 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     }
     {
       i64 carriedFloatsH = 0, carriedFloatInsH = 0;
+      bool hasCarriedFloatNotes = false;
       for (size_t c : carried) {
         carriedFloatsH += flow[c].h();
+        if (!flow[c].groups.empty()) hasCarriedFloatNotes = true;
         for (u32 gi : flow[c].groups) carriedFloatInsH += groupTotalH(groups[gi]);
       }
       for (size_t c : carriedBottom) {
         carriedFloatsH += flow[c].h();
+        if (!flow[c].groups.empty()) hasCarriedFloatNotes = true;
         for (u32 gi : flow[c].groups) carriedFloatInsH += groupTotalH(groups[gi]);
       }
       // Flush pending older footnote continuations before placing carried floats that cannot
@@ -769,7 +772,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
           continue;
         }
       }
-      const i64 carriedNeedH = carriedFloatsH + carriedFloatInsH + (carriedFloatInsH > 0 ? insSkip : 0);
+      const i64 carriedNeedH = carriedFloatsH + carriedFloatInsH + (hasCarriedFloatNotes ? insSkip : 0);
       if (carriedNeedH > H) {
         if (!carriedInserts.empty()) {
           drainCarriedInsertsSheet();

@@ -7155,6 +7155,31 @@ static void unitPhase3B(const fs::path& root) {
             if (bd.lo == 2) zNotePage = (int)pi;
           }
         CHECK(zFlPage == 0 && zNotePage == 0);
+
+        // Carried float with h=95 + zero-height note + skip=10 on H=100 routes through carriedNeedH > H
+        // so the float and its note stay on the same sheet.
+        LayoutResult lr5;
+        ParaFrame pf5;
+        pf5.insertRefs = {50};
+        Fragment f5 = frag(0, 95, PenTier::Normal, kPagedMovable);
+        f5.insertRef0 = 0;
+        f5.insertRefN = 1;
+        Fragment n5 = frag(500, 0, PenTier::Normal, kPagedInsert);
+        n5.insertId = 50;
+        pf5.lines = {f5, n5};
+        lr5.paras.push_back(std::move(pf5));
+        DiagSink ds5;
+        PageSpec ps5;
+        ps5.h = 100;
+        ps5.footnoteSkip = 10;
+        const PageResult pr5 = paginate(lr5, ps5, &ds5);
+        int f5Page = -1, n5Page = -1;
+        for (size_t pi = 0; pi < pr5.pages.size(); pi++)
+          for (const PageBand& bd : pr5.pages[pi].bands) {
+            if (bd.lo == 0) f5Page = (int)pi;
+            if (bd.lo == 1) n5Page = (int)pi;
+          }
+        CHECK(f5Page >= 0 && f5Page == n5Page && hasDiagCode(ds5, "footnote-overflow"));
       }
 
       // (i) Repeated {section} and >4096-byte section titles preserve both {page} and {pages}
