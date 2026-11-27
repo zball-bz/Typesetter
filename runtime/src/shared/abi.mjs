@@ -55,15 +55,44 @@ export function compiledOf(M, doc, { eager = false } = {}) {
   return { program, js, frontMatter };
 }
 
+// Compile a standalone .tsm template module safely, materializing JS before
+// freeing the transient Doc handle so compiledOf lazy accessors never UAF.
+export function compileTemplateWithWasm(M, session, tplSource) {
+  const tdoc = M._tsr_doc_new();
+  if (!tdoc) throw new Error('wasm allocation failed for template doc');
+  try {
+    M._tsr2_doc_attach(tdoc, session);
+    const tCfg = M.stringToNewUTF8(JSON.stringify({ exec: { trust: 'trusted' } }));
+    if (tCfg) {
+      try { M._tsr2_set_config(tdoc, tCfg); } finally { M._free(tCfg); }
+    }
+    const p = M.stringToNewUTF8(String(tplSource));
+    if (!p) throw new Error('wasm allocation failed for template source');
+    try {
+      M._tsr_compile(tdoc, p);
+      return compiledOf(M, tdoc, { eager: true });
+    } finally {
+      M._free(p);
+    }
+  } finally {
+    try { M._tsr_doc_free(tdoc); } catch {}
+  }
+}
+
 // The fragment parser a host gives the executor (plan P2-13: opts.parse):
 // a tsr2_fragments request → its answer, one crossing each way.
 export function fragmentsOf(M) {
   return (req) => {
-    const p = M._malloc(req.length);
-    M.HEAPU8.set(req, p);
-    const r = M._tsr2_fragments(p, req.length);
-    M._free(p);
-    const len = new DataView(M.HEAPU8.buffer).getUint32(r, true);
-    return M.HEAPU8.slice(r + 4, r + 4 + len);
+    const n = req.length || 1;
+    const p = M._malloc(n);
+    if (!p) throw new Error(`wasm allocation failed (${n} bytes)`);
+    try {
+      if (req.length) M.HEAPU8.set(req, p);
+      const r = M._tsr2_fragments(p, req.length);
+      const len = new DataView(M.HEAPU8.buffer).getUint32(r, true);
+      return M.HEAPU8.slice(r + 4, r + 4 + len);
+    } finally {
+      M._free(p);
+    }
   };
 }

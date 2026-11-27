@@ -19,6 +19,7 @@ import { CONTRACT_CSS } from '../shared/contract.gen.mjs';
 import { THEME_CSS } from '../shared/theme.gen.mjs';
 import { contentBlocksFromRange, contentTextFromRange, installCopy } from './copy.mjs';
 import { settingsFromOptions, settingOf } from '../shared/settings.gen.mjs';
+import { validFontFamily, validFontUrl, safeFontWeight, safeFontStyle } from '../shared/fonts-tokens.mjs';
 import { refPreview } from './behaviors/ref-preview.mjs';
 import { print } from './behaviors/print.mjs';
 import { textLayer } from './behaviors/text-layer.mjs';
@@ -100,28 +101,18 @@ export { THEME_CSS };
 export const TSR_MATH_FONT_URL = new URL(`../../../${MATH_FONT.file}`, import.meta.url).href;
 const MATH_FONT_FACE = { family: MATH_FONT.family, src: TSR_MATH_FONT_URL, role: MATH_FONT.role };
 
-const SAFE_FONT_WEIGHT_RE = /^(?:normal|bold|[1-9]\d{2}(?:\s+[1-9]\d{2})?)$/;
-const SAFE_FONT_STYLE_RE = /^(?:normal|italic|oblique(?:\s+-?\d+(?:\.\d+)?deg)?)$/;
-const safeFontWeight = (v) => {
-  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
-  return SAFE_FONT_WEIGHT_RE.test(s) ? s : 'normal';
-};
-const safeFontStyle = (v) => {
-  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
-  return SAFE_FONT_STYLE_RE.test(s) ? s : 'normal';
-};
-
 // Declared webfonts (pages-design.md §1): one @font-face per entry on the
 // paint side; the worker loads the same files into its own FontFaceSet so
 // measurement never sees a fallback the paint doesn't.
 const injectedFonts = new Set();
 function ensureFontFaces(fonts) {
   for (const f of fonts ?? []) {
-    const src = f?.src ? String(f.src) : '';
+    const src = f?.src ? String(f.src).trim() : '';
+    if (!f?.family || !src || !validFontFamily(f.family) || !validFontUrl(src)) continue;
     const weight = safeFontWeight(f?.weight);
     const fontStyle = safeFontStyle(f?.style);
-    const key = `${f?.family ?? ''}|${weight}|${fontStyle}|${src}`;
-    if (!f?.family || !src || injectedFonts.has(key)) continue;
+    const key = `${f.family}|${weight}|${fontStyle}|${src}`;
+    if (injectedFonts.has(key)) continue;
     injectedFonts.add(key);
     const style = document.createElement('style');
     style.dataset.tsrFont = f.family;
@@ -137,7 +128,7 @@ function ensureFontFaces(fonts) {
 // Bound wait so the first typeset paint uses the same faces the engine
 // measured with (glyph ink only — geometry is engine-owned either way).
 function settleFonts(fonts) {
-  const loads = (fonts ?? []).map((f) =>
+  const loads = (fonts ?? []).filter((f) => f?.family && validFontFamily(f.family)).map((f) =>
     document.fonts.load(`${safeFontStyle(f?.style)} ${safeFontWeight(f?.weight)} 16px ${JSON.stringify(f.family)}`)
       .catch(() => {}));
   if (!loads.length) return Promise.resolve();

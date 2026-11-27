@@ -238,7 +238,8 @@ static const char* execDiagCode(std::string_view code) {
                                        "labels-import", "use-module", "exec-nondeterministic",
                                        "style-underflow", "use-cycle", "unsafe-script",
                                        "duplicate-body", "template-position", "template-invalid",
-                                       "template-load", "template-host", "token-invalid"};
+                                       "template-load", "template-host", "token-invalid",
+                                       "export-not-template"};
   for (const char* c : kCodes)
     if (code == c) return c;
   return "script-diag";

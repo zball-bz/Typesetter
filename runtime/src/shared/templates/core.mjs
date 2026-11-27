@@ -163,8 +163,8 @@ export function parseFrontMatter(text) {
     tokens.push({ indent, text: clean.slice(indent) });
   }
   let idx = 0;
-  function parseBlock(minIndent) {
-    if (idx >= tokens.length) return Object.create(null);
+  function parseBlock(minIndent, depth = 0) {
+    if (idx >= tokens.length || depth >= MAX_PURE_DEPTH) return Object.create(null);
     if (tokens[idx].text.startsWith('- ') || tokens[idx].text === '-') {
       const arr = [];
       const base = tokens[idx].indent;
@@ -178,9 +178,9 @@ export function parseFrontMatter(text) {
             const obj = Object.create(null);
             const k = rest.slice(0, ci).trim();
             const vStr = rest.slice(ci + 1).trim();
-            if (isSafeKey(k)) obj[k] = vStr ? parseScalar(vStr) : (idx < tokens.length && tokens[idx].indent > base ? parseBlock(base + 1) : null);
+            if (isSafeKey(k)) obj[k] = vStr ? parseScalar(vStr) : (idx < tokens.length && tokens[idx].indent > base ? parseBlock(base + 1, depth + 1) : null);
             while (idx < tokens.length && tokens[idx].indent > base && !tokens[idx].text.startsWith('- ')) {
-              const sub = parseBlock(tokens[idx].indent);
+              const sub = parseBlock(tokens[idx].indent, depth + 1);
               if (sub && typeof sub === 'object' && !Array.isArray(sub)) Object.assign(obj, sub);
               else break;
             }
@@ -189,7 +189,7 @@ export function parseFrontMatter(text) {
             arr.push(parseScalar(rest));
           }
         } else if (idx < tokens.length && tokens[idx].indent > base) {
-          arr.push(parseBlock(tokens[idx].indent));
+          arr.push(parseBlock(tokens[idx].indent, depth + 1));
         } else {
           arr.push(null);
         }
@@ -209,7 +209,7 @@ export function parseFrontMatter(text) {
       idx++;
       if (!isSafeKey(key)) continue;
       if (valStr !== '') obj[key] = parseScalar(valStr);
-      else if (idx < tokens.length && tokens[idx].indent > base) obj[key] = parseBlock(tokens[idx].indent);
+      else if (idx < tokens.length && tokens[idx].indent > base) obj[key] = parseBlock(tokens[idx].indent, depth + 1);
       else obj[key] = null;
     }
     return obj;

@@ -14,6 +14,7 @@ import {
   counterRow, elementRow, collectorRow,
 } from './stdlib-pure.mjs';
 import { BODY_NODE, defineTemplate, definePackage } from './templates/core.mjs';
+import { validCssTokenName, validCssTokenValue } from './fonts-tokens.mjs';
 
 export {
   NULLARY, CONTENT, styleAttrs, isStyleKey, matchAttrs, ruleAttrs,
@@ -622,7 +623,11 @@ export function createStd(host) {
     try {
       return wrapUseExports(await host.use(spec, opts));
     } catch (e) {
-      ob.diag(1, 'use-module', `#use(${JSON.stringify(String(spec))}): ${e?.message ?? e}`, at.s, at.e);
+      if (e?.code !== 'use-cycle') {
+        const isSafeErr = e?.code === 'unsafe-script';
+        ob.diag(isSafeErr ? 2 : 1, isSafeErr ? 'unsafe-script' : 'use-module',
+                `#use(${JSON.stringify(String(spec))}): ${e?.message ?? e}`, at.s, at.e);
+      }
       return wrapUseExports(null);
     }
   }, 'name', { value: 'use' });
@@ -904,12 +909,11 @@ export function createStd(host) {
     token(name, value) {
       const k = String(name ?? '');
       const v = String(value ?? '').trim();
-      if (!/^--tsr-[a-z0-9-]+$/.test(k)) {
+      if (!validCssTokenName(k)) {
         diag(1, 'token-invalid', `$.token: invalid token name '${k}' (must match --tsr-[a-z0-9-]+)`);
         return;
       }
-      if (!v || /[\x00-\x1f\x7f;{}@\\]/.test(v) || v.includes('/*') || v.includes('*/') ||
-          /(?:url|expression)\s*\(/i.test(v)) {
+      if (!validCssTokenValue(v)) {
         diag(1, 'token-invalid', `$.token: unsafe CSS token value for '${k}'`);
         return;
       }

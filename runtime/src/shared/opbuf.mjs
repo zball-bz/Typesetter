@@ -1,6 +1,7 @@
 // Op buffer writer + shadow nodes (document-model §4) using zero-boxing
 // growable Uint8Array + DataView and module-level TextEncoder.encodeInto.
 import { OP, OPS_MIN_COMPAT, ARGK, SINCE } from './ops.gen.mjs';
+import { sanitizeFontDecl } from './fonts-tokens.mjs';
 
 const ARG_NULL = 0, ARG_BOOL = 1, ARG_NUM = 2, ARG_STR = 3, ARG_NODE = 4;
 
@@ -299,16 +300,8 @@ export class OpBuf {
     const a = Math.max(0, Math.floor(s));
     this.vint(a);
     this.vint(Math.max(a, Math.floor(e)));
-    if (family) {
-      this.declaredFonts.push({
-        family,
-        src,
-        ...(weight ? { weight } : {}),
-        ...(style ? { style } : {}),
-        ...(role ? { role } : {}),
-        ...(metricsUrl ? { metricsUrl, metrics: metricsUrl } : {}),
-      });
-    }
+    const safeDecl = sanitizeFontDecl(f);
+    if (safeDecl) this.declaredFonts.push(safeDecl);
   }
 
   token(tier, name, value, s = 0, e = s) {

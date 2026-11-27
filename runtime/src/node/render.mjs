@@ -6,7 +6,7 @@
 import { execute } from '../worker/executor.mjs';
 import { ResourceHost } from '../shared/resources/host.mjs';
 import { tokenProvider } from '../shared/resources/providers/tokens.mjs';
-import { checkAbi, compiledOf, fragmentsOf } from '../shared/abi.mjs';
+import { checkAbi, compiledOf, compileTemplateWithWasm, fragmentsOf } from '../shared/abi.mjs';
 import { decodeRequest, encodeAnswer } from '../shared/rescodec.mjs';
 import { RES_KINDS } from '../shared/resources.gen.mjs';
 import { settingsFromOptions } from '../shared/settings.gen.mjs';
@@ -132,22 +132,7 @@ export async function renderTsm(source, opts = {}) {
     const job = jobOf();
     const imported = {};
     const declaredFonts = [];
-    const compileTemplate = (tplSource) => {
-      const tdoc = M._tsr_doc_new();
-      M._tsr2_doc_attach(tdoc, session);
-      const tCfg = M.stringToNewUTF8(JSON.stringify({ exec: { trust: 'trusted' } }));
-      if (tCfg) {
-        try { M._tsr2_set_config(tdoc, tCfg); } finally { M._free(tCfg); }
-      }
-      const p = M.stringToNewUTF8(String(tplSource));
-      try {
-        M._tsr_compile(tdoc, p);
-        return compiledOf(M, tdoc, { eager: true });
-      } finally {
-        M._free(p);
-        tryFreeDoc(M, tdoc);
-      }
-    };
+    const compileTemplate = (tplSource) => compileTemplateWithWasm(M, session, tplSource);
     const ops = await execute(compiledOf(M, doc), {
       host: job,
       parse: fragmentsOf(M),
@@ -156,6 +141,7 @@ export async function renderTsm(source, opts = {}) {
       allowRawHtml,
       templates: opts.templates,
       allowFrontMatterTemplate: opts.allowFrontMatterTemplate,
+      frontMatterTemplates: opts.frontMatterTemplates,
       compileTemplate,
       fontsOut: declaredFonts,
       check: opts.policy?.checkExecution ? jobOf : null,
@@ -166,21 +152,19 @@ export async function renderTsm(source, opts = {}) {
       inputs.labels = `[${[inner, ...imported.labels].filter(Boolean).join(',')}]`;
     }
     const allFonts = [...(opts.fonts ?? []), ...declaredFonts];
-    if (!inputs.mathFonts) {
-      const { readFileSync } = await import('node:fs');
+    {
       const blobs = [];
       for (const f of allFonts) {
         const metricsRef = f?.metricsUrl || f?.metrics;
         if (f?.role !== 'math' || !metricsRef) continue;
         try {
-          blobs.push(await job.load(String(metricsRef), { as: 'bytes', role: 'font-metrics', source: 'template' }));
-        } catch {
-          if (opts.fonts?.includes(f)) {
-            try { blobs.push(readFileSync(resolve(rootDir, String(metricsRef)))); } catch {}
-          }
-        }
+          blobs.push(await job.load(String(metricsRef), { as: 'bytes', role: 'font-metrics', requester: 'font', source: 'doc' }));
+        } catch { /* missing/denied math font metrics stays non-fatal */ }
       }
-      if (blobs.length) inputs.mathFonts = new Uint8Array(Buffer.concat(blobs));
+      if (blobs.length) {
+        const baseBlobs = inputs.mathFonts instanceof Uint8Array && inputs.mathFonts.length ? [inputs.mathFonts] : [];
+        inputs.mathFonts = new Uint8Array(Buffer.concat([...baseBlobs, ...blobs]));
+      }
     }
     for (const [name, value] of Object.entries(inputs)) {
       if (typeof value !== 'string' && !(value instanceof Uint8Array)) continue;

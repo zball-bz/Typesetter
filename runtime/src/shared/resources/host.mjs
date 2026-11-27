@@ -2,7 +2,7 @@
 import { RES_KINDS } from '../resources.gen.mjs';
 import { POLICY } from '../settings.gen.mjs';
 import { LruCache } from './lru.mjs';
-import { ResourceLocator, within } from './locator.mjs';
+import { ResourceLocator, within, isSafeRemoteUrl } from './locator.mjs';
 
 const FAILED = {
   boxInfo: (r, msg) => ({ resId: r.resId, w: 0, h: 0, baseline: 0, failed: true, msg }),
@@ -144,7 +144,9 @@ class ResourceJob {
       return hit.value;
     }
     try {
-      const got = where.file ? await readFileConfined(where, hit) : await fetchValidated(where.url, hit);
+      const got = where.file
+        ? await readFileConfined(where, hit)
+        : await fetchValidated(where.url, hit, { safe: this.locator.trust === 'safe' });
       if (got.unchanged) {
         host.cache.touch(key);
         return hit.value;
@@ -166,11 +168,12 @@ const contentHash = (bytes) => {
 };
 const toBytes = (v) => (v instanceof Uint8Array ? v : new TextEncoder().encode(typeof v === 'string' ? v : JSON.stringify(v)));
 
-async function fetchValidated(url, hit) {
+async function fetchValidated(url, hit, { safe = false } = {}) {
+  if (safe && !isSafeRemoteUrl(url)) throw new Error('unsafe remote URL in trust: "safe" mode');
   const headers = {};
   if (hit?.validator?.etag) headers['If-None-Match'] = hit.validator.etag;
   if (hit?.validator?.modified) headers['If-Modified-Since'] = hit.validator.modified;
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, ...(safe ? { redirect: 'error' } : {}) });
   if (res.status === 304 && hit) return { unchanged: true };
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const bytes = new Uint8Array(await res.arrayBuffer());

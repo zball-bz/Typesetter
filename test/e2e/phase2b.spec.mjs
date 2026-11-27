@@ -406,6 +406,7 @@ Hello #( $.meta.tags.join(", ") ) and author-free formula $zeta(2) = frac(pi^2, 
   $.token('--evil-bad', 'red');
   $.token('--tsr-inject', 'red; background: url(evil)');
   $.font({ family: 'CustomBody', src: './fake.woff2', weight: '600', style: 'italic', role: 'body' });
+  $.font({ family: 'EvilFont', src: 'javascript:alert(1)', role: 'body' });
 }
 
 Scoped token check.`;
@@ -417,9 +418,198 @@ Scoped token check.`;
       expect(tokBundle.html).not.toContain('url(evil)');
       expect(tokBundle.styles.paint).not.toContain('url(evil)');
       expect(tokBundle.fonts.some((f) => f.family === 'CustomBody' && f.src === './fake.woff2')).toBe(true);
+      expect(tokBundle.fonts.some((f) => f.family === 'EvilFont')).toBe(false);
       const exp = await exportStatic(tokBundle, { source: tokSrc });
       expect(exp.html).toContain('@font-face');
       expect(exp.html).toContain('CustomBody');
+      expect(exp.parts.head).not.toContain('EvilFont');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('dual-audit regressions: unclosed scopes, mid-body #use, body spans, frontMatter edge cases, computed layout & safe SSRF', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsr-aud-'));
+    try {
+      // 1. Unclosed $.set under 1 template & 2 stacked templates + imperative layout() style + fallback after popTo(0)
+      const tOuter = defineTemplate({
+        name: 'outer-aud',
+        setup({ $ }) {
+          $.set({ kind: 'para' }, { color: '#112233' });
+        },
+        layout(body, { $, std }) {
+          $.set({ kind: 'heading', level: 1 }, { color: '#445566' });
+          return std.group({ role: 'outer' }, std.heading(1, {}, 'OHead'), body);
+        },
+      });
+      const tInner = defineTemplate({
+        name: 'inner-aud',
+        setup({ $ }) {
+          $.set({ kind: 'para' }, { font: 'Georgia' });
+        },
+        layout: (body, { std }) => std.group({ role: 'inner' },
+          std.para({}, 'IHead'),
+          body,
+          std.para({}, 'ITail'),
+        ),
+      });
+      const unclosedDoc = `#template("outer-aud")
+#template("inner-aud")
+
+#{ $.set({ kind: "para" }, { color: "#aa0000" }); }
+
+Still inside body with unclosed rule!`;
+      const bUnclosed = await renderTsm(unclosedDoc, { templates: { 'outer-aud': tOuter, 'inner-aud': tInner }, rootDir: root });
+      expect(bUnclosed.ok).toBe(true);
+      expect(bUnclosed.html).toContain('Still inside body with unclosed rule!');
+      expect(bUnclosed.html.indexOf('IHead')).toBeLessThan(bUnclosed.html.indexOf('Still inside body with unclosed rule!'));
+      expect(bUnclosed.html.indexOf('Still inside body with unclosed rule!')).toBeLessThan(bUnclosed.html.indexOf('ITail'));
+      expect(bUnclosed.css).toContain('#445566');
+      expect(bUnclosed.css).toContain('Georgia');
+
+      // Throwing layout after popTo(0) preserves T.setup() styles on fallback body
+      const throwTpl = defineTemplate({
+        name: 'throw-aud',
+        setup({ $ }) { $.set({ kind: 'para' }, { color: '#007700' }); },
+        layout({ $ }) {
+          $.style.popTo(0);
+          throw new Error('layout exploded');
+        },
+      });
+      const bThrow = await renderTsm('#template("throw-aud")\n\nFallback keeps setup green.', {
+        templates: { 'throw-aud': throwTpl },
+        rootDir: root,
+      });
+      expect(bThrow.diagnostics).toContain('script-error');
+      expect(bThrow.css).toContain('#007700');
+      expect(bThrow.html).toContain('Fallback keeps setup green.');
+
+      // 2. Mid-body #use(pkg) inside template preserves pre-#use vs post-#use math symbol & style scope
+      const pkgMod = {
+        ...defineTemplate({ name: 'dummy' }),
+      };
+      void pkgMod;
+      writeFileSync(join(dir, 'mid-pkg.mjs'), `
+import { definePackage } from ${JSON.stringify(pathToFileURL(join(root, 'runtime/src/shared/templates/core.mjs')).href)};
+export default definePackage({
+  name: 'mid-pkg',
+  setup({ $ }) {
+    $.math.symbol('xyzzy', { char: '∑' });
+    $.set({ kind: 'para' }, { color: '#990099' });
+  },
+});
+`);
+      const midUseDoc = `#template("tsm:article", { toc: false })
+
+Before use: $xyzzy$.
+
+#{ await use("./mid-pkg.mjs"); }
+
+After use: $xyzzy$.`;
+      const bMid = await renderTsm(midUseDoc, { baseDir: dir, rootDir: root });
+      expect(bMid.ok).toBe(true);
+      const beforeMatch = bMid.html.match(/Before use:[\s\S]*?(?=After use:)/)?.[0] ?? '';
+      const afterMatch = bMid.html.slice(bMid.html.indexOf('After use:'));
+      expect(beforeMatch).not.toContain('∑');
+      expect(afterMatch).toContain('∑');
+      const pBeforeTag = bMid.html.slice(bMid.html.lastIndexOf('<p', bMid.html.indexOf('Before use:')), bMid.html.indexOf('Before use:'));
+      const pAfterTag = bMid.html.slice(bMid.html.lastIndexOf('<p', bMid.html.indexOf('After use:')), bMid.html.indexOf('After use:'));
+      expect(pBeforeTag).not.toEqual(pAfterTag);
+
+      // 3. Captured body span fidelity with explicit popTo
+      const spanDoc = `#template("tsm:article", { toc: false })
+
+BEFORE_TXT
+
+#{ $.set({ kind: "para" }, { color: "#123456" }); }
+
+AFTER_TXT
+
+#{ $.style.popTo(0); }`;
+      const bSpan = await renderTsm(spanDoc, { rootDir: root });
+      const sBefore = bSpan.html.slice(bSpan.html.indexOf('BEFORE_TXT') - 80, bSpan.html.indexOf('BEFORE_TXT') + 20);
+      const sAfter = bSpan.html.slice(bSpan.html.indexOf('AFTER_TXT') - 80, bSpan.html.indexOf('AFTER_TXT') + 20);
+      const offBefore = sBefore.match(/data-s="(\d+)"/)?.[1];
+      const offAfter = sAfter.match(/data-s="(\d+)"/)?.[1];
+      expect(offBefore).toBeDefined();
+      expect(offAfter).toBeDefined();
+      expect(Number(offAfter)).toBeGreaterThan(Number(offBefore));
+
+      // 4. Front matter edge cases: #em("template") doesn't suppress, frontMatterTemplates alias works, constructor safe, deep YAML safe
+      const deepYaml = Array.from({ length: 50 }, (_, i) => `${'  '.repeat(i)}k${i}:`).join('\n') + `\n${'  '.repeat(50)}leaf: v`;
+      const fmEdgeDoc = `---
+template: customAlias
+title: Alias Works
+${deepYaml}
+---
+
+Body mentions #em("template") explicitly.`;
+      const bFmEdge = await renderTsm(fmEdgeDoc, {
+        rootDir: root,
+        settings: { source: { frontMatter: true } },
+        frontMatterTemplates: { customAlias: 'tsm:article' },
+      });
+      expect(bFmEdge.ok).toBe(true);
+      expect(bFmEdge.html).toContain('Alias Works');
+
+      const fmProto = await renderTsm(`---\ntemplate: constructor\n---\n\nSafe proto check.`, {
+        rootDir: root,
+        settings: { source: { frontMatter: true } },
+      });
+      expect(fmProto.html).toContain('Safe proto check.');
+
+      // 5. Ordinary doc #export diagnostic & computed ["layout"](body) method in .tsm template
+      const bBadExp = await renderTsm('#export template({ name: "bad" })\n\nHi', { rootDir: root });
+      expect(bBadExp.diagnostics).toContain('export-not-template');
+
+      writeFileSync(join(dir, 'computed-tpl.tsm'), `#export template({
+  name: "computed-tpl",
+  ["layout"](body, { std }, opts) {
+    return #[
+      #!group(role: "comp-wrap")
+      ComputedHeader
+      #group!
+
+      #body
+    ];
+  },
+})
+`);
+      const bComp = await renderTsm('#template("./computed-tpl.tsm")\n\nCompBody', { baseDir: dir, rootDir: root });
+      expect(bComp.ok).toBe(true);
+      expect(bComp.html).toContain('ComputedHeader');
+      expect(bComp.html).toContain('CompBody');
+
+      // 6. trust: 'safe' allows built-in tsm:paper bibliography within rootDir while blocking SSRF
+      const bibDir = join(root, 'test/fixtures/cite');
+      const bSafeBib = await renderTsm('#template("tsm:paper", { bibliography: "refs.json", toc: false })\n\nCite @kp81.', {
+        baseDir: bibDir,
+        rootDir: bibDir,
+        settings: { exec: { trust: 'safe' } },
+      });
+      expect(bSafeBib.ok).toBe(true);
+      expect(bSafeBib.html).toContain('data-role="bibliography"');
+
+      const bSsrf = await renderTsm('#template("tsm:article", { bibliography: "http://127.0.0.1:1/secret.json" })\n\nHi', {
+        rootDir: root,
+        settings: { exec: { trust: 'safe' } },
+      });
+      expect(bSsrf.diagnostics).toContain('bib-load');
+
+      // 7. Node merges declared math .tsmf even when host already supplies inputs.mathFonts
+      const eulerBytes = readFileSync(join(root, 'test/math/euler-math.tsmf'));
+      const bMergeMath = await renderTsm(`#{
+  $.font({ family: 'STIX Two Math', src: '/test/math/stix-two-math.tsmf', role: 'math', metricsUrl: '/test/math/stix-two-math.tsmf' });
+  $.doc({ math: { fonts: ['stix-two-math', 'euler'] } });
+}
+
+$ x^2 + 1 $`, {
+        rootDir: root,
+        inputs: { mathFonts: new Uint8Array(eulerBytes) },
+      });
+      expect(bMergeMath.ok).toBe(true);
+      expect(bMergeMath.resources.some((r) => r.role === 'font-metrics')).toBe(true);
+      expect(bMergeMath.diagnostics).not.toContain('math-font-invalid');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -428,30 +618,55 @@ Scoped token check.`;
   test('browser shell: tsm:paper + Op::FONT + tsmf fork hot-reload & semantic parity', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
+    let tsmfHits = 0;
+    await page.route('**/test/math/stix-two-math.tsmf', async (route) => {
+      tsmfHits++;
+      await new Promise((r) => setTimeout(r, 80));
+      await route.continue();
+    });
     await page.goto('/');
     const out = await page.evaluate(async () => {
       const { createEngine } = await import('/runtime/src/main/shell.mjs');
-      const engine = createEngine();
+      let commits = 0;
+      const engine = createEngine({
+        behaviors: [{
+          name: 'commit-counter',
+          install(ctx) {
+            ctx.onCommit(() => { commits++; });
+            return () => {};
+          },
+        }],
+      });
       const el = document.createElement('div');
       document.body.appendChild(el);
-      const src = `#{ $.font({ family: 'LocalDemo', src: '/test/templates/none.woff2', role: 'math', metricsUrl: '/engine/data/math/euler.tsmf' }); }
+      const src = `#{
+  $.font({ family: 'STIX Two Math', src: '/test/templates/none.woff2', role: 'math', metricsUrl: '/test/math/stix-two-math.tsmf' });
+  $.doc({ math: { fonts: ['stix-two-math', 'euler'] } });
+}
 #template("tsm:article", { title: "Browser Phase 2B", toc: false })
 
-Formula $integral_0^1 x^2 d x = 1/3$ and text.`;
+Formula $sum_(k=1)^n k^2$ and text.`;
       const handle = await engine.typeset(src, el, { widthPx: 480 });
-      // Allow background .tsmf hot-reload task to settle if triggered
-      await new Promise((r) => setTimeout(r, 150));
+      const htmlBeforeReframe = handle.html;
+      // Wait for delayed .tsmf fetch + worker fork + reframe onCommit
+      const deadline = Date.now() + 3000;
+      while (commits < 1 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
       const fontTags = [...document.head.querySelectorAll('style[data-tsr-font]')].map((s) => s.dataset.tsrFont);
       const html = handle.html;
       const diags = handle.diags;
       engine.dispose();
       el.remove();
-      return { html, diags, fontTags };
+      return { htmlBeforeReframe, html, diags, fontTags, reframeCommits: commits };
     });
     expect(errors).toEqual([]);
+    expect(tsmfHits).toBeGreaterThanOrEqual(1);
     expect(out.diags).not.toContain('error ');
     expect(out.html).toContain('Browser Phase 2B');
     expect(out.html).toContain('tsr-math');
-    expect(out.fontTags).toContain('LocalDemo');
+    expect(out.fontTags).toContain('STIX Two Math');
+    expect(out.reframeCommits).toBeGreaterThanOrEqual(1);
+    expect(out.html).not.toBe(out.htmlBeforeReframe);
   });
 });

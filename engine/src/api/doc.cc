@@ -260,7 +260,7 @@ bool Doc::forkInto(Doc& f, std::string_view patch,
     f.metrics.bindBacking(&f.backing);
   }
   f.validThrough = (int)Stage::Execute;
-  if (!f.ingest((const u8*)opsBytes.data(), opsBytes.size())) return true;
+  if (!f.ingest((const u8*)opsBytes.data(), opsBytes.size())) return false;
   // settled answers replay by key (content-keyed: the same key, the same
   // answer), so the fork does not ask again
   for (u32 i = 0; i < f.rt.tokenNeeds.size(); i++) {

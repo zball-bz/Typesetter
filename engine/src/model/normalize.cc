@@ -96,19 +96,31 @@ struct Norm {
   AmbientMap* topAmbient = nullptr;
   std::unordered_map<const ContentNode*, Level> effCache = {};
 
-  // cached effective level: Transparent kinds take their kids' (block if any)
-  Level effLevel(const ContentNode* n) {
+  // cached effective level: Transparent kinds take their kids' (block if any,
+  // or adaptive if holding only adaptive/whitespace kids)
+  Level effLevel(const ContentNode* n, int depth = 0) {
     const Level l = levelOf(n->kind);
     if (l != Level::Transparent) return l;
+    if (depth >= 256) return Level::Inline;
     auto it = effCache.find(n);
     if (it != effCache.end()) return it->second;
     Level res = Level::Inline;
+    bool hasAdaptive = false;
+    bool hasInl = false;
     for (const ContentNode* k : n->kids) {
-      if (effLevel(k) == Level::Block) {
+      const Level lk = effLevel(k, depth + 1);
+      if (lk == Level::Block) {
         res = Level::Block;
         break;
       }
+      if (lk == Level::Adaptive) {
+        hasAdaptive = true;
+      } else if (lk == Level::Inline && !emptyContent(k, strs) &&
+                 (k->kind != Kind::text || !blankText(strs.get(k->str)))) {
+        hasInl = true;
+      }
     }
+    if (res != Level::Block && hasAdaptive && !hasInl) res = Level::Adaptive;
     return effCache[n] = res;
   }
 

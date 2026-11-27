@@ -6,6 +6,9 @@ import { readFile, realpath } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { MATH_FONT } from '../shared/mathfont.gen.mjs';
 import { settingOf } from '../shared/settings.gen.mjs';
+import {
+  validCssFontList, validFontFamily, validFontUrl, safeFontWeight, safeFontStyle,
+} from '../shared/fonts-tokens.mjs';
 
 const jsonIn = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -13,32 +16,10 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 
-function cssSafeFont(f, fallback = '') {
-  const s = String(f ?? '').trim();
-  if (!s || /[\x00-\x1f\x7f<>{};\\@!]/.test(s) || s.includes('/*') || s.includes('*/')) return fallback;
-  let inSingle = false, inDouble = false;
-  for (const ch of s) {
-    if (ch === "'" && !inDouble) inSingle = !inSingle;
-    else if (ch === '"' && !inSingle) inDouble = !inDouble;
-  }
-  return (!inSingle && !inDouble) ? s.replace(/"/g, "'") : fallback;
-}
-const SAFE_FONT_WEIGHT_RE = /^(?:normal|bold|[1-9]\d{2}(?:\s+[1-9]\d{2})?)$/;
-const SAFE_FONT_STYLE_RE = /^(?:normal|italic|oblique(?:\s+-?\d+(?:\.\d+)?deg)?)$/;
-const safeFontWeight = (v) => {
-  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
-  return SAFE_FONT_WEIGHT_RE.test(s) ? s : 'normal';
-};
-const safeFontStyle = (v) => {
-  const s = v !== undefined && v !== null ? String(v).trim() : 'normal';
-  return SAFE_FONT_STYLE_RE.test(s) ? s : 'normal';
-};
-
+const cssSafeFont = validCssFontList;
 const cssSafeUrl = (u) => {
   const s = String(u ?? '').trim();
-  if (!s || /[<>{};\\"'\x00-\x1f\x7f]/.test(s) || s.includes('/*') || s.includes('*/')) return '';
-  if (/^(?:javascript|vbscript):/i.test(s) || /^data:\s*text\/html/i.test(s)) return '';
-  return s;
+  return validFontUrl(s) ? s : '';
 };
 function normalizeAssetRel(v) {
   const raw = String(v ?? 'assets').trim().replace(/\\/g, '/').replace(/\/+$/, '');
@@ -137,12 +118,10 @@ export async function exportStatic(bundle, {
   const declaredFaces = (bundle.fonts ?? [])
     .filter((f) => f && f.family && f.src && (f.role !== 'math' || math))
     .map((f) => {
-      const fam = cssSafeFont(f.family, '');
-      const u = cssSafeUrl(f.src);
-      if (!fam || !u) return '';
+      if (!validFontFamily(f.family) || !validFontUrl(f.src)) return '';
       const weight = safeFontWeight(f.weight);
       const style = safeFontStyle(f.style);
-      return `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${JSON.stringify(u)}); font-weight: ${weight}; font-style: ${style}; font-display: block; }\n`;
+      return `@font-face { font-family: ${JSON.stringify(String(f.family).trim())}; src: url(${JSON.stringify(String(f.src).trim())}); font-weight: ${weight}; font-style: ${style}; font-display: block; }\n`;
     }).join('');
   const mathFace = (math && mathUrl
     ? `@font-face { font-family: ${JSON.stringify(MATH_FONT.family)}; src: url(${JSON.stringify(mathUrl)}); }\n`

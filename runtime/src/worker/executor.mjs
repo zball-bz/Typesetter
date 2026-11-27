@@ -5,8 +5,11 @@ import { KIND, DECLS } from '../shared/ops.gen.mjs';
 import { OpBuf, isNode } from '../shared/opbuf.mjs';
 import { createStd, styleAttrs, ruleAttrs, NULLARY, CONTENT } from '../shared/stdlib.mjs';
 import { isSafeKey, isPlainObject } from '../shared/stdlib-pure.mjs';
-import { decodeProgram, Lowering, STUB, SCOPED, isScoped, fragmentRequest, fragmentResponse } from '../shared/lower.mjs';
-import { BFLAG, LPIECE } from '../shared/lower.gen.mjs';
+import {
+  decodeProgram, Lowering, STUB, SCOPED, isScoped,
+  fragmentRequest, fragmentResponse, hasTopLevelTemplateCall,
+} from '../shared/lower.mjs';
+import { BFLAG, LPIECE, PROGRAM_ABI } from '../shared/lower.gen.mjs';
 import {
   defineTemplate, definePackage, isTemplateDef, isPackageDef, BODY_NODE,
   parseFrontMatter, assertPureDataOpts, normalizeTemplateSettings,
@@ -71,18 +74,28 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
   let current = blocks.findIndex((b) => b.flags & BFLAG.User);
   const here = { s: 0, e: 0 };
 
-  const styleStack = []; // [{ node, captureScope }]
+  const styleStack = []; // [{ node, captureScope, ownerFrame }]
   const captureStack = [];
   const baseStack = [];
   const activeModules = new Set();
   const bibLoaded = new Set();
   let nextSourceId = 1;
-  let setupDepth = 0;
   let layoutFloorHeight = 0;
   let emittedTopLevel = false;
-  let sawExplicitTemplate = false;
-  let pendingAutoTemplate = null;
   let globalPushCount = 0;
+
+  const spanUnion = (nodes) => {
+    let minS = Infinity, maxE = -1;
+    for (const k of nodes) {
+      if (!k || k.opId === undefined || ob.nodeSources.has(k.opId)) continue;
+      const sp = ob.spans.get(k.opId);
+      if (sp && (sp[0] < sp[1] || sp[0] > 0)) {
+        if (sp[0] < minS) minS = sp[0];
+        if (sp[1] > maxE) maxE = sp[1];
+      }
+    }
+    return minS !== Infinity && maxE >= minS ? [minS, maxE] : null;
+  };
 
   const isBlankContent = (n) => {
     if (n === undefined || n === null) return true;
@@ -100,62 +113,87 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
 
   const appendCaptured = (node) => {
     const top = captureStack[captureStack.length - 1];
-    if (!top) return;
-    if (isEmptyAutoPara(node)) return;
-    if (top.openScopes.length > 0) {
-      top.openScopes[top.openScopes.length - 1].kids.push(node);
-    } else {
-      top.bodyKids.push(node);
-    }
+    if (top) top.append(node);
   };
 
   ob.onDecl = (type, declId) => {
-    if (captureStack.length > 0 && setupDepth === 0) {
+    if (captureStack.length > 0) {
       const def = DECL_BY_ID[type];
       if (def && !def.hoisted) {
-        appendCaptured(ob.makeNode(KIND.decl_mark, { epoch: declId + 1 }, []));
+        captureStack[captureStack.length - 1].append(ob.makeNode(KIND.decl_mark, { epoch: declId + 1 }, []));
       }
     }
   };
 
-  const closeCaptureScopesTo = (frame, targetHeight) => {
-    while (frame.openScopes.length > 0 && styleStack.length > targetHeight) {
-      const topEntry = styleStack[styleStack.length - 1];
-      if (topEntry.captureScope !== frame.openScopes[frame.openScopes.length - 1]) break;
-      styleStack.pop();
-      const scope = frame.openScopes.pop();
-      if (scope.kids.length > 0) {
-        const styled = ob.makeNode(KIND.styled, scope.rule.args, scope.kids);
-        appendCaptured(styled);
-      }
-    }
+  const createCaptureFrame = ({ def, opts: mergedOpts, callCs, callCe, preSetupHeight, floorHeight, sourceInfo, cleanup }) => {
+    const frame = {
+      def,
+      opts: mergedOpts,
+      callCs,
+      callCe,
+      preSetupHeight,
+      floorHeight,
+      sourceInfo,
+      cleanup,
+      bodyKids: [],
+      openScopes: [],
+      append(node) {
+        if (isEmptyAutoPara(node)) return;
+        if (frame.openScopes.length > 0) {
+          frame.openScopes[frame.openScopes.length - 1].kids.push(node);
+        } else {
+          frame.bodyKids.push(node);
+        }
+      },
+      closeScopesTo(targetHeight) {
+        while (frame.openScopes.length > 0 && styleStack.length > targetHeight) {
+          const topEntry = styleStack[styleStack.length - 1];
+          if (topEntry.ownerFrame !== frame ||
+              topEntry.captureScope !== frame.openScopes[frame.openScopes.length - 1]) {
+            break;
+          }
+          styleStack.pop();
+          const scope = frame.openScopes.pop();
+          if (scope.kids.length > 0) {
+            const styled = ob.makeNode(KIND.styled, scope.rule.args, scope.kids);
+            const sp = spanUnion(scope.kids);
+            if (sp) ob.span(styled, sp[0], sp[1]);
+            frame.append(styled);
+          }
+        }
+      },
+    };
+    return frame;
   };
 
   const popToInternal = (h, { clampToFloor = true } = {}) => {
     const raw = Math.trunc(Number(h)) || 0;
     const minH = clampToFloor ? layoutFloorHeight : 0;
-    if (clampToFloor && raw < minH && setupDepth === 0) {
+    if (clampToFloor && raw < minH) {
       ob.diag(1, 'style-underflow',
               `$.style.popTo(${raw}) cannot pop below template floor height ${minH}`, here.s, here.e);
     }
     const target = Math.min(Math.max(minH, raw), styleStack.length);
-    if (captureStack.length > 0) {
-      closeCaptureScopesTo(captureStack[captureStack.length - 1], target);
-    }
     while (styleStack.length > target) {
-      const popped = styleStack.pop();
-      if (!popped.captureScope && globalPushCount > 0) globalPushCount--;
+      const topEntry = styleStack[styleStack.length - 1];
+      if (topEntry.ownerFrame) {
+        topEntry.ownerFrame.closeScopesTo(target);
+      } else {
+        styleStack.pop();
+        if (globalPushCount > 0) globalPushCount--;
+      }
     }
     ob.stylePopTo(globalPushCount);
   };
 
   const pushRuleOrStyle = (node) => {
-    if (captureStack.length > 0 && setupDepth === 0) {
+    if (captureStack.length > 0) {
+      const ownerFrame = captureStack[captureStack.length - 1];
       const scope = { rule: node, kids: [] };
-      styleStack.push({ node, captureScope: scope });
-      captureStack[captureStack.length - 1].openScopes.push(scope);
+      styleStack.push({ node, captureScope: scope, ownerFrame });
+      ownerFrame.openScopes.push(scope);
     } else {
-      styleStack.push({ node, captureScope: null });
+      styleStack.push({ node, captureScope: null, ownerFrame: null });
       globalPushCount++;
       ob.stylePush(node);
     }
@@ -172,13 +210,8 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
       if (def.tokens !== undefined) {
         const rawTok = typeof def.tokens === 'function' ? def.tokens(mergedOpts) : def.tokens;
         if (isPlainObject(rawTok)) {
-          setupDepth++;
-          try {
-            for (const [k, v] of Object.entries(rawTok)) {
-              if (isSafeKey(k)) S.api.token(k, v);
-            }
-          } finally {
-            setupDepth--;
+          for (const [k, v] of Object.entries(rawTok)) {
+            if (isSafeKey(k)) S.api.token(k, v);
           }
         }
       }
@@ -252,13 +285,23 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
   };
 
   const loadModuleOrTemplate = async (spec, rawOpts, cs, ce, wantKind) => {
-    const baseSpec = typeof spec === 'string' && baseStack.length
-      ? resolveRelSpecifier(baseStack[baseStack.length - 1], spec)
-      : spec;
-
     if (isTemplateDef(spec) || isPackageDef(spec)) {
       return { def: spec, canonKey: null, sourceInfo: null, cleanup: () => {} };
     }
+    const rawSpec = String(spec);
+    const directBuiltin = getBuiltinTemplate(rawSpec);
+    if (directBuiltin) {
+      return { def: directBuiltin, canonKey: rawSpec, sourceInfo: null, cleanup: () => {} };
+    }
+    if (opts.templates && isSafeKey(rawSpec) && Object.hasOwn(opts.templates, rawSpec)) {
+      const reg = opts.templates[rawSpec];
+      const def = typeof reg === 'function' ? reg({ defineTemplate, definePackage }) : reg;
+      return { def, canonKey: `host:${rawSpec}`, sourceInfo: null, cleanup: () => {} };
+    }
+
+    const baseSpec = typeof spec === 'string' && baseStack.length
+      ? resolveRelSpecifier(baseStack[baseStack.length - 1], spec)
+      : spec;
     const specStr = String(baseSpec);
     const builtin = getBuiltinTemplate(specStr);
     if (builtin) {
@@ -270,13 +313,21 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
       return { def, canonKey: `host:${specStr}`, sourceInfo: null, cleanup: () => {} };
     }
     if (trust === 'safe') {
-      throw new Error(`#${wantKind}(${JSON.stringify(String(spec))}) is disabled for untrusted paths in trust: "safe" mode`);
+      const err = new Error(`#${wantKind}(${JSON.stringify(rawSpec)}) is disabled for untrusted paths in trust: "safe" mode`);
+      err.code = 'unsafe-script';
+      throw err;
     }
 
     const job = await jobOf(opts);
     const where = job.locator.resolve(specStr, { source: 'doc', requester: 'exec', use: 'load' });
     if (where.denied) throw new Error(`module ${where.denied}`);
-    const canonKey = where.url ?? where.file ?? specStr;
+    let canonKey = where.url ?? where.file ?? specStr;
+    if (where.file && typeof process !== 'undefined' && process.versions?.node) {
+      try {
+        const { realpath } = await import('node:fs/promises');
+        canonKey = await realpath(where.file);
+      } catch {}
+    }
     if (activeModules.has(canonKey)) {
       const msg = `circular ${wantKind} import detected for '${specStr}'`;
       ob.diag(2, 'use-cycle', msg, cs, ce);
@@ -337,25 +388,27 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
         ob.span(errNode, cs, ce);
         return errNode;
       }
+      const code = (trust === 'safe' || e?.code === 'unsafe-script') ? 'unsafe-script' : 'template-load';
       const msg = `#template(${JSON.stringify(String(spec))}): ${e?.message ?? e}`;
-      ob.diag(2, trust === 'safe' ? 'unsafe-script' : 'template-load', msg, cs, ce);
-      const errNode = ob.makeNode(KIND.error, { message: msg, code: trust === 'safe' ? 'unsafe-script' : 'template-load' }, []);
+      ob.diag(2, code, msg, cs, ce);
+      const errNode = ob.makeNode(KIND.error, { message: msg, code }, []);
       ob.span(errNode, cs, ce);
       return errNode;
     }
     const { def, sourceInfo, cleanup } = loaded;
+    const preSetupHeight = styleStack.length;
     try {
       if (!isTemplateDef(def)) {
         const msg = `#template(${JSON.stringify(String(spec))}): expected a defineTemplate(...) export`;
         ob.diag(2, 'template-invalid', msg, cs, ce);
         const errNode = ob.makeNode(KIND.error, { message: msg, code: 'template-invalid' }, []);
         ob.span(errNode, cs, ce);
+        cleanup();
         return errNode;
       }
       const mergedOpts = mergeTemplateOpts(def, rawOpts);
       applyTemplateProps(def, mergedOpts, sourceInfo, cs, ce);
       if (def.setup) {
-        setupDepth++;
         if (sourceInfo) ob.pushSource(sourceInfo.sourceId, sourceInfo.uri, cs, ce);
         if (sourceInfo?.logicalSpec) baseStack.push(sourceInfo.logicalSpec);
         try {
@@ -363,24 +416,23 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
         } finally {
           if (sourceInfo?.logicalSpec) baseStack.pop();
           if (sourceInfo) ob.popSource();
-          setupDepth--;
         }
       }
       const floorHeight = styleStack.length;
       layoutFloorHeight = Math.max(layoutFloorHeight, floorHeight);
-      captureStack.push({
+      captureStack.push(createCaptureFrame({
         def,
         opts: mergedOpts,
         callCs: cs,
         callCe: ce,
+        preSetupHeight,
         floorHeight,
         sourceInfo,
-        bodyKids: [],
-        openScopes: [],
         cleanup,
-      });
+      }));
       return [];
     } catch (e) {
+      if (styleStack.length > preSetupHeight) popToInternal(preSetupHeight, { clampToFloor: false });
       cleanup();
       const msg = `#template(${JSON.stringify(String(spec))}) setup failed: ${e?.message ?? e}`;
       ob.diag(2, 'script-error', msg, cs, ce);
@@ -407,7 +459,6 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     },
     wait: (p) => pendingInputs.push(p),
     template: async (spec, rawOpts) => {
-      sawExplicitTemplate = true;
       currentTier = 0;
       try {
         return await applyTemplate(spec, rawOpts ?? {});
@@ -436,7 +487,6 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
           applyTemplateProps(def, mergedOpts, sourceInfo, cs, ce);
           let setupExports = null;
           if (def.setup) {
-            setupDepth++;
             if (sourceInfo) ob.pushSource(sourceInfo.sourceId, sourceInfo.uri, cs, ce);
             if (sourceInfo?.logicalSpec) baseStack.push(sourceInfo.logicalSpec);
             try {
@@ -444,7 +494,6 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
             } finally {
               if (sourceInfo?.logicalSpec) baseStack.pop();
               if (sourceInfo) ob.popSource();
-              setupDepth--;
             }
           }
           const out = Object.create(null);
@@ -471,7 +520,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
       bibLoaded.add(key);
       let entries;
       try {
-        entries = await (await jobOf(opts)).load(key, { as: 'json', role: 'bibliography' });
+        entries = await (await jobOf(opts)).load(key, { as: 'json', role: 'bibliography', requester: 'bib' });
         if (!Array.isArray(entries)) throw new Error('CSL-JSON array expected');
       } catch (err) {
         const message = `bibliography ${key}: ${err?.message ?? err}`;
@@ -559,12 +608,9 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
 
   let loweringRef = null;
   const emitNodeList = (list) => {
-    if (pendingAutoTemplate && !sawExplicitTemplate && captureStack.length === 0 && list.some((x) => !isNonSubstantive(x))) {
-      // Fallback: if document mentioned 'template' without calling it, note auto-template is async so caller handles empty/deferred
-    }
     for (const x of list) {
       if (!isNonSubstantive(x)) emittedTopLevel = true;
-      if (captureStack.length > 0) appendCaptured(x);
+      if (captureStack.length > 0) captureStack[captureStack.length - 1].append(x);
       else ob.emitNode(x);
     }
   };
@@ -646,11 +692,13 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
       if (opts.allowFrontMatterTemplate === false) return;
       const spec = typeof meta.template === 'string' ? meta.template.trim() : '';
       if (!spec) return;
-      const resolvedSpec = opts.frontMatterTemplates?.[spec] ?? spec;
-      pendingAutoTemplate = { spec: resolvedSpec, opts: meta };
+      const resolvedSpec = (opts.frontMatterTemplates && isSafeKey(spec) && Object.hasOwn(opts.frontMatterTemplates, spec))
+        ? opts.frontMatterTemplates[spec]
+        : spec;
+      if (typeof resolvedSpec !== 'string' && !isTemplateDef(resolvedSpec)) return;
       const jsText = prog.module ? (typeof rawJs === 'function' ? rawJs() : String(rawJs ?? '')) : '';
-      const docHasTemplateCall = prog.strs.includes('template') || prog.ctors.includes('template') ||
-        (prog.module && /\btemplate\s*\(/.test(jsText));
+      const docHasTemplateCall = hasTopLevelTemplateCall(prog) ||
+        (prog.module && /(?:^|[^\w.$])template\s*\(/.test(jsText));
       if (!docHasTemplateCall) {
         currentTier = 0;
         try {
@@ -658,38 +706,36 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
         } finally {
           currentTier = 1;
         }
-        pendingAutoTemplate = null;
       }
     },
     unwindTemplates: async () => {
       while (captureStack.length > 0) {
-        const frame = captureStack.pop();
-        closeCaptureScopesTo(frame, frame.floorHeight);
-        popToInternal(frame.floorHeight, { clampToFloor: false });
-        layoutFloorHeight = captureStack.length ? captureStack[captureStack.length - 1].floorHeight : 0;
+        const frame = captureStack[captureStack.length - 1];
+        frame.closeScopesTo(frame.floorHeight);
+        if (styleStack.length > frame.floorHeight) popToInternal(frame.floorHeight, { clampToFloor: false });
+        captureStack.pop();
+        layoutFloorHeight = frame.floorHeight;
+
+        const emitToOuter = (x) => {
+          if (captureStack.length > 0) captureStack[captureStack.length - 1].append(x);
+          else ob.emitNode(x);
+        };
 
         let rawBodyNode;
         if (frame.bodyKids.length === 1) {
           rawBodyNode = frame.bodyKids[0];
         } else {
           rawBodyNode = ob.makeNode(KIND.seq, {}, frame.bodyKids);
-          let minS = Infinity, maxE = -1;
-          for (const k of frame.bodyKids) {
-            const sp = k?.opId !== undefined ? ob.spans.get(k.opId) : null;
-            if (sp && (sp[0] < sp[1] || sp[0] > 0)) {
-              if (sp[0] < minS) minS = sp[0];
-              if (sp[1] > maxE) maxE = sp[1];
-            }
-          }
-          if (minS !== Infinity && maxE >= minS) ob.span(rawBodyNode, minS, maxE);
-          else ob.span(rawBodyNode, frame.callCs, frame.callCe);
+          const sp = spanUnion(frame.bodyKids);
+          ob.span(rawBodyNode, ...(sp ?? [frame.callCs, frame.callCe]));
         }
         if (typeof frame.def.layout !== 'function') {
           try {
-            if (captureStack.length > 0) appendCaptured(rawBodyNode);
-            else ob.emitNode(rawBodyNode);
+            emitToOuter(rawBodyNode);
+            if (styleStack.length > frame.preSetupHeight) popToInternal(frame.preSetupHeight, { clampToFloor: false });
           } finally {
             frame.cleanup();
+            layoutFloorHeight = captureStack.length ? captureStack[captureStack.length - 1].floorHeight : 0;
           }
           continue;
         }
@@ -708,27 +754,34 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
           },
         });
 
-        let out;
-        if (frame.sourceInfo) ob.pushSource(frame.sourceInfo.sourceId, frame.sourceInfo.uri, frame.callCs, frame.callCe);
-        if (frame.sourceInfo?.logicalSpec) baseStack.push(frame.sourceInfo.logicalSpec);
+        let sourceActive = false;
+        let logicalActive = false;
+        if (frame.sourceInfo) {
+          ob.pushSource(frame.sourceInfo.sourceId, frame.sourceInfo.uri, frame.callCs, frame.callCe);
+          sourceActive = true;
+        }
+        if (frame.sourceInfo?.logicalSpec) {
+          baseStack.push(frame.sourceInfo.logicalSpec);
+          logicalActive = true;
+        }
         try {
-          out = await frame.def.layout(bodyArg, { $, std, m: std.m, meta }, frame.opts);
-          if (styleStack.length > frame.floorHeight) popToInternal(frame.floorHeight, { clampToFloor: false });
+          const out = await frame.def.layout(bodyArg, { $, std, m: std.m, meta }, frame.opts);
           const nodes = S.toContent(out);
-          for (const x of nodes) {
-            if (captureStack.length > 0) appendCaptured(x);
-            else ob.emitNode(x);
-          }
+          for (const x of nodes) emitToOuter(x);
+          if (styleStack.length > frame.preSetupHeight) popToInternal(frame.preSetupHeight, { clampToFloor: false });
         } catch (err) {
           if (styleStack.length > frame.floorHeight) popToInternal(frame.floorHeight, { clampToFloor: false });
+          if (logicalActive) { baseStack.pop(); logicalActive = false; }
+          if (sourceActive) { ob.popSource(); sourceActive = false; }
           const msg = `template '${frame.def.name}' layout failed: ${describe(err)}`;
           ob.diag(2, 'script-error', msg, frame.callCs, frame.callCe);
-          if (captureStack.length > 0) appendCaptured(rawBodyNode);
-          else ob.emitNode(rawBodyNode);
+          emitToOuter(rawBodyNode);
+          if (styleStack.length > frame.preSetupHeight) popToInternal(frame.preSetupHeight, { clampToFloor: false });
         } finally {
-          if (frame.sourceInfo?.logicalSpec) baseStack.pop();
-          if (frame.sourceInfo) ob.popSource();
+          if (logicalActive) baseStack.pop();
+          if (sourceActive) ob.popSource();
           frame.cleanup();
+          layoutFloorHeight = captureStack.length ? captureStack[captureStack.length - 1].floorHeight : 0;
         }
       }
     },
@@ -869,10 +922,11 @@ function isolateSyntax(text, pieces) {
 }
 
 function loadHoleFn(prog, js) {
-  const hit = moduleCache.get(prog.hash);
+  const cacheKey = `${PROGRAM_ABI}:${prog.hash}`;
+  const hit = moduleCache.get(cacheKey);
   if (hit) {
-    moduleCache.delete(prog.hash);
-    moduleCache.set(prog.hash, hit);
+    moduleCache.delete(cacheKey);
+    moduleCache.set(cacheKey, hit);
     return hit;
   }
   const text = typeof js === 'function' ? js() : js;
@@ -885,7 +939,7 @@ function loadHoleFn(prog, js) {
     if (!isSyntaxError(e) || !pieces.length) throw e;
     fn = isolateSyntax(text, pieces);
   }
-  moduleCache.set(prog.hash, fn);
+  moduleCache.set(cacheKey, fn);
   if (moduleCache.size > MODULE_CACHE) moduleCache.delete(moduleCache.keys().next().value);
   return fn;
 }
@@ -912,7 +966,10 @@ export async function execute(compiled, opts = {}) {
     run: (h, seg) => lowering.run(h, seg),
     syntax: helpers.syntax,
     content: (idx, table) => lowering.content(idx, table),
-    export: (v) => { opts.exportOut?.(v); },
+    export: (v) => {
+      if (opts.exportOut) opts.exportOut(v);
+      else ob.diag(2, 'export-not-template', '#export is only valid in template or package files', env.here.s, env.here.e);
+    },
     defineTemplate,
     definePackage,
   };

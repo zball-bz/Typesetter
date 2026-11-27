@@ -5277,12 +5277,31 @@ static void unitPhase2B(const fs::path& root) {
     offDoc.configure(R"({"doc":{"autoNotes":false}})");
     CHECK(offDoc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(offDoc));
     CHECK(offDoc.product("semantic").find("data-role=\"notes\"") == std::string::npos);
+
+    // Wrapped bibliography inside semantic container still receives autoNotes before it
+    OpBuilder2A BW;
+    BW.emit(BW.node(Kind::para, {},
+                    {BW.text("Cite "), BW.node(Kind::ref, {Arg::S(ArgK::target, "k1")}, {}),
+                     BW.node(Kind::note, {Arg::S(ArgK::role, "note")},
+                             {BW.node(Kind::para, {}, {BW.text("WrappedNote")})})}));
+    BW.emit(BW.node(Kind::entry, {Arg::S(ArgK::role, "bibentry"), Arg::S(ArgK::key, "k1")},
+                    {BW.text("EntryWrapped")}));
+    BW.emit(BW.node(Kind::group, {Arg::S(ArgK::role, "theorem")},
+                    {BW.node(Kind::collect, {Arg::S(ArgK::what, "bibliography")}, {})}));
+    std::string wops = BW.finish();
+    Doc wrapDoc;
+    CHECK(wrapDoc.ingest((const u8*)wops.data(), wops.size()) && typesetWithMock(wrapDoc));
+    const std::string semW = wrapDoc.product("semantic");
+    const size_t nwPos = semW.find("data-role=\"notes\"");
+    const size_t bwPos = semW.find("data-role=\"bibliography\"");
+    CHECK(nwPos != std::string::npos && bwPos != std::string::npos && nwPos < bwPos);
   }
 
-  // 5. Doc::forkInto with extraInputs (mathFonts hot-reload without re-executing JS)
+  // 5. Doc::forkInto failure path & extraInputs (mathFonts hot-reload without re-executing JS)
   if (!root.empty()) {
     std::string eulerBytes;
-    if (readFile(root / "engine" / "data" / "math" / "euler.tsmf", eulerBytes) && !eulerBytes.empty()) {
+    CHECK(readFile(root / "test" / "math" / "euler-math.tsmf", eulerBytes) && !eulerBytes.empty());
+    {
       OpBuilder2A B;
       B.emit(B.node(Kind::para, {},
                     {B.node(Kind::math, {Arg::B(ArgK::display, true)},
@@ -5290,6 +5309,11 @@ static void unitPhase2B(const fs::path& root) {
       std::string ops = B.finish();
       Doc base;
       CHECK(base.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(base));
+      std::string savedOps = base.opsBytes;
+      base.opsBytes = "bad";
+      Doc failedFork;
+      CHECK(!base.forkInto(failedFork, "{}"));
+      base.opsBytes = std::move(savedOps);
       Doc reloaded;
       std::unordered_map<std::string, std::string> extra{{"mathFonts", eulerBytes}};
       CHECK(base.forkInto(reloaded, "{}", &extra) && typesetWithMock(reloaded));

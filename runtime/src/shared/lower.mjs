@@ -137,14 +137,19 @@ export function fragmentRequest(texts, bases, clamp) {
 }
 
 export function fragmentResponse(res) {
+  if (!(res instanceof Uint8Array) || res.byteLength < 8) {
+    throw new Error('fragmentResponse: truncated header');
+  }
   const dv = new DataView(res.buffer, res.byteOffset, res.byteLength);
   const pl = dv.getUint32(0, true);
+  if (4 + pl + 4 > res.byteLength) throw new Error('fragmentResponse: program out of range');
   const jl = dv.getUint32(4 + pl, true);
+  if (8 + pl + jl > res.byteLength) throw new Error('fragmentResponse: json out of range');
   return { program: res.subarray(4, 4 + pl), info: JSON.parse(utf8.decode(res.subarray(8 + pl, 8 + pl + jl))) };
 }
 
 export class Lowering {
-  constructor(prog, env, state = null) {
+  constructor(prog, env = {}, state = null) {
     this.prog = prog;
     this.env = env;
     this.b = prog.body;
@@ -155,7 +160,7 @@ export class Lowering {
       const segStart = [0];
       prog.blocks.forEach((blk, i) => { if (blk.kind === LBLOCK.Verbatim) segStart.push(i + 1); });
       const C = prog.ctors.map((name) => {
-        if (typeof env.std[name] !== 'function') throw new Error(`LowerProgram: no constructor ${name}`);
+        if (env?.std && typeof env.std[name] !== 'function') throw new Error(`LowerProgram: no constructor ${name}`);
         return name;
       });
       this.state = {
@@ -494,13 +499,17 @@ export class Lowering {
             pushedNested = true;
           }
           try {
+            let sawSubstantive = false;
             for (let n = nk; n > 0; n--) {
-              if (topPara && !pushedNested && kids.some((k) => !(env.isBlankContent?.(k) ?? false))) {
+              if (topPara && !pushedNested && sawSubstantive) {
                 this.state.nestedDepth++;
                 pushedNested = true;
               }
               const x = this.v();
-              if (x !== undefined) kids.push(x);
+              if (x !== undefined) {
+                kids.push(x);
+                if (topPara && !sawSubstantive && !(env.isBlankContent?.(x) ?? false)) sawSubstantive = true;
+              }
             }
           } finally {
             if (pushedNested) this.state.nestedDepth--;
@@ -691,13 +700,17 @@ export class Lowering {
             pushedNested = true;
           }
           try {
+            let sawSubstantive = false;
             for (let n = nk; n > 0; n--) {
-              if (topPara && !pushedNested && kids.some((k) => !(env.isBlankContent?.(k) ?? false))) {
+              if (topPara && !pushedNested && sawSubstantive) {
                 this.state.nestedDepth++;
                 pushedNested = true;
               }
               const x = await this.va();
-              if (x !== undefined) kids.push(x);
+              if (x !== undefined) {
+                kids.push(x);
+                if (topPara && !sawSubstantive && !(env.isBlankContent?.(x) ?? false)) sawSubstantive = true;
+              }
             }
           } finally {
             if (pushedNested) this.state.nestedDepth--;
@@ -1033,4 +1046,49 @@ export class Lowering {
     }
     throw new Error('LowerProgram: bad op');
   }
+}
+
+// Inspect compiled top-level Content blocks for an actual `#template(...)` PCALL
+// without executing or touching mutable Lowering cursor state.
+export function hasTopLevelTemplateCall(prog) {
+  const c = new Lowering(prog, {});
+  const checkNode = () => {
+    if (c.p >= c.b.length) return false;
+    const op = c.b[c.p] & 0x7f;
+    if (op === LOP.PCALL) {
+      c.p++;
+      const path = c.strRef();
+      if (path === 'template') return true;
+      if (c.p >= c.b.length) return false;
+      c.p++; // fl
+      c.u(); c.u(); // s, e
+      for (let i = c.count(); i > 0; i--) c.skipK();
+      for (let i = c.count(); i > 0; i--) c.skipValue();
+      return false;
+    }
+    if (op === LOP.CALL) {
+      c.p++;
+      if (c.p >= c.b.length) return false;
+      const fl = c.b[c.p++];
+      const ctor = c.ctorRef();
+      if (fl & CFLAG.Spanned) { c.u(); c.u(); }
+      for (let i = c.count(); i > 0; i--) { c.u(); c.skipK(); }
+      const nk = c.count();
+      if (ctor !== 'para') {
+        for (let i = 0; i < nk; i++) c.skipValue();
+        return false;
+      }
+      for (let i = 0; i < nk; i++) {
+        if (checkNode()) return true;
+      }
+      return false;
+    }
+    return false;
+  };
+  for (const blk of prog.blocks) {
+    if (blk.kind !== LBLOCK.Content) continue;
+    c.p = blk.pc;
+    if (checkNode()) return true;
+  }
+  return false;
 }

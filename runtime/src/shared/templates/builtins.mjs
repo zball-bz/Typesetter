@@ -61,7 +61,7 @@ function installTheorems($, std, opts = {}) {
         where: 'prepend',
         at: 'first-para',
         template: [
-          em(std, opts.lang?.startsWith('zh') ? '证明' : 'Proof', when(std, 'title', ' (', slot(std, 'title'), ')'), '.'),
+          em(std, String(opts.lang ?? '').startsWith('zh') ? '证明' : 'Proof', when(std, 'title', ' (', slot(std, 'title'), ')'), '.'),
           ' ',
         ],
       },
@@ -155,7 +155,7 @@ export const tsmPaper = defineTemplate({
     page: {
       size: opts.paperSize ?? 'A4',
       margin: opts.margin ?? '25mm',
-      header: opts.header ?? { center: opts.runningTitle ?? opts.title ?? '', skipFirst: true },
+      header: opts.header ?? { center: typeof opts.runningTitle === 'string' ? opts.runningTitle : (typeof opts.title === 'string' ? opts.title : ''), skipFirst: true },
       footer: opts.footer ?? { center: '{page} / {pages}' },
     },
   }),

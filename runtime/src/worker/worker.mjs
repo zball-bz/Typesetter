@@ -2,7 +2,8 @@
 import createTypesetter from '../../../engine/build-wasm/typesetter.js';
 import { execute } from './executor.mjs';
 import { CanvasMeasurer } from './canvas_measure.mjs';
-import { checkAbi, compiledOf, fragmentsOf } from '../shared/abi.mjs';
+import { checkAbi, compiledOf, compileTemplateWithWasm, fragmentsOf } from '../shared/abi.mjs';
+import { validFontFamily, validFontUrl } from '../shared/fonts-tokens.mjs';
 import { ResourceHost } from '../shared/resources/host.mjs';
 import { canvasProviders } from '../shared/resources/providers/canvas.mjs';
 import { threadedTokenProvider as tokenProvider, attachHighlighter, detachHighlighter } from './hl-thread.mjs';
@@ -141,12 +142,46 @@ async function loadFonts(fonts, baseUrl) {
 
 const mathMetrics = new Map();
 const mathMetricsBytes = new Map();
-const resolveMetricUrls = (fonts, baseUrl) => (fonts ?? [])
-  .filter((f) => f?.role === 'math' && (f?.metrics || f?.metricsUrl))
-  .map((f) => new URL(String(f.metricsUrl ?? f.metrics), baseUrl ?? self.location.href).href);
+const resolveMetricUrls = (fonts, baseUrl, job = null) => {
+  const base = baseUrl ?? self.location.href;
+  const out = [];
+  for (const f of fonts ?? []) {
+    if (f?.role !== 'math' || !(f?.metrics || f?.metricsUrl)) continue;
+    const raw = String(f.metricsUrl ?? f.metrics);
+    if (job) {
+      const w = job.locator.resolve(raw, { source: 'doc', requester: 'font', use: 'load' });
+      if (!w.denied && (w.url || w.file)) out.push(w.url ?? w.file);
+    } else {
+      out.push(new URL(raw, base).href);
+    }
+  }
+  return out;
+};
 
-function cachedMathFontsOf(fonts, baseUrl) {
-  const urls = resolveMetricUrls(fonts, baseUrl);
+function resolveDeclaredFonts(fonts, job, baseUrl) {
+  const base = baseUrl ?? self.location.href;
+  const out = [];
+  for (const f of fonts ?? []) {
+    if (!f?.family || !f?.src || !validFontFamily(f.family) || !validFontUrl(f.src)) continue;
+    const sw = job.locator.resolve(String(f.src), { source: 'doc', requester: 'font', use: 'load' });
+    if (sw.denied) continue;
+    const src = sw.url ?? sw.file ?? new URL(String(f.src), base).href;
+    let metricsUrl = '';
+    if (f.metricsUrl || f.metrics) {
+      const mw = job.locator.resolve(String(f.metricsUrl ?? f.metrics), { source: 'doc', requester: 'font', use: 'load' });
+      if (!mw.denied) metricsUrl = mw.url ?? mw.file ?? '';
+    }
+    out.push({
+      ...f,
+      src,
+      ...(metricsUrl ? { metricsUrl, metrics: metricsUrl } : { metricsUrl: undefined, metrics: undefined }),
+    });
+  }
+  return out;
+}
+
+function cachedMathFontsOf(fonts, baseUrl, job = null) {
+  const urls = resolveMetricUrls(fonts, baseUrl, job);
   const blobs = [];
   const missing = [];
   for (const u of urls) {
@@ -167,18 +202,24 @@ function concatBytes(blobs) {
   return out;
 }
 
-async function mathFontsOf(fonts, baseUrl) {
-  const urls = resolveMetricUrls(fonts, baseUrl);
+async function mathFontsOf(fonts, baseUrl, job = null) {
+  const urls = resolveMetricUrls(fonts, baseUrl, job);
   if (!urls.length) return null;
-  for (const u of urls)
-    if (!mathMetrics.has(u))
-      mathMetrics.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null))
-        .then((b) => {
-          const bytes = b ? new Uint8Array(b) : null;
-          if (bytes) mathMetricsBytes.set(u, bytes);
-          return bytes;
-        })
-        .catch(() => null));
+  for (const u of urls) {
+    if (!mathMetrics.has(u)) {
+      const loader = job
+        ? job.load(u, { as: 'bytes', role: 'font-metrics', requester: 'font' }).then((bytes) => {
+            if (bytes?.length) mathMetricsBytes.set(u, bytes);
+            return bytes?.length ? bytes : null;
+          })
+        : fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
+            const bytes = b ? new Uint8Array(b) : null;
+            if (bytes) mathMetricsBytes.set(u, bytes);
+            return bytes;
+          });
+      mathMetrics.set(u, loader.catch(() => null));
+    }
+  }
   const blobs = (await Promise.all(urls.map((u) => mathMetrics.get(u)))).filter(Boolean);
   return blobs.length ? concatBytes(blobs) : null;
 }
@@ -467,25 +508,10 @@ async function runTypeset(s, { ids, msg }, stale) {
     }
 
     const effectiveCfg = JSON.parse(productOf(M, doc, 'settings') || '{}');
-    const trust = effectiveCfg?.exec?.trust ?? settings?.exec?.trust ?? 'trusted';
-    const allowRawHtml = effectiveCfg?.render?.allowRawHtml ?? settings?.render?.allowRawHtml ?? false;
-    const compileTemplate = (tplSource) => {
-      const cdoc = M._tsr_doc_new();
-      M._tsr2_doc_attach(cdoc, sessionOf(M));
-      const tCfg = M.stringToNewUTF8(JSON.stringify({ exec: { trust: 'trusted' } }));
-      if (tCfg) {
-        try { M._tsr2_set_config(cdoc, tCfg); } finally { M._free(tCfg); }
-      }
-      const p = M.stringToNewUTF8(String(tplSource));
-      if (!p) throw new Error('wasm allocation failed for template');
-      try {
-        M._tsr_compile(cdoc, p);
-        return compiledOf(M, cdoc, { eager: true });
-      } finally {
-        M._free(p);
-        tryFreeDoc(M, cdoc);
-      }
-    };
+    const trust = effectiveCfg?.exec?.trust === 'safe' ? 'safe' : (settings?.exec?.trust === 'safe' ? 'safe' : 'trusted');
+    s.trust = trust;
+    const allowRawHtml = trust === 'safe' ? false : (effectiveCfg?.render?.allowRawHtml ?? settings?.render?.allowRawHtml ?? false);
+    const compileTemplate = (tplSource) => compileTemplateWithWasm(M, sessionOf(M), tplSource);
 
     t0 = performance.now();
     const job = jobOf(baseUrl, trust);
@@ -499,16 +525,19 @@ async function runTypeset(s, { ids, msg }, stale) {
       allowRawHtml,
       templates: msg.templates,
       allowFrontMatterTemplate: msg.allowFrontMatterTemplate,
+      frontMatterTemplates: msg.frontMatterTemplates,
       compileTemplate,
       fontsOut: declaredFonts,
       check: policy.checkExecution ? () => jobOf(baseUrl, trust) : null,
     });
     mark('executeMs', t0);
-    if (declaredFonts.length) {
-      loadFonts(declaredFonts, baseUrl);
-      postMessage({ type: 'fonts', fonts: declaredFonts });
+    const resolvedDeclFonts = declaredFonts.length ? resolveDeclaredFonts(declaredFonts, job, baseUrl) : [];
+    let declFontsP = null;
+    if (resolvedDeclFonts.length) {
+      declFontsP = loadFonts(resolvedDeclFonts, baseUrl);
+      postMessage({ type: 'fonts', fonts: resolvedDeclFonts });
     }
-    const { cached: cachedDeclMath, missing: missingDeclMath } = cachedMathFontsOf(declaredFonts, baseUrl);
+    const { cached: cachedDeclMath, missing: missingDeclMath } = cachedMathFontsOf(resolvedDeclFonts, baseUrl, job);
     const preloadedMath = await mathP;
     await yieldTurn();
     if (stale() || s.disposed) { tryFreeDoc(M, doc); return false; }
@@ -532,6 +561,7 @@ async function runTypeset(s, { ids, msg }, stale) {
 
     const tFonts0 = performance.now();
     await fontsP;
+    if (declFontsP) await declFontsP;
     tm.fontsMs = performance.now() - tFonts0;
     if (stale() || s.disposed) { tryFreeDoc(M, doc); return false; }
     const afterFaces = loadedFaces();
@@ -554,15 +584,15 @@ async function runTypeset(s, { ids, msg }, stale) {
     postBuiltResult(ids, built);
 
     if (missingDeclMath.length && !s.disposed) {
-      const mathDeclFonts = declaredFonts.filter((f) => f?.role === 'math' && (f?.metricsUrl || f?.metrics));
-      mathFontsOf(mathDeclFonts, baseUrl).then((fetched) => {
+      const mathDeclFonts = resolvedDeclFonts.filter((f) => f?.role === 'math' && (f?.metricsUrl || f?.metrics));
+      mathFontsOf(mathDeclFonts, baseUrl, job).then((fetched) => {
         if (s.disposed || s.docVersion !== myVersion || !fetched?.length) return;
         const all = [inputs?.mathFonts, preloadedMath, fetched].filter((b) => b?.length);
         const merged = all.length === 1 ? all[0] : concatBytes(all);
         enqueue(s.key, {
           kind: 'hotMathFonts',
           ids: [],
-          msg: { version: myVersion, mathFonts: merged, baseUrl, held: msg.held },
+          msg: { version: myVersion, mathFonts: merged, baseUrl, held: msg.held, trust },
         });
       }).catch(() => {});
     }
@@ -595,7 +625,8 @@ async function runHotMathFonts(s, { msg }, stale) {
   let doc = forkDocInput(M, s.doc, {}, 'mathFonts', msg.mathFonts);
   if (doc === undefined) return true;
   try {
-    if (!(await measureLoop(M, doc, { baseUrl: msg.baseUrl, stale, scope: s.key }))) return false;
+    const job = jobOf(msg.baseUrl, msg.trust ?? s.trust ?? 'trusted');
+    if (!(await measureLoop(M, doc, { baseUrl: msg.baseUrl, job, stale, scope: s.key }))) return false;
     const built = buildResult(M, doc, undefined, msg.held);
     const oldDoc = s.doc;
     s.doc = doc;

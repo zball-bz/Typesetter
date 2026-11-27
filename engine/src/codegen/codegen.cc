@@ -1019,9 +1019,14 @@ struct Gen {
       bool fnHeader;
       bool isAsync;
     };
-    enum class PrevTok : u8 { Other, Ident, Async, Function, MethodStart, ControlKw, Dot, CloseParen };
+    struct ComputedBracket {
+      u32 depth;
+      bool isAsync;
+    };
+    enum class PrevTok : u8 { Other, Ident, Async, Function, MethodStart, ControlKw, Dot, CloseParen, CloseBracket };
     std::vector<FnFrame> fnStack;
     std::vector<ParenInfo> parens;
+    std::vector<ComputedBracket> computedBrackets;
     PrevTok prev = PrevTok::MethodStart;
     bool inFnSig = false, inFnSigAsync = false;
     bool methodStart = true, prevWasAsyncIdent = false;
@@ -1172,7 +1177,8 @@ struct Gen {
       }
       if (c == '(') {
         pushArrowIfPending(false);
-        const bool isMethodHdr = (prev == PrevTok::Ident || prev == PrevTok::Async) && methodStart;
+        const bool isMethodHdr =
+            (prev == PrevTok::Ident || prev == PrevTok::Async || prev == PrevTok::CloseBracket) && methodStart;
         const bool hdr = inFnSig || isMethodHdr;
         const bool isAsyncHdr = inFnSig ? inFnSigAsync : (isMethodHdr ? prevWasAsyncIdent : (prev == PrevTok::Async));
         parens.push_back({(u32)st.size(), hdr, isAsyncHdr});
@@ -1184,7 +1190,10 @@ struct Gen {
         continue;
       }
       if (c == '[') {
+        const bool isComputed = methodStart;
+        const bool compAsync = (prev == PrevTok::Async);
         pushArrowIfPending(false);
+        if (isComputed) computedBrackets.push_back({(u32)st.size(), compAsync});
         st.push_back(Bracket);
         clearAfterToken();
         prev = PrevTok::Other;
@@ -1221,12 +1230,25 @@ struct Gen {
         } else if (c == '}' && !st.empty() && (st.back() == Brace || st.back() == TmplHole)) {
           st.pop_back();
           while (!fnStack.empty() && fnStack.back().depth > st.size()) fnStack.pop_back();
+          while (!computedBrackets.empty() && computedBrackets.back().depth > st.size()) computedBrackets.pop_back();
           popArrowExprs((u32)st.size());
           methodStart = (!st.empty() && st.back() == Brace) || st.empty();
           prev = PrevTok::Other;
         } else {
-          if (!st.empty() && st.back() == want) st.pop_back();
-          prev = PrevTok::Other;
+          if (!st.empty() && st.back() == want) {
+            st.pop_back();
+            if (c == ']' && !computedBrackets.empty() && computedBrackets.back().depth == st.size()) {
+              const bool wasAsync = computedBrackets.back().isAsync;
+              computedBrackets.pop_back();
+              methodStart = true;
+              prevWasAsyncIdent = wasAsync;
+              prev = PrevTok::CloseBracket;
+            } else {
+              prev = PrevTok::Other;
+            }
+          } else {
+            prev = PrevTok::Other;
+          }
         }
         regexOk = false;
         i++;
