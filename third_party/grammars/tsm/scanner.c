@@ -139,10 +139,34 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool at_line_start, bool want_ma
     }
     return false;
   }
-  /* Inline math candidate ($expr$): Spec 01 §3.1.3 currency guard + abort on first invalid closer. */
+  /* Inline math candidate ($expr$): Spec 01 §3.1.3 currency guard + abort on first invalid closer.
+     Allows single-newline continuation within a paragraph; stops on blank lines or block starters. */
   int32_t prev = 0;
-  while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
+  bool after_nl = false;
+  while (!lexer->eof(lexer)) {
     int32_t c = lexer->lookahead;
+    if (c == '\r') {
+      prev = c;
+      lexer->advance(lexer, false);
+      continue;
+    }
+    if (c == '\n') {
+      if (after_nl) return false; /* blank line aborts inline math */
+      after_nl = true;
+      prev = c;
+      lexer->advance(lexer, false);
+      continue;
+    }
+    if (after_nl) {
+      if (is_blank(c)) {
+        prev = c;
+        lexer->advance(lexer, false);
+        continue;
+      }
+      /* Stop before obvious block starters on continuation lines */
+      if (c == '=' || c == '>' || c == '`') return false;
+      after_nl = false;
+    }
     if (c == '\\') {
       lexer->advance(lexer, false);
       if (!lexer->eof(lexer) && lexer->lookahead != '\n') {
@@ -316,9 +340,9 @@ static bool scan_quote_marker(TSLexer *lexer) {
 bool tree_sitter_tsm_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
   ScannerState *s = (ScannerState *)payload;
   const uint32_t col = lexer->get_column(lexer);
-  const bool want_close = valid_symbols[FENCE_CLOSE] && col <= 3 && s && s->fence_ticks >= 3;
+  const bool want_close = valid_symbols[FENCE_CLOSE] && col == 0 && s && s->fence_ticks >= 3;
   if (lexer->lookahead == '`') {
-    bool want_fence = valid_symbols[FENCE_OPEN] && col <= 3 && !want_close;
+    bool want_fence = valid_symbols[FENCE_OPEN] && col == 0 && !want_close;
     if (want_close || want_fence || valid_symbols[CODE_SPAN]) {
       return scan_backticks(s, lexer, want_close, want_fence, valid_symbols[CODE_SPAN]);
     }

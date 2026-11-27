@@ -37,20 +37,20 @@ for (const req of ['constant.character.escape.tsm', 'string.other.math.tsm', 'ma
   }
 }
 
-// Load web-tree-sitter WASM for tsm (same artifact shipped to browsers & VS Code)
-let tsParser = null;
-let tsQuery = null;
+// Load web-tree-sitter WASM + tsm.scm query (fail loudly if missing — never skip corpus parity)
 const tsWasm = join(HL_DIR, 'tree-sitter-tsm.wasm');
 const tsScm = join(HL_DIR, 'tsm.scm');
 const wtsJs = join(HL_DIR, 'web-tree-sitter.js');
-if (existsSync(tsWasm) && existsSync(wtsJs)) {
-  const mod = await import(pathToFileURL(wtsJs).href);
-  await mod.Parser.init({ locateFile: () => join(HL_DIR, 'web-tree-sitter.wasm') });
-  const lang = await mod.Language.load(tsWasm);
-  tsParser = new mod.Parser();
-  tsParser.setLanguage(lang);
-  if (existsSync(tsScm)) tsQuery = new mod.Query(lang, readFileSync(tsScm, 'utf8'));
+if (!existsSync(tsWasm) || !existsSync(tsScm) || !existsSync(wtsJs)) {
+  console.error('check-grammar-parity: missing tree-sitter-tsm.wasm, tsm.scm, or web-tree-sitter.js (run node tools/codehl-assets.mjs)');
+  process.exit(1);
 }
+const mod = await import(pathToFileURL(wtsJs).href);
+await mod.Parser.init({ locateFile: () => join(HL_DIR, 'web-tree-sitter.wasm') });
+const lang = await mod.Language.load(tsWasm);
+const tsParser = new mod.Parser();
+tsParser.setLanguage(lang);
+const tsQuery = new mod.Query(lang, readFileSync(tsScm, 'utf8'));
 
 const TMP = mkdtempSync(join(tmpdir(), 'tsm-parity-'));
 let tmpSeq = 0;
@@ -193,6 +193,42 @@ const CASES = [
     expectTs: (ns) => !ns.some((x) => x.type === 'emphasis' || x.type === 'strong'),
     expectTm: (src) => !tmTest(tmMatchOf('markup.italic.tsm'), src),
   },
+  {
+    name: 'multiline inline math (Here $a +\\nb$ end.)',
+    src: 'Here $a +\nb$ end.\n',
+    expectEng: (t) => t.some((x) => x.tag === 'type' && x.s === 5 && x.e === 12),
+    expectTs: (ns) => ns.some((x) => x.type === 'math_span' && x.s === 5 && x.e === 12),
+  },
+  {
+    name: 'mid-line triple backticks (a ```not fence) do not open a fenced block',
+    src: 'a ```not fence\nstill prose\n',
+    expectEng: (t) => !t.some((x) => x.tag === 'keyword'),
+    expectTs: (ns) => !ns.some((x) => x.type === 'fenced_block'),
+  },
+  {
+    name: '2-space-indented fence closed by unindented 4-backtick closer (TextMate capture group excludes spaces)',
+    src: '  ```js\nlet x = 1;\n````\n',
+    expectEng: (t) => t.some((x) => x.tag === 'keyword' && x.s === 2 && x.e === 7) &&
+                      t.some((x) => x.tag === 'keyword' && x.s === 19 && x.e === 23),
+    expectTs: (ns) => ns.some((x) => x.type === 'fenced_block' && x.e === 23),
+    expectTm: () => {
+      const m = new RegExp(tm.repository.fence.begin, 'm').exec('  ```js\nlet x = 1;\n````\n');
+      if (!m || m[1] !== '```') return false;
+      const endPat = tm.repository.fence.end.replace('\\1', m[1]);
+      return new RegExp(endPat, 'm').test('````');
+    },
+  },
+  {
+    name: 'invalid bracketed references (@[a\\u00A0b] and @[bad;id]) rejected in all 3 frontends',
+    src: 'Invalid @[a\u00A0b] and @[bad;id] stay prose, while @[a\\,b] works.\n',
+    expectEng: (t) => t.filter((x) => x.tag === 'constant').length === 1,
+    expectTs: (ns) => ns.filter((x) => x.type === 'reference').length === 1,
+    expectTm: (src) => {
+      const re = new RegExp(tmMatchOf('constant.other.reference.tsm'), 'g');
+      const matches = [...src.matchAll(re)].map((m) => m[0]);
+      return matches.length === 1 && matches[0] === '@[a\\,b]';
+    },
+  },
 ];
 
 for (const c of CASES) {
@@ -259,50 +295,73 @@ function* walkTsm(dir) {
 let corpusFiles = 0;
 let corpusMatchedBytes = 0;
 let corpusTotalBytes = 0;
-if (tsParser && tsQuery) {
-  const tmLabelRe = new RegExp(tmMatchOf('entity.name.label.tsm'), 'g');
-  for (const file of walkTsm(join(ROOT, 'test/fixtures'))) {
-    const src = readFileSync(file, 'utf8');
-    const buf = Buffer.from(src, 'utf8');
-    const tree = tsParser.parse(src);
-    check(tree && tree.rootNode && tree.rootNode.type === 'document', `[corpus] failed to parse ${file}`);
-    // Build byte-level tag map from C++ engine tokens and WASM Tree-sitter `tsm.scm` captures
-    const engTags = new Map();
-    const out = execFileSync(TSRC, ['--stage=tokens', file], { encoding: 'utf8' });
-    const engLabels = [];
-    for (const line of out.split('\n')) {
-      const m = /^\[(\d+),(\d+)\) (\w+) /.exec(line);
-      if (!m) continue;
-      const s = Number(m[1]), e = Number(m[2]), tag = m[3];
-      for (let b = s; b < e; b++) engTags.set(b, tag);
-      if (tag === 'label') engLabels.push(buf.subarray(s, e).toString('utf8'));
-    }
-    const tsTags = new Map();
-    for (const cap of tsQuery.captures(tree.rootNode)) {
-      const n = cap.node;
-      const sb = Buffer.byteLength(src.slice(0, n.startIndex), 'utf8');
-      const eb = Buffer.byteLength(src.slice(0, n.endIndex), 'utf8');
-      for (let b = sb; b < eb; b++) if (!tsTags.has(b)) tsTags.set(b, cap.name);
-    }
-    tree.delete();
-    for (let b = 0; b < buf.length; b++) {
-      const ch = buf[b];
-      if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) continue;
-      corpusTotalBytes++;
-      if ((engTags.get(b) ?? '') === (tsTags.get(b) ?? '')) corpusMatchedBytes++;
-    }
-    // Verify TextMate label regex matches every C++ engine `<label>` across the corpus
-    for (const lbl of engLabels) {
-      tmLabelRe.lastIndex = 0;
-      check(tmLabelRe.test(lbl), `[corpus textmate] missed label ${lbl} in ${file}`);
-    }
-    corpusFiles++;
+let corpusTaggedMatched = 0;
+let corpusTaggedTotal = 0;
+const tmLabelRe = new RegExp(tmMatchOf('entity.name.label.tsm'), 'g');
+const tmFenceBeginRe = new RegExp(tm.repository.fence.begin);
+for (const file of walkTsm(join(ROOT, 'test/fixtures'))) {
+  const src = readFileSync(file, 'utf8');
+  const buf = Buffer.from(src, 'utf8');
+  const tree = tsParser.parse(src);
+  check(tree && tree.rootNode && tree.rootNode.type === 'document', `[corpus] failed to parse ${file}`);
+  // Build byte-level tag map from C++ engine tokens and WASM Tree-sitter `tsm.scm` captures
+  const engTags = new Map();
+  const out = execFileSync(TSRC, ['--stage=tokens', file], { encoding: 'utf8' });
+  const engLabels = [];
+  for (const line of out.split('\n')) {
+    const m = /^\[(\d+),(\d+)\) (\w+) /.exec(line);
+    if (!m) continue;
+    const s = Number(m[1]), e = Number(m[2]), tag = m[3];
+    for (let b = s; b < e; b++) engTags.set(b, tag);
+    if (tag === 'label') engLabels.push({ s, e, text: buf.subarray(s, e).toString('utf8') });
   }
-  const pct = corpusTotalBytes ? (100 * corpusMatchedBytes / corpusTotalBytes) : 100;
-  check(pct >= 95.0, `[corpus] C++ vs WASM Tree-sitter byte agreement ${pct.toFixed(1)}% < 95.0%`);
-  console.log(`check-grammar-parity: corpus byte agreement ${pct.toFixed(1)}% across ${corpusFiles} fixtures (${corpusTotalBytes} non-blank bytes)`);
+  const tsTags = new Map();
+  for (const cap of tsQuery.captures(tree.rootNode)) {
+    const n = cap.node;
+    const sb = Buffer.byteLength(src.slice(0, n.startIndex), 'utf8');
+    const eb = Buffer.byteLength(src.slice(0, n.endIndex), 'utf8');
+    for (let b = sb; b < eb; b++) if (!tsTags.has(b)) tsTags.set(b, cap.name);
+  }
+  tree.delete();
+  for (let b = 0; b < buf.length; b++) {
+    const ch = buf[b];
+    if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) continue;
+    corpusTotalBytes++;
+    const et = engTags.get(b) ?? '';
+    const tt = tsTags.get(b) ?? '';
+    if (et === tt) corpusMatchedBytes++;
+    if (et !== '' || tt !== '') {
+      corpusTaggedTotal++;
+      if (et === tt) corpusTaggedMatched++;
+    }
+  }
+  // Verify TextMate label regex matches every C++ engine `<label>` IN ITS FULL LINE CONTEXT
+  for (const lbl of engLabels) {
+    let ls = lbl.s;
+    while (ls > 0 && buf[ls - 1] !== 0x0a) ls--;
+    let le = lbl.e;
+    while (le < buf.length && buf[le] !== 0x0a) le++;
+    const fullLine = buf.subarray(ls, le).toString('utf8');
+    tmLabelRe.lastIndex = 0;
+    const hits = [...fullLine.matchAll(tmLabelRe)].map((m) => m[0]);
+    check(hits.includes(lbl.text), `[corpus textmate] missed label ${lbl.text} in line ${JSON.stringify(fullLine)} (${file})`);
+  }
+  // Verify TextMate fence opener regex never false-fires on mid-line backticks in full lines
+  for (const line of src.split('\n')) {
+    if (line.startsWith('```') && line.indexOf('`', 3) >= 0 && !/^`+[^`]*$/.test(line)) {
+      check(!tmFenceBeginRe.test(line), `[corpus textmate] fence opener matched line with interior backtick: ${line}`);
+    }
+  }
+  corpusFiles++;
 }
+const pct = corpusTotalBytes ? (100 * corpusMatchedBytes / corpusTotalBytes) : 100;
+const taggedPct = corpusTaggedTotal ? (100 * corpusTaggedMatched / corpusTaggedTotal) : 100;
+check(pct >= 95.0, `[corpus] C++ vs WASM Tree-sitter overall byte agreement ${pct.toFixed(1)}% < 95.0%`);
+check(taggedPct >= 94.0, `[corpus] C++ vs WASM Tree-sitter tagged-only byte agreement ${taggedPct.toFixed(1)}% < 94.0%`);
+console.log(`check-grammar-parity: corpus agreement ${pct.toFixed(1)}% overall / ${taggedPct.toFixed(1)}% tagged-only across ${corpusFiles} fixtures (${corpusTaggedTotal} tagged / ${corpusTotalBytes} non-blank bytes)`);
 
+tsQuery.delete();
+tsParser.delete();
 rmSync(TMP, { recursive: true, force: true });
 console.log(`check-grammar-parity: ${CASES.length} v2 cases + ${INCOMPLETE.length} incomplete edit fragments + ${corpusFiles} corpus fixtures, ${failures} failure(s)${tsParser ? ' (engine + tree-sitter + textmate)' : ' (engine + textmate)'}`);
-process.exit(failures ? 1 : 0);
+process.exitCode = failures ? 1 : 0;

@@ -16,7 +16,8 @@ const notCloser = (c) =>
 
 const ident = `[${cls('IdStart')}][${cls('IdCont')}]*`;
 const bareId = `[${cls('IdStart')}][${cls('IdCont')}]*(?:[${esc(cls('IdJoin'))}][${cls('IdCont')}]+)*`;
-const labelInner = `[^\\s<>\\[\\]@,;\\\\]+`;
+const uniWs = '\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
+const labelInner = `[^\\s${uniWs}<>\\[\\]@,;\\\\]+`;
 const headingMax = Number(/\{1,(\d+)\}/.exec(block.heading.starter)[1]);
 
 module.exports = {
@@ -35,7 +36,7 @@ module.exports = {
   // with '}' (a JS block's body is indented)
   stmtBlock: `${esc(block.stmt.starter)}([^\\n]*\\}[ \\t]*|([^\\n]*[^}\\n \\t])?[ \\t]*(\\n([^}\\n][^\\n]*)?)*\\n\\}[ \\t]*)`,
   fenceDelim: `[ ]{0,3}${esc(word(block.fence.starter))}[` + '`' + `]*[^` + '`' + `\\n]*`,
-  fenceRun: `[ ]{0,3}${esc(word(block.fence.starter)[0])}{${word(block.fence.starter).length},}`,
+  fenceRun: `${esc(word(block.fence.starter)[0])}{${word(block.fence.starter).length},}`,
   quoteMarker: `${esc(block.quote.starter.trimEnd())}(?:[ \\t]|(?=$))`,
   // (plan P3-34) `/ ` a description item's (its term up to `: ` is text here)
   listMarker: '([-+/]|[0-9]+\\.) ',
@@ -54,10 +55,12 @@ module.exports = {
   url: `[Hh][Tt][Tt][Pp][Ss]?${esc(literal(inline.url.open.replace(/^[A-Z]+/, '')))}` +
     '[!#%&\'()*+,\\-./0-9:;=?@A-Z\\[\\]^_a-z{}~]*[#%&(+\\-/0-9=@A-Z\\[^a-z{}]',
   linkUrl: '\\([^)\\n]*\\)',
-  // @id, or @[ids] with PrevIdent lookbehind for TextMate (Spec 01 §3.4)
+  // @id, or @[ids] with PrevIdent lookbehind for TextMate (Spec 01 §3.4);
+  // bracketed ids match LabelChar (excluding ASCII/Unicode whitespace and `;<>[]@`) plus escaped `\,`/`\]`/`\\`.
   reference: `(?<![${cls('SpliceCont')}])${esc(inline.ref.open)}(?:${bareId}|` +
-    `${esc(inline.refs.open.slice(inline.ref.open.length))}(?:\\\\.|[^\\]\\n])+\\])`,
-  referenceTs: `${esc(inline.ref.open)}(?:${bareId}|${esc(inline.refs.open.slice(inline.ref.open.length))}(?:\\\\.|[^\\]\\n])+\\])`,
+    `${esc(inline.refs.open.slice(inline.ref.open.length))}[ \\t]*(?:\\\\[,\\]\\\\]|[^\\s${uniWs}<>\\[\\]@,;\\\\])+(?:[ \\t]*,[ \\t]*(?:\\\\[,\\]\\\\]|[^\\s${uniWs}<>\\[\\]@,;\\\\])+)*[ \\t]*\\])`,
+  referenceTs: `${esc(inline.ref.open)}(?:${bareId}|` +
+    `${esc(inline.refs.open.slice(inline.ref.open.length))}[ \\t]*(?:\\\\[,\\]\\\\]|[^\\s${uniWs}<>\\[\\]@,;\\\\])+(?:[ \\t]*,[ \\t]*(?:\\\\[,\\]\\\\]|[^\\s${uniWs}<>\\[\\]@,;\\\\])+)*[ \\t]*\\])`,
   label: `<${labelInner}>`,
   splice: `(?<![${cls('SpliceCont')}])${esc(literal(inline.splice.open))}(?:\\(|\\$(?![${cls('SpliceCont')}])|[${cls('SpliceHead')}][${cls('SpliceCont')}.]*)`,
   spliceTs: `${esc(literal(inline.splice.open))}(?:\\(|\\$(?:\\.[${cls('SpliceHead')}][${cls('SpliceCont')}.]*)?|[${cls('SpliceHead')}][${cls('SpliceCont')}.]*)`,

@@ -482,6 +482,7 @@ struct LinePass {
         if (!chain) return e;
         if (lexElse(t, e, ke)) {
           p = ke.bodyOpen;
+          chain = ke.cond;
           continue;
         }
         if (ke.openAt != kNoPos && !reverted(rawOf(ke.openAt))) {
@@ -498,7 +499,7 @@ struct LinePass {
     };
     if (elseLink) {
       KwElse ke;
-      if (lexElse(t, i, ke)) return keywordBodies(ke.bodyOpen, true);
+      if (lexElse(t, i, ke)) return keywordBodies(ke.bodyOpen, ke.cond);
       if (ke.openAt != kNoPos && !reverted(rawOf(ke.openAt))) {
         left = {ke.openAt, false, false};
         return kNone;
@@ -600,11 +601,30 @@ struct LinePass {
       if (ownBodyLines(ln, i, /*isChain=*/chainIndent != kNone)) return;
       i++;
     }
+    auto armPendingChain = [&](u32 endPos) {
+      if (!endsLine(t, endPos) || ln + 1 >= nlines) return;
+      u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
+      const bool nblank = isBlank(nls, nle);
+      if (!nblank && matchContainers(nle, np, nc, nblank) == open.size()) {
+        skipBlanks(nle, np, nc);
+        const std::string_view nrest = all.substr(np, nle - np);
+        if (nrest.size() >= 4 && nrest.substr(0, 4) == "else" &&
+            (nrest.size() == 4 || !isSpliceCont(nrest[4]))) {
+          chainNext = true;
+          pendingChain = true;
+          if (chainIndent == kNone) {
+            for (size_t li = 0; li < leafLines.size(); li++)
+              if (leafLines[li] == ln) chainIndent = leafCols[li];
+          }
+        }
+      }
+    };
     if (args && chainNext) {  // an #if's body closed: `else [ … ]` may follow (plan P2-12)
       chainNext = false;
       Left left;
       u32 end = constructEnd(t, i, rawOf, left, false, true, &bm);
       if (end != kNone) {
+        if (left.chain) armPendingChain(end);
         i = end;
         args = false;
       } else if (left.opener != kNone) {
@@ -644,23 +664,7 @@ struct LinePass {
       Left left;
       u32 end = constructEnd(t, i, rawOf, left, false, false, &bm);
       if (end != kNone) {
-        if (left.chain && endsLine(t, end) && ln + 1 < nlines) {
-          u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
-          const bool nblank = isBlank(nls, nle);
-          if (!nblank && matchContainers(nle, np, nc, nblank) == open.size()) {
-            skipBlanks(nle, np, nc);
-            const std::string_view nrest = all.substr(np, nle - np);
-            if (nrest.size() >= 4 && nrest.substr(0, 4) == "else" &&
-                (nrest.size() == 4 || !isSpliceCont(nrest[4]))) {
-              chainNext = true;
-              pendingChain = true;
-              if (chainIndent == kNone) {
-                for (size_t li = 0; li < leafLines.size(); li++)
-                  if (leafLines[li] == ln) chainIndent = leafCols[li];
-              }
-            }
-          }
-        }
+        if (left.chain) armPendingChain(end);
         i = std::max(end, i + 1);
         continue;
       }

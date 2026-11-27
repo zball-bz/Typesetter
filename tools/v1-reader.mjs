@@ -16,6 +16,7 @@ const ROOT = resolve(join(dirname(fileURLToPath(import.meta.url)), '..'));
 const FREEZE_DIR = join(ROOT, '.v1-freeze');
 const BIN_PATH = join(FREEZE_DIR, 'tsrc-v1');
 const MANIFEST_PATH = join(FREEZE_DIR, 'manifest.json');
+const DEFAULT_FREEZE_SHA = '1a47c8cbdf6b64d54c502ec3358a69e2bf16825b';
 
 export function getV1ReaderPath() {
   return BIN_PATH;
@@ -23,6 +24,17 @@ export function getV1ReaderPath() {
 
 function gitStdout(args) {
   return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim();
+}
+
+function resolveFreezeRef(ref) {
+  try {
+    return gitStdout(['rev-parse', '--verify', `${ref}^{commit}`]);
+  } catch {
+    if (ref === 'v1-frontend-freeze') {
+      return gitStdout(['rev-parse', '--verify', `${DEFAULT_FREEZE_SHA}^{commit}`]);
+    }
+    throw new Error(`Unable to resolve freeze ref '${ref}'`);
+  }
 }
 
 function cmakeGenArgs() {
@@ -36,7 +48,7 @@ function cmakeGenArgs() {
 
 export function freezeV1Reader({ ref = 'v1-frontend-freeze' } = {}) {
   mkdirSync(FREEZE_DIR, { recursive: true });
-  const targetSha = gitStdout(['rev-parse', `${ref}^{commit}`]);
+  const targetSha = resolveFreezeRef(ref);
   const headSha = gitStdout(['rev-parse', 'HEAD']);
   const dirtyEngine = gitStdout(['status', '--porcelain', '--', 'engine', 'tools/gen-*.mjs']);
 
@@ -93,7 +105,7 @@ export function checkV1Reader() {
   if (!manifest?.ref || !manifest?.sha || !manifest?.sha256) {
     throw new Error(`Incomplete frozen v1 reader manifest at ${MANIFEST_PATH}. Re-run: node tools/v1-reader.mjs --freeze`);
   }
-  const refSha = gitStdout(['rev-parse', `${manifest.ref}^{commit}`]);
+  const refSha = resolveFreezeRef(manifest.ref);
   if (manifest.sha !== refSha) {
     throw new Error(`v1-reader provenance mismatch: manifest sha ${manifest.sha} != ${manifest.ref} (${refSha})`);
   }

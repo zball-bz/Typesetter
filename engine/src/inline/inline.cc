@@ -856,9 +856,10 @@ struct InlineParser {
       // (rejecting NBSP, control bytes, ';', '<', '>', '[', ']', '@', etc., while allowing escaped `\,`).
       for (size_t q = a; q < b;) {
         if (part.esc[q]) {
-          const unsigned char uc = (unsigned char)id[q];
-          if (uc <= 0x20 || uc == 0x7f) return false;
-          q++;
+          u32 nq = (u32)q;
+          const u32 cp = utf8Next(id, nq);
+          if (cp <= 0x20 || cp == 0x7f || isUnicodeWhite(cp)) return false;
+          q = nq;
           continue;
         }
         const u32 clen = labelCharAt(id, (u32)q);

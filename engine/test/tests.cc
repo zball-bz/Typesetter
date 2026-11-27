@@ -7286,6 +7286,13 @@ static void unitPhase4() {
     CHECK(lch->doc.diags.items.empty());
     CHECK(lch->dump.find("expr=\"f\"") != std::string::npos);
     CHECK(lch->dump.find("\"hi\"") != std::string::npos);
+
+    // Three-branch quoted conditional: inline `else if` rearms `pendingChain` for final block `else [`
+    auto q3 = compileSrc(">   #if (false) [no]\n> else if (false) [no2]\n> else [\n>   = Heading\n>   ]\n");
+    CHECK(q3->doc.diags.items.empty());
+    CHECK(q3->dump.find("heading") != std::string::npos);
+    CHECK(q3->doc.ast->kids().size() == 1);
+    CHECK(q3->doc.ast->kids()[0]->kids().size() == 1);  // heading stays inside conditional, never escapes quote
   }
 
   // §3.1 Math `$` / `$$` / `\$` / `$$$x$` / `$$$$` / `$x$$y$` / `$ $` / currency / abort-on-first-invalid-closer / `$x$2` / `<eq>`
@@ -7405,20 +7412,21 @@ static void unitPhase4() {
     CHECK(hasDiagCode(o2->doc.diags, "double-emphasis"));
   }
 
-  // §3.4 `@[a\,b]` StrSlice targets, `@[bad space]`/`@[a\u00A0b]`/`@[bad;id]` rejection, PrevIdent, trailingLabel parity
+  // §3.4 `@[a\,b]` StrSlice targets, `@[bad space]`/`@[a\u00A0b]`/`@[a\\\u00A0b]`/`@[bad;id]` rejection, PrevIdent, trailingLabel
   {
-    auto o1 = compileSrc("See @[a\\,b] and @[x, y] and @[bad space] and @[a\xC2\xA0" "b] and @[bad;id] and foo#bar$x.\n\n= Title \\\\ <id1>\n\n= Title \\ <id2>\n");
+    auto o1 = compileSrc("See @[a\\,b] and @[x, y] and @[bad space] and @[a\xC2\xA0" "b] and @[a\\\xC2\xA0" "b] and @[bad;id] and foo#bar$x.\n\n= Title \\\\ <id1>\n\n= Title \\ <id2>\n");
     CHECK(o1->json.find("\"targets\":[\"a,b\"]") != std::string::npos);
     CHECK(o1->json.find("\"targets\":[\"x\",\"y\"]") != std::string::npos);
     CHECK(o1->dump.find("@[bad space]") != std::string::npos);
     CHECK(o1->dump.find("@[a\xC2\xA0" "b]") != std::string::npos);
-    CHECK(o1->dump.find("@[bad;id]") != std::string::npos);
+    CHECK(o1->dump.find("@[a\\\\\xC2\xA0" "b] and @[bad;id]") != std::string::npos);
+    CHECK(o1->json.find("a\xC2\xA0" "b") == std::string::npos || o1->json.find("\"targets\":[\"a\xC2\xA0" "b\"") == std::string::npos);
     CHECK(o1->dump.find("foo#bar") != std::string::npos);
     CHECK(o1->json.find("\"level\":1,\"label\":\"id1\"") != std::string::npos);
     CHECK(o1->json.find("\"label\":\"id2\"") == std::string::npos);
   }
 
-  // §4.2 jsArgList pure shorthand (incl. trailing comment)/spread/mixed/comment-before-colon + jslex regex & `#[#g("]")]`
+  // §4.2 jsArgList pure shorthand (incl. trailing comment)/spread/mixed + jslex `.if()` division & `#[#g(/[)]/)]`
   {
     auto o1 = compileSrc("#!figure(src /* comment */)\nCap\n#figure!\n\n#!figure(...opts)\nCap\n#figure!\n");
     CHECK(!hasDiagCode(o1->doc.diags, "header-positional"));
@@ -7430,8 +7438,13 @@ static void unitPhase4() {
 
     CHECK(scanJs("(re.test(/\\)/) && /}/.test('}'))", 0, true).ok);
     CHECK(scanJs("{ if (true) /}/.test(\"}\"); }", 0, true).ok);
+    CHECK(scanJs("{ const x = ({if: () => 4}).if(0) / (2 / 1); }", 0, true).ok);
     CHECK(scanJs("(x: #[#g(\"]\") ok])", 0, true).ok);
+    CHECK(scanJs("(#[#g(/[)]/) rest])", 0, true).ok);
     CHECK(scanJs("({ a: #[price $5], b: #[price $10] })", 0, true).ok);
+
+    auto o3 = compileSrc("#{ const x = ({if: () => 4}).if(0) / (2 / 1); }\n#group(#[#g(/[)]/) rest])\n");
+    CHECK(o3->doc.diags.items.empty());
   }
 
   // §5.1 Non-#!table region `|` removed; `#!table` `|` preserved as Arena U32Slice

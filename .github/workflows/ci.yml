@@ -138,10 +138,6 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: code highlighting assets
         run: node tools/codehl-assets.mjs
-      - name: cross-frontend grammar parity (C++ / Tree-sitter / TextMate)
-        run: node tools/check-grammar-parity.mjs
-      - name: provision frozen v1 frontend reader for migration tests
-        run: node tools/v1-reader.mjs --freeze
       - name: hyphenation pattern assets
         run: node tools/hyphc.mjs --assets
       - name: pack

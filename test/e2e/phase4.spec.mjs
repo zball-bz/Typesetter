@@ -232,12 +232,12 @@ stays literal codeblock
       // V1 `$x $` trimmed to valid v2 `$x$`
       expect(v2Text).toContain('Edge ws math plain $x$ and $y$.');
 
-      // CRLF preservation check on mid-paragraph display math split
+      // CRLF preservation check on mid-paragraph display math split + adjacent aligned rows surrounded by prose
       const fCrlf = join(dir, 'crlf.tsm');
-      writeFileSync(fCrlf, 'Before $ a + b $ after.\r\n', 'utf8');
+      writeFileSync(fCrlf, 'Before $ a + b $ after.\r\n\r\nLead $ a&=1 $\r\n$ b&=2 $ tail.\r\n', 'utf8');
       migrateFiles([fCrlf], { write: true });
       const crlfOut = readFileSync(fCrlf, 'utf8');
-      expect(crlfOut).toBe('Before\r\n\r\n$ a + b $\r\n\r\nafter.\r\n');
+      expect(crlfOut).toBe('Before\r\n\r\n$ a + b $\r\n\r\nafter.\r\n\r\nLead\r\n\r\n$ a&=1 $\r\n$ b&=2 $\r\n\r\ntail.\r\n');
 
       // Verify expected warnings for manual-review cases
       const codes = res.warnings.map((w) => w.code);
