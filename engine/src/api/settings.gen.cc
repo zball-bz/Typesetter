@@ -654,7 +654,7 @@ struct Hit {
   u32 row;
   const JsonValue* v;
 };
-void collect(const JsonValue& o, const std::string& prefix, std::vector<Hit>& hits, DiagSink& diags) {
+void collect(const JsonValue& o, const std::string& prefix, std::vector<Hit>& hits, DiagSink& diags, Span span) {
   for (size_t i = 0; i < o.keys.size(); i++) {
     const std::string& k = o.keys[i];
     const JsonValue& v = o.vals[i];
@@ -662,8 +662,8 @@ void collect(const JsonValue& o, const std::string& prefix, std::vector<Hit>& hi
     std::string path = prefix.empty() ? k : prefix + "." + k;
     int r = rowOf(path);
     if (r >= 0) hits.push_back({(u32)r, &v});
-    else if (v.t == JsonValue::T::Obj && isPrefix(path)) collect(v, path, hits, diags);
-    else diags.add(Sev::Warning, "setting-unknown", {}, "unknown setting '" + path + "'");
+    else if (v.t == JsonValue::T::Obj && isPrefix(path)) collect(v, path, hits, diags, span);
+    else diags.add(Sev::Warning, "setting-unknown", span, "unknown setting '" + path + "'");
   }
 }
 
@@ -690,10 +690,10 @@ SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags, S
     return p;
   }
   std::vector<Hit> hits;
-  collect(doc, "", hits, diags);
+  collect(doc, "", hits, diags, span);
   std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.row < b.row; });  // row order
   for (const Hit& h : hits) {
-    if (tier != SettingTier::Host && kRows[h.row].hostOnly) {
+    if (tier != SettingTier::Host && (kRows[h.row].hostOnly || (kRows[h.row].affects & (stageBit(Stage::Compile) | stageBit(Stage::Execute))) != 0)) {
       diags.add(Sev::Warning, "setting-ignored", span, std::string("setting '") + kRows[h.row].path + "' is host-only and ignored");
       continue;
     }

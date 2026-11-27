@@ -701,18 +701,18 @@ let sc = `// ${HDR}\n#include "settings.gen.h"\n\n#include <algorithm>\n#include
   `bool isPrefix(std::string_view path) {\n  for (u32 k = 0; k < kRowCount; k++) {\n    std::string_view p = kRows[k].path;\n` +
   `    if (p.size() > path.size() && p.substr(0, path.size()) == path && p[path.size()] == '.') return true;\n  }\n  return false;\n}\n\n` +
   `struct Hit {\n  u32 row;\n  const JsonValue* v;\n};\n` +
-  `void collect(const JsonValue& o, const std::string& prefix, std::vector<Hit>& hits, DiagSink& diags) {\n` +
+  `void collect(const JsonValue& o, const std::string& prefix, std::vector<Hit>& hits, DiagSink& diags, Span span) {\n` +
   `  for (size_t i = 0; i < o.keys.size(); i++) {\n    const std::string& k = o.keys[i];\n    const JsonValue& v = o.vals[i];\n    if (!k.empty() && k[0] == '$') continue;  // $comment, $vocab: annotations\n` +
   `    std::string path = prefix.empty() ? k : prefix + "." + k;\n    int r = rowOf(path);\n` +
-  `    if (r >= 0) hits.push_back({(u32)r, &v});\n    else if (v.t == JsonValue::T::Obj && isPrefix(path)) collect(v, path, hits, diags);\n` +
-  `    else diags.add(Sev::Warning, "setting-unknown", {}, "unknown setting '" + path + "'");\n  }\n}\n\n` +
+  `    if (r >= 0) hits.push_back({(u32)r, &v});\n    else if (v.t == JsonValue::T::Obj && isPrefix(path)) collect(v, path, hits, diags, span);\n` +
+  `    else diags.add(Sev::Warning, "setting-unknown", span, "unknown setting '" + path + "'");\n  }\n}\n\n` +
   `void num(std::string& out, double v) {\n  char b[40];\n  std::snprintf(b, sizeof b, "%.15g", v);\n  out += b;\n}\n\n}  // namespace\n\n` +
   `SettingsPatch applySettings(Config& c, std::string_view json, DiagSink& diags, SettingTier tier, Span span) {\n  SettingsPatch p;\n  JsonValue doc;\n  JsonReader rd;\n` +
   `  if (!rd.parse(json, doc)) {\n    diags.add(Sev::Error, "setting-json", span, std::string("settings: ") + rd.error() + " at byte " + std::to_string(rd.offset()));\n    p.ok = false;\n    return p;\n  }\n` +
   `  if (doc.t != JsonValue::T::Obj) {\n    diags.add(Sev::Error, "setting-json", span, "settings: expected an object");\n    p.ok = false;\n    return p;\n  }\n` +
-  `  std::vector<Hit> hits;\n  collect(doc, "", hits, diags);\n` +
+  `  std::vector<Hit> hits;\n  collect(doc, "", hits, diags, span);\n` +
   `  std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.row < b.row; });  // row order\n` +
-  `  for (const Hit& h : hits) {\n    if (tier != SettingTier::Host && kRows[h.row].hostOnly) {\n      diags.add(Sev::Warning, "setting-ignored", span, std::string("setting '") + kRows[h.row].path + "' is host-only and ignored");\n      continue;\n    }\n    std::string why;\n    if (applyRow(c, h.row, *h.v, why)) {\n      p.applied++;\n      p.affects |= kRows[h.row].affects;\n      p.touched.set(h.row);\n` +
+  `  for (const Hit& h : hits) {\n    if (tier != SettingTier::Host && (kRows[h.row].hostOnly || (kRows[h.row].affects & (stageBit(Stage::Compile) | stageBit(Stage::Execute))) != 0)) {\n      diags.add(Sev::Warning, "setting-ignored", span, std::string("setting '") + kRows[h.row].path + "' is host-only and ignored");\n      continue;\n    }\n    std::string why;\n    if (applyRow(c, h.row, *h.v, why)) {\n      p.applied++;\n      p.affects |= kRows[h.row].affects;\n      p.touched.set(h.row);\n` +
   `    } else {\n      diags.add(Sev::Warning, "setting-type", span, std::string(kRows[h.row].path) + ": " + why);\n    }\n  }\n  return p;\n}\n\n` +
   `void mergeConfig(Config& dst, const Config& src, const SettingMask& mask) {\n` +
   settings.map(([, r], idx) => {

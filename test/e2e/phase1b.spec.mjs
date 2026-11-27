@@ -205,9 +205,21 @@ test.describe('Phase 1B Node Runtime & Security Tests', () => {
     const ob = new OpBuf();
     const longText = '你好世界🚀'.repeat(400);
     const t = ob.makeText(longText);
-    const n = ob.makeNode(2 /* heading */, { label: 'sec-1', level: 2, scale: 1.5 }, [t]);
+    const n = ob.makeNode(2 /* heading */, { label: 'sec-1', level: 2, scale: 1.5, ext: 'not-object' }, [t]);
+    const nArrExt = ob.makeNode(0 /* para */, { ext: ['ignored'] }, [ob.makeText('ok')]);
     ob.span(t, 0, Buffer.byteLength(longText));
+    ob.diag(1, 'w-code', 'neg span msg', -5, -1);
+    ob.setting(1, undefined, -10, -2);
+    ob.setting(1, { toJSON() { return undefined; } }, 2.9, 5.1);
+    // 64-bit / >2^31 varint safety on an isolated scratch buffer
+    const vob = new OpBuf();
+    expect(() => vob.vint(-1)).toThrow(/bad varint/);
+    expect(() => vob.vint(Number.NaN)).toThrow(/bad varint/);
+    expect(() => vob.vint(Number.MAX_SAFE_INTEGER + 1)).toThrow(/bad varint/);
+    vob.vint(Number.MAX_SAFE_INTEGER);
+    expect(vob.len).toBe(8);
     ob.emitNode(n);
+    ob.emitNode(nArrExt);
     const bytes = ob.finalize();
     expect(bytes[0]).toBe(0x54);
     expect(bytes[1]).toBe(0x53);

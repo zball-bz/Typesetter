@@ -41,6 +41,7 @@ void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSi
   bool hasEpoch = false;
   for (const Decl& d : decls) {
     if (!d.type || kDecls[d.type].hoisted) continue;
+    if (d.deferred && d.epoch == 0) continue;
     positional.push_back(&d);
     if (d.epoch > 0) hasEpoch = true;
   }

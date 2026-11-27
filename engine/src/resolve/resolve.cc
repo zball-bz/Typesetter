@@ -35,7 +35,7 @@ void resolveDoc(ContentTree& tree, Arena& arena, Interner& strs, StyleTable& sty
   }
   locate(tree.root, reg, counters, strs, index, diags);
   bind(tree.root, reg, counters, strs, index, diags);
-  MaterializeEnv env{arena, strs, styles, diags, reg, terms, counters, index, cascade, 0, &external, &starts};
+  MaterializeEnv env{arena, strs, styles, diags, reg, terms, counters, index, cascade, 0, &external, &starts, &tree.nodeSources};
   tree.root = materialize(tree.root, env);
   // (plan P3-31) its counters' totals: the steps of a document-wide
   // counter's first component, its own start not counted

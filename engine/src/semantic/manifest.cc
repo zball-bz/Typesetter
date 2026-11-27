@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "../ops/domains.gen.h"
 #include "../support/json.h"
 
 namespace tsr {
@@ -51,6 +52,7 @@ bool decodeLabelManifests(std::string_view json, std::string_view self, External
       const JsonValue* number = l.t == JsonValue::T::Obj ? l.get("number") : nullptr;
       if (!str(l.get("label"), label, 512) || label.empty() || !str(l.get("class"), x.cls, 256) ||
           !num(l.get("level"), x.level) || !str(l.get("title"), x.title) || !str(l.get("anchor"), x.anchor, 512) ||
+          !matchDomain(TextDomain::Label, x.anchor) ||
           !number || number->t != JsonValue::T::Arr || number->arr.size() > kMaxGroups) {
         err = "a label is {label, class, level, number: [[counter, [n…]]…], title, anchor}";
         return false;

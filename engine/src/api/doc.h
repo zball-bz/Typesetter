@@ -144,14 +144,14 @@ struct Doc {
   bool setInput(std::string_view name, std::string_view bytes);
 
   std::string langSource = "host";
-  void documentLanguage();
+  void documentLanguage(bool reportInvalid = false);
   void stageResolve();
   void stageSoftBreak();
 
   std::vector<StrRef> hyphLangs_;
   bool hyphResolved_ = false;
   std::string_view langTag(StrRef l) const { return l ? strs.get(l) : std::string_view(cfg.lang); }
-  static bool ownPatterns(std::string_view tag);
+  bool ownPatterns(std::string_view tag) const;
   void collectLangs(const ContentNode* n);
   void scanHyphNeeds();
   void settleHyph(u32 i, std::shared_ptr<const HyphenDict> d);

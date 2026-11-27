@@ -10,6 +10,7 @@
 #include "../math/font.h"
 #include "../math/math.h"
 #include "../model/softbreak.h"
+#include "../ops/domains.gen.h"
 #include "../paint/displaylist.h"
 #include "../support/json.h"
 
@@ -185,10 +186,18 @@ void Doc::rebuildConfig() {
 }
 
 int Doc::configure(std::string_view json) {
-  diags.begin(DiagOrigin::Settings);
+  DiagSink tmp;
+  tmp.begin(DiagOrigin::Settings);
   Config nextHost = hostCfg_;
-  SettingsPatch p = applySettings(nextHost, json, diags, SettingTier::Host);
-  if (!p.applied) return kApplied;
+  SettingsPatch p = applySettings(nextHost, json, tmp, SettingTier::Host);
+  auto commitDiags = [&] {
+    diags.begin(DiagOrigin::Settings);
+    for (Diag& d : tmp.items) diags.items.push_back(std::move(d));
+  };
+  if (!p.applied) {
+    commitDiags();
+    return kApplied;
+  }
   SettingMask nextMask = hostMask_;
   nextMask.merge(p.touched);
   Config nextCfg;
@@ -198,6 +207,7 @@ int Doc::configure(std::string_view json) {
   const Stage first = firstStage(p.affects);
   const bool hasPartialEmit = !tops.empty() || !emitted.empty() || faces.count() > 0 || !waitBoxes.empty();
   if ((int)first > validThrough && !(first <= Stage::Measure && hasPartialEmit)) {
+    commitDiags();
     hostCfg_ = std::move(nextHost);
     hostMask_ = nextMask;
     cfg = std::move(nextCfg);
@@ -209,6 +219,7 @@ int Doc::configure(std::string_view json) {
   if (first <= Stage::Execute) return kReexecute;
   for (int k = (int)first; k <= validThrough; k++)
     if (!reentrant(kStageRerun[k])) return kRebuild;
+  commitDiags();
   hostCfg_ = std::move(nextHost);
   hostMask_ = nextMask;
   cfg = std::move(nextCfg);
@@ -223,6 +234,7 @@ int Doc::configure(std::string_view json) {
 
 bool Doc::forkInto(Doc& f, std::string_view patch) const {
   if (!done(Stage::Ingest)) return false;
+  f.registryBase = registryBase;
   f.hostCfg_ = hostCfg_;
   f.hostMask_ = hostMask_;
   f.inputs = inputs;  // (plan P3-31: its declared inputs are its identity)
@@ -329,7 +341,7 @@ bool Doc::stageIngest() {
       }
     }
   }
-  documentLanguage();
+  documentLanguage(true);
   registryOwn = declaredRegistry(raw, cfg, registryBase, diags);
   registry = registryOwn.get();
   // the base rules (plan P3-01): the engine's defaults, then host/doc/template rules
@@ -368,14 +380,16 @@ bool Doc::stageIngest() {
         if (a.lang == languageOfTag(lang) && a.tag != lang && !byLang.count(std::string(a.tag)))
           host.push_back(codeRule(a.tag, ArgK::features, feats));
     for (const auto& [lang, feats] : byLang) host.push_back(codeRule(lang, ArgK::features, feats));
-    auto addRules = [&](const std::string& json) {
+    auto addRules = [&](const std::string& json, bool allowForce) {
       if (json.empty()) return;
-      for (StyleRule& r : parseRules(json, strs, diags, "style.rules", setting)) host.push_back(std::move(r));
+      const SettingText noSetting;
+      for (StyleRule& r : parseRules(json, strs, diags, "style.rules", allowForce ? setting : noSetting, allowForce))
+        host.push_back(std::move(r));
     };
-    addRules(templateCfg_.styleRules);
-    addRules(docCfg_.styleRules);
-    addRules(hostCfg_.styleRules);
-    std::vector<StyleRule> defaults = parseRules(defaultRulesJson(), strs, diags, "defaults", setting);
+    addRules(templateCfg_.styleRules, false);
+    addRules(docCfg_.styleRules, false);
+    addRules(hostCfg_.styleRules, true);
+    std::vector<StyleRule> defaults = parseRules(defaultRulesJson(), strs, diags, "defaults", setting, true);
     for (const LangProfile& p : kProfiles) defaults.push_back(codeRule(p.tag, ArgK::overlays, overlayNames(p.overlays)));
     for (StyleRule& r : defaults) r.builtin = true;
     cascade.setBase(std::move(defaults), std::move(host));
@@ -418,14 +432,19 @@ bool Doc::setInput(std::string_view name, std::string_view bytes) {
   return true;
 }
 
-void Doc::documentLanguage() {
+void Doc::documentLanguage(bool reportInvalid) {
   std::string_view declared;
   for (const RawDecl& d : raw.decls) {
     if (d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "doc") continue;
     for (const ArgVal& a : d.args)
       if (a.key == ArgK::ext && a.tag == ArgTag::Str && a.name < raw.strings.size() && raw.strings[a.name] == "lang" &&
-          a.ref < raw.strings.size() && !raw.strings[a.ref].empty())
-        declared = raw.strings[a.ref];
+          a.ref < raw.strings.size() && !raw.strings[a.ref].empty()) {
+        const std::string_view cand = raw.strings[a.ref];
+        if (matchDomain(TextDomain::Lang, cand)) declared = cand;
+        else if (reportInvalid)
+          diags.add(Sev::Warning, "decl-invalid", d.span,
+                    "doc.lang '" + std::string(cand) + "' is not a valid language tag (ignored)");
+      }
   }
   if (!declared.empty()) {
     cfg.lang = std::string(declared);
@@ -467,8 +486,8 @@ void Doc::stageSoftBreak() {
   validThrough = (int)Stage::SoftBreak;
 }
 
-bool Doc::ownPatterns(std::string_view tag) {
-  if (residentHyphenLang(tag) || !localeHyphenates(tag)) return false;
+bool Doc::ownPatterns(std::string_view tag) const {
+  if (residentHyphenLang(tag) || !localeHyphenates(tag, &tree.decls, &strs)) return false;
   const std::string full = maximizeLocale(tag);  // lang-Script-REGION
   for (std::string_view cjk : {"-Hani", "-Hans", "-Hant", "-Jpan", "-Kore", "-Hang", "-Hira", "-Kana", "-Bopo"})
     if (full.find(cjk) != std::string::npos) return false;
@@ -1440,7 +1459,7 @@ std::string Doc::docinfoJson() const {
   std::string title;
   std::function<bool(const ContentNode*)> first = [&](const ContentNode* n) {
     if (n->kind == Kind::heading) {
-      excerptInto(n, strs, title);
+      excerptInto(n, strs, title, /*skipSynthetic=*/true);
       return true;
     }
     for (const ContentNode* k : n->kids)
@@ -1644,6 +1663,7 @@ void Doc::setWidth(double widthPx) {
   hostCfg_.widthPx = widthPx;
   hostMask_.merge(kWidthBit);
   rebuildConfig();
+  if (done(Stage::Ingest) && raw.ok) documentLanguage();
   invalidateFrom(Stage::Layout);
 }
 

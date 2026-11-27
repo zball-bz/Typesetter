@@ -63,15 +63,20 @@ struct Inst {
   }
   StyleRule ruleOf(const RawNode& n) {
     StyleRule r;
+    bool valid = true;
     for (const ArgVal& a : n.args) {
       const std::string_view v = a.tag == ArgTag::Str ? raw.strings[a.ref] : std::string_view{};
       // the selector's keys (match*); every other attribute is the patch
       // (an ArgK is one of ~110 rows: the few the selector reads, not a
       // switch over all of them)
       if (a.key == ArgK::matchKind) {
+        bool found = false;
         for (u16 k = 0; k < KIND_COUNT; k++)
-          if (v == kKinds[k].name) r.sel.kind = k;
-        if (r.sel.kind == 0xFFFF) r.sel.kind = 0xFFFE;  // no such kind: matches nothing
+          if (v == kKinds[k].name) {
+            r.sel.kind = k;
+            found = true;
+          }
+        if (!found) valid = false;
       } else if (a.key == ArgK::matchRole) {
         r.sel.role = strs.intern(v);
       } else if (a.key == ArgK::matchClass) {
@@ -79,7 +84,8 @@ struct Inst {
       } else if (a.key == ArgK::matchLang) {
         r.sel.lang = strs.intern(v);
       } else if (a.key == ArgK::matchDepth) {
-        if (a.tag == ArgTag::Num && a.num > 0) r.sel.depth = (u16)std::clamp(a.num, 0.0, 65535.0);
+        if (a.tag == ArgTag::Num && a.num > 0 && a.num <= 1e9) r.sel.depth = (u16)std::clamp(a.num, 0.0, 65535.0);
+        else valid = false;
       } else if (a.key == ArgK::matchWhere) {  // "level=1;ordered=true"
         for (size_t at = 0; at < v.size();) {
           size_t semi = v.find(';', at);
@@ -97,7 +103,7 @@ struct Inst {
                   break;
                 }
             }
-            if (!found) r.sel.kind = 0xFFFE;  // fail-closed on malformed where predicate
+            if (!found) valid = false;  // fail-closed on malformed where predicate
           }
           at = semi + 1;
         }
@@ -105,6 +111,7 @@ struct Inst {
         r.patch.push_back(interned(a));
       }
     }
+    if (!valid) r.sel.kind = 0xFFFE;  // fail-closed sentinel: matches nothing
     return r;
   }
 
@@ -131,6 +138,7 @@ struct Inst {
   // bound; the cut-off subtree becomes an error{inst-limit} node.
   size_t budget = 0;
   bool limitReported = false;
+  bool cutQueued = false;
   static constexpr u32 kMaxDepth = 256;
 
   ContentNode* limitNode(Span sp, const char* what) {
@@ -341,14 +349,16 @@ struct Inst {
           n->scope = styles.idOf(a);
         }
         n->props = propsTable.idOf(np);
-        n->kids.reserve(rn.children.size());
         n->cls = reg.classify(n, p.inside, strs);  // membership, once (plan P1-10)
         const bool isFigureBox = n->cls && reg.cls(n->cls).box == ElementClass::Box::Figure;
         const bool keepDirectFigure =
             isFigureBox || (p.directFigure && (levelOf(n->kind) == Level::Transparent || nodeSlot == SlotId::Caption));
         const size_t avail = std::min(rn.children.size(), budget);
         budget -= avail;
-        if (avail < rn.children.size()) {
+        const bool needCut = avail < rn.children.size() && !limitReported && !cutQueued;
+        if (needCut) cutQueued = true;
+        n->kids.reserve(avail + (needCut ? 1 : 0));
+        if (needCut) {
           const u32 cid = rn.children[avail];
           const bool beside = dataPart(cid, n->kind);
           work.push_back({n, cid, beside ? p.inh : ownStyle, beside ? p.scope : n->scope, p.depth + 1,
@@ -464,9 +474,11 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
       case Op::EMIT: {
         while (posCursor < nonDeferred.size() && raw.decls[nonDeferred[posCursor]].flowIndex <= emits)
           assignedEpoch[nonDeferred[posCursor++]] = ++inst.epoch;
-        const PropsId curPropsId = props.idOf(curProps);
-        if (ContentNode* emitted = inst.copy(s.a, cur, env, true, curPropsId, true))
-          root->kids.push_back(emitted);
+        if (inst.budget > 0 || (!inst.limitReported && !inst.cutQueued)) {
+          const PropsId curPropsId = props.idOf(curProps);
+          if (ContentNode* emitted = inst.copy(s.a, cur, env, true, curPropsId, true))
+            root->kids.push_back(emitted);
+        }
         emits++;
         break;
       }
@@ -488,6 +500,7 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
     d.type = rd.type;
     d.flowIndex = rd.flowIndex;
     d.span = rd.span;
+    d.deferred = deferred[i];
     d.epoch = assignedEpoch[i];
     for (const ArgVal& a : rd.args) {
       ArgVal v = a;
@@ -499,8 +512,11 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
       if (a.key == ArgK::ext) v.name = strs.intern(raw.strings[a.name]);
       d.args.push_back(v);
     }
-    for (u32 id : rd.templates) {
-      if (ContentNode* tn = inst.copy(id, Styling{}, 0, false, 0, false)) d.templates.push_back(tn);
+    if (inst.budget > 0 || (!inst.limitReported && !inst.cutQueued)) {
+      for (u32 id : rd.templates) {
+        if (ContentNode* tn = inst.copy(id, Styling{}, 0, false, 0, false)) d.templates.push_back(tn);
+        if (!inst.budget && (inst.limitReported || inst.cutQueued)) break;
+      }
     }
     if (kDecls[d.type].hoisted) {
       const u64 key = ((u64)d.type << 32) | (u64)d.name;
@@ -523,7 +539,7 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
                    : Span{root->kids.front()->span.start, root->kids.back()->span.end};
   // after the root span: an unwrapped block keeps its span; its wrappers
   // take the cascade at their place (plan P3-01)
-  if (normalize(root, arena, strs, diags)) settleMade(root, cascade, props, styles);
+  if (normalize(root, arena, strs, diags)) settleMade(root, cascade, props, styles, true);
   return t;
 }
 

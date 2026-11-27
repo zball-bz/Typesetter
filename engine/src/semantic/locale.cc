@@ -135,33 +135,40 @@ std::vector<std::string> localeChain(std::string_view tag) {
   auto add = [&](const std::string& x) {
     if (!x.empty() && x != "root" && std::find(out.begin(), out.end(), x) == out.end()) out.push_back(x);
   };
-  // 1. Original tag + explicit parentLocales chain before likely-subtag maximization
+  // 1. Original tag + explicit parentLocales chain (returning immediately on "root")
   std::string p = canonical(tag);
   for (int guard = 0; guard < 8 && !p.empty() && p != "root"; guard++) {
     add(p);
-    if (auto it = t.parents.find(p); it != t.parents.end()) {
-      p = it->second;
-      continue;
+    auto it = t.parents.find(p);
+    if (it == t.parents.end()) break;
+    if (it->second == "root") {
+      out.push_back("root");
+      return out;
     }
-    if (guard > 0) {
-      const Subtags ps = split(p);
-      if (!ps.region.empty()) p = ps.script.empty() ? ps.lang : ps.lang + "-" + ps.script;
-      else if (!ps.script.empty()) p = ps.lang;
-      else break;
-      if (t.parents.count(p) || p == "root") continue;
-      add(p);
-    }
-    break;
+    p = it->second;
   }
-  // 2. Maximized subtags + CLDR truncation/parents fallback
-  std::string cur = maximizeLocale(tag);
+  // 2. Add likely script without inventing a default region, then truncate
+  const Subtags orig = split(canonical(tag));
+  const Subtags max = split(maximizeLocale(tag));
+  std::string withScript;
+  if (!orig.lang.empty()) {
+    withScript = orig.lang;
+    const std::string& script = orig.script.empty() ? max.script : orig.script;
+    if (!script.empty()) withScript += "-" + script;
+    if (!orig.region.empty()) withScript += "-" + orig.region;
+  }
+  std::string cur = withScript;
   for (int guard = 0; guard < 8 && !cur.empty() && cur != "root"; guard++) {
     add(cur);
     if (auto it = t.parents.find(cur); it != t.parents.end()) {
+      if (it->second == "root") {
+        out.push_back("root");
+        return out;
+      }
       cur = it->second;
       continue;
     }
-    const Subtags s = split(cur);  // lang-Script-REGION → lang-Script → lang
+    const Subtags s = split(cur);  // lang-Script-REGION -> lang-Script -> lang
     if (!s.region.empty()) cur = s.script.empty() ? s.lang : s.lang + "-" + s.script;
     else if (!s.script.empty()) cur = s.lang;
     else cur = "root";

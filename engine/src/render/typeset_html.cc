@@ -414,14 +414,14 @@ void writeRoot(std::string& out, const char* cls, const DLRoot& r) {
   Tag t(out, "div");
   t.attrSafe("class", cls);
   t.attr("lang", r.lang);
+  if (r.tokens)
+    for (const auto& [k, v] : *r.tokens) t.declEsc(k, v);
   t.declEsc("--tsr-font-body", r.fontBody);
   t.declEsc("--tsr-font-cjk", r.fontCjk);
   t.declEsc("--tsr-font-mono", r.fontMono);
   t.declEsc("--tsr-font-mono-cjk", r.fontMonoCjk);
   t.px("font-size", r.basePx);
   if (r.minHeightPx > 0) t.px("min-height", r.minHeightPx);
-  if (r.tokens)
-    for (const auto& [k, v] : *r.tokens) t.declEsc(k, v);
   t.open();
   out += "\n";
 }

@@ -243,7 +243,11 @@ struct Loader {
       CounterSystem s;
       s.name = v->keys[k];
       if (const JsonValue* a = member(v->vals[k], "symbols"))
-        for (const JsonValue& x : a->arr) s.symbols.push_back(str(&x));
+        for (const JsonValue& x : a->arr) {
+          std::string sym = str(&x);
+          if (sym.size() > 32) return fail("counter system '" + s.name + "' symbol exceeds 32 bytes");
+          s.symbols.push_back(std::move(sym));
+        }
       if (s.symbols.empty()) return fail("counter system '" + s.name + "' has no symbols");
       std::string m = str(member(v->vals[k], "mode"), "numeric");
       s.mode = m == "alphabetic" ? CounterSystem::Mode::Alphabetic
@@ -251,6 +255,8 @@ struct Loader {
                : m == "fixed"    ? CounterSystem::Mode::Fixed
                : m == "additive" ? CounterSystem::Mode::Additive
                                  : CounterSystem::Mode::Numeric;
+      if ((s.mode == CounterSystem::Mode::Alphabetic || s.mode == CounterSystem::Mode::Numeric) && s.symbols.size() < 2)
+        return fail("counter system '" + s.name + "' requires at least 2 symbols for " + m);
       if (s.mode == CounterSystem::Mode::Additive) {
         if (const JsonValue* w = member(v->vals[k], "weights"))
           for (const JsonValue& x : w->arr) {
@@ -490,6 +496,13 @@ struct Loader {
       d.flow = str(x);
     } else if (!like) {
       return fail("collector '" + name + "': a query names classes, a table or a flow");
+    }
+    if (d.src != CollectorDef::Src::Table) {
+      d.keyedRows = false;
+      d.citeable = false;
+      d.cite.clear();
+      d.rowCounter = kNoIndex;
+      d.rowAnchor = {};
     }
     // each field: given, else (like) the base's
     auto field = [&](const JsonValue* o, const char* k, auto&& set) {

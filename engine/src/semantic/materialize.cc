@@ -81,6 +81,40 @@ struct Mat {
   std::vector<std::string> refStack;
   std::unordered_map<const ContentNode*, ContentNode*> nodeMap;
   bool silentRefs = false;
+  static constexpr size_t kMatNodeBudget = 2000000;
+  size_t clonedNodes = 0;
+  bool matLimitReported = false;
+
+  bool budgetExhausted() {
+    if (e.made + clonedNodes < kMatNodeBudget) return false;
+    if (!matLimitReported) {
+      matLimitReported = true;
+      e.diags.add(Sev::Warning, "materialize-limit", {}, "materialized content exceeds node budget");
+    }
+    return true;
+  }
+
+  static bool templateUsesSlot(const Template& root, std::string_view name) {
+    std::vector<const Template*> work{&root};
+    while (!work.empty()) {
+      const Template* t = work.back();
+      work.pop_back();
+      for (const TItem& it : *t) {
+        if ((it.k == TItem::K::Slot || it.k == TItem::K::When) && it.name == name) return true;
+        if ((it.anchor.k == TArg::K::Slot || it.anchor.k == TArg::K::Anchor) && it.anchor.s == name) return true;
+        for (const auto& [ak, av] : it.args) {
+          (void)ak;
+          if ((av.k == TArg::K::Slot || av.k == TArg::K::Anchor) && av.s == name) return true;
+        }
+        if (!it.kids.empty()) work.push_back(&it.kids);
+        if (!it.orElse.empty()) work.push_back(&it.orElse);
+        if (!it.sep.empty()) work.push_back(&it.sep);
+        if (!it.tail.empty()) work.push_back(&it.tail);
+        if (!it.marker.empty()) work.push_back(&it.marker);
+      }
+    }
+    return false;
+  }
 
   u16 depthOf(Kind k) const {
     u16 d = 1;
@@ -140,12 +174,27 @@ struct Mat {
   // made in a node's state (its replacement, its generated content)
   ContentNode* mk(Kind k, Span span, const ContentNode* like) { return mk(k, span, siteAt(like)); }
   ContentNode* clone1(const ContentNode* n) {
+    clonedNodes++;
     ContentNode* c = e.arena.make<ContentNode>();
     *c = *n;
     return c;
   }
+  void copyNodeMeta(const ContentNode* src, ContentNode* dst) {
+    if (src->cls) {
+      if (auto it = e.ix.instOf.find(src); it != e.ix.instOf.end()) {
+        const u32 idx = it->second;
+        e.ix.instOf[dst] = idx;
+      }
+    }
+    if (e.nodeSources) {
+      if (auto it = e.nodeSources->find(src); it != e.nodeSources->end()) {
+        const NodeSource ns = it->second;
+        (*e.nodeSources)[dst] = ns;
+      }
+    }
+  }
   ContentNode* deepClone(const ContentNode* root) {
-    if (!root) return nullptr;
+    if (!root || budgetExhausted()) return nullptr;
     struct Frame {
       const ContentNode* src;
       ContentNode* dstParent;
@@ -157,13 +206,11 @@ struct Mat {
       Frame f = work.back();
       work.pop_back();
       ContentNode* c = clone1(f.src);
-      if (f.src->cls) {
-        if (auto it = e.ix.instOf.find(f.src); it != e.ix.instOf.end()) e.ix.instOf[c] = it->second;
-      }
+      copyNodeMeta(f.src, c);
       c->kids.clear();
       if (f.depth >= 64) {
         e.diags.add(Sev::Warning, "clone-depth", f.src->span, "cloned subtree exceeds maximum depth");
-      } else {
+      } else if (!budgetExhausted()) {
         c->kids.reserve(f.src->kids.size());
         for (size_t i = f.src->kids.size(); i-- > 0;) work.push_back({f.src->kids[i], c, f.depth + 1});
       }
@@ -190,11 +237,12 @@ struct Mat {
   }
   // a delta over inserted content: every node of the subtree, once (depth-bounded)
   ContentNode* delta(ContentNode* n, const Ctx& c, int depth = 0) {
-    if (c.d.empty() && c.size == 1.0f) return n;
+    if (!n || (c.d.empty() && c.size == 1.0f)) return n;
     ContentNode* d = clone1(n);
+    copyNodeMeta(n, d);
     d->style = compose(e.styles, n->style, c.d, c.size);
     d->scope = compose(e.styles, n->scope, c.d, c.size);
-    if (depth < 64)
+    if (depth < 64 && !budgetExhausted())
       for (ContentNode*& k : d->kids) k = delta(k, c, depth + 1);
     else
       d->kids.clear();
@@ -205,6 +253,7 @@ struct Mat {
   // Strings, terms and text slots that follow each other make one text node.
   void inst(const Template& t, const Ctx& c, const Slots& s, ContentNode* container,
             std::vector<ContentNode*>& out) {
+    if (budgetExhausted()) return;
     Run run{c, out};
     items(t, c, s, container, out, run);
     run.flush(*this);
@@ -232,6 +281,7 @@ struct Mat {
   void items(const Template& t, const Ctx& c, const Slots& s, ContentNode* container,
              std::vector<ContentNode*>& out, Run& run) {
     for (const TItem& it : t) {
+      if (budgetExhausted()) break;
       switch (it.k) {
         case TItem::K::Text:
           run.add(it.name);
@@ -432,10 +482,6 @@ struct Mat {
     if (lt.k != LabelTarget::K::Plain) {
       const Instance& in = e.ix.instances[lt.inst];
       const ElementClass& C = e.reg.cls(in.cls);
-      instanceSlots(in, s);
-      if (in.titleNode) titleSlot(in, c, s);
-      // ref(target, {supplement}) replaces the supplement word (plan P2-07)
-      if (StrRef sup = attrStr(r, ArgK::supplement)) s.put("supplement", std::string(e.strs.get(sup)));
       if (lt.k == LabelTarget::K::Marker && C.flow && C.flow->markerAlias.hasRef) form = &C.flow->markerAlias.ref;
       else if (C.hasRef) form = &C.ref;
       if (StrRef f = attrStr(r, ArgK::form)) form = namedForm(C, e.strs.get(f), form, r);
@@ -445,6 +491,13 @@ struct Mat {
         e.diags.add(Sev::Info, "ref-unnumbered", r->span,
                     "'" + target + "' names an unnumbered element; its label text is shown");
       form = &e.reg.unnumbered;
+    }
+    if (lt.k != LabelTarget::K::Plain) {
+      const Instance& in = e.ix.instances[lt.inst];
+      instanceSlots(in, s);
+      if (in.titleNode && templateUsesSlot(*form, "title")) titleSlot(in, c, s);
+      // ref(target, {supplement}) replaces the supplement word (plan P2-07)
+      if (StrRef sup = attrStr(r, ArgK::supplement)) s.put("supplement", std::string(e.strs.get(sup)));
     }
     r->anchorTo = e.strs.intern(target);  // its target's anchor (plan P3-04; the serializers spell it)
     inst(*form, c, s, r, r->kids);
@@ -652,6 +705,7 @@ struct Mat {
     bool changed = false;
     out.reserve(n->kids.size());
     for (const ContentNode* k : n->kids) {
+      if (budgetExhausted()) break;
       size_t before = out.size();
       // (plan P3-13) a section ends where the next of its level or above
       // starts: the items of section-end flows before it go there
@@ -712,13 +766,20 @@ struct Mat {
       // marker, anchored as this occurrence
       if (auto oc = e.ix.occurrenceOf.find(k); oc != e.ix.occurrenceOf.end()) {
         const Instance& in = e.ix.instances[oc->second.first];
-        Slots s;
-        instanceSlots(in, s);
-        s.put("marker-alias", in.occurrences[oc->second.second - 2]);
-        inst(e.reg.cls(in.cls).flow->marker, siteAt(k), s, nullptr, out);
+        const ElementClass& C = e.reg.cls(in.cls);
+        if (C.flow && oc->second.second >= 2 && (size_t)(oc->second.second - 2) < in.occurrences.size()) {
+          Slots s;
+          instanceSlots(in, s);
+          s.put("marker-alias", in.occurrences[oc->second.second - 2]);
+          const size_t before = out.size();
+          inst(C.flow->marker, siteAt(k), s, nullptr, out);
+          for (size_t j = before; j < out.size(); j++) out[j]->synthetic = true;
+        }
         return;
       }
-      out.push_back(resolveRef(clone1(k)));
+      ContentNode* rr = resolveRef(clone1(k));
+      nodeMap[k] = rr;
+      out.push_back(rr);
       return;
     }
     if (k->kind == Kind::link && attrStr(k, ArgK::target)) {  // a link to a label (plan P3-04)
@@ -777,6 +838,7 @@ struct Mat {
       }
       if (C.flow) {  // B2: a flow item leaves its marker; its body goes to the flow
         const Instance* in = instanceOf(k);
+        if (!in) return;
         Slots s;
         instanceSlots(*in, s);
         const size_t before = out.size();
@@ -790,6 +852,7 @@ struct Mat {
 
   void replaceSite(const ContentNode* k, const ElementClass& C, std::vector<ContentNode*>& out) {
     const Instance* in = instanceOf(k);
+    if (!in) return;
     Slots s;
     instanceSlots(*in, s);
     // the label it carries: the class's label argument, else its own
@@ -1147,15 +1210,22 @@ struct Mat {
         inst(C.empty, cc, Slots{}, nullptr, out);
         return;
       }
-      // a row's anchor: its instance's (an index entry's alias), else its key
-      auto anchorOf = [&](const Row* r) {
-        return r->inst != kNoInst && !e.ix.instances[r->inst].label.empty() ? e.ix.instances[r->inst].label : r->key;
+      // a row's anchor: its instance's if anchored (an index entry's alias),
+      // else empty for unanchored instances or the key for synthetic rows
+      auto anchorOf = [&](const Row* r) -> std::string {
+        if (r->inst != kNoInst && r->inst < e.ix.instances.size()) {
+          const Instance& in = e.ix.instances[r->inst];
+          return in.anchored && !in.label.empty() ? in.label : std::string();
+        }
+        return r->key;
       };
       ws.each = [&](const TItem&, const Ctx&, ContentNode* container, std::vector<ContentNode*>& o) {
         for (const std::vector<const Row*>& g : groups) {
           const Row& r = *g[0];
           Slots s;
           s.set("title", r.title);
+          if (r.inst != kNoInst && r.inst < e.ix.instances.size() && e.ix.instances[r.inst].titleNode)
+            titleSlot(e.ix.instances[r.inst], cc, s);
           s.set("key", r.key);
           s.set("anchor", anchorOf(&r));
           s.set("body-text", r.bodyText);
@@ -1457,6 +1527,14 @@ struct Mat {
           r.node = copy;
         }
       }
+    }
+    if (e.nodeSources && !e.nodeSources->empty()) {
+      std::vector<std::pair<const ContentNode*, NodeSource>> extra;
+      for (const auto& [orig, ns] : *e.nodeSources) {
+        const ContentNode* mapped = remap(orig);
+        if (mapped && mapped != orig && !e.nodeSources->count(mapped)) extra.emplace_back(mapped, ns);
+      }
+      for (auto& [k, ns] : extra) e.nodeSources->emplace(k, std::move(ns));
     }
     return o;
   }

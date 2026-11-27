@@ -78,16 +78,27 @@ std::string roman(int n, bool upper) {
   return out;
 }
 
-// bijective base-k (a, b, …, z, aa, …)
-std::string alpha(int n, const std::vector<std::string>& syms) {
-  if (n <= 0 || syms.empty()) return std::to_string(n);
-  std::string out;
+// bijective base-k (a, b, ..., z, aa, ...), capped at 64 output bytes
+std::string alpha(int n, const std::vector<std::string>& syms, bool* overflow = nullptr) {
   const int k = (int)syms.size();
-  while (n > 0) {
-    n--;
-    out = syms[n % k] + out;
-    n /= k;
+  if (n <= 0 || k < 2) return std::to_string(n);
+  std::vector<std::string_view> parts;
+  size_t bytes = 0;
+  int m = n;
+  while (m > 0) {
+    m--;
+    const std::string& sym = syms[m % k];
+    if (bytes + sym.size() > 64) {
+      if (overflow) *overflow = true;
+      return std::to_string(n);
+    }
+    bytes += sym.size();
+    parts.push_back(sym);
+    m /= k;
   }
+  std::string out;
+  out.reserve(bytes);
+  for (size_t i = parts.size(); i-- > 0;) out += parts[i];
   return out;
 }
 
@@ -141,7 +152,7 @@ std::string component(const std::string& sym, int n, const Registry& reg, bool* 
     if (s.name != sym) continue;
     const int k = (int)s.symbols.size();
     switch (s.mode) {
-      case CounterSystem::Mode::Alphabetic: return alpha(n, s.symbols);
+      case CounterSystem::Mode::Alphabetic: return alpha(n, s.symbols, overflow);
       case CounterSystem::Mode::Cyclic: return n > 0 ? s.symbols[(n - 1) % k] : std::to_string(n);
       case CounterSystem::Mode::Fixed: return n >= 1 && n <= k ? s.symbols[n - 1] : std::to_string(n);
       case CounterSystem::Mode::Additive: {  // greedy, largest weight first, capped at 64 chars
@@ -159,10 +170,22 @@ std::string component(const std::string& sym, int n, const Registry& reg, bool* 
         return m == 0 ? out : std::to_string(n);  // (not representable: arabic)
       }
       case CounterSystem::Mode::Numeric: {
+        if (n < 0 || k < 2) return std::to_string(n);
         if (n == 0) return s.symbols[0];
-        if (k < 2) return std::to_string(n);
+        std::vector<std::string_view> parts;
+        size_t bytes = 0;
+        for (int m = n; m > 0; m /= k) {
+          const std::string& sym = s.symbols[m % k];
+          if (bytes + sym.size() > 64) {
+            if (overflow) *overflow = true;
+            return std::to_string(n);
+          }
+          bytes += sym.size();
+          parts.push_back(sym);
+        }
         std::string out;
-        for (int m = n; m > 0; m /= k) out = s.symbols[m % k] + out;
+        out.reserve(bytes);
+        for (size_t i = parts.size(); i-- > 0;) out += parts[i];
         return out;
       }
     }

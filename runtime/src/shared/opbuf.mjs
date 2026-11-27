@@ -58,8 +58,8 @@ export class OpBuf {
   }
 
   vint(v) {
-    if (v < 0 || !Number.isFinite(v)) throw new Error(`bad varint ${v}`);
-    this.ensure(8);
+    if (!Number.isSafeInteger(v) || v < 0) throw new Error(`bad varint ${v}`);
+    this.ensure(10);
     this.len = writeVint(this.buf, this.len, v);
   }
 
@@ -96,7 +96,8 @@ export class OpBuf {
     this.u8(OP.MAKE_NODE);
     this.vint(kind);
     const keys = Object.keys(args).filter((k) => args[k] !== undefined);
-    const ext = keys.includes('ext') ? Object.entries(args.ext).filter(([, v]) => v !== undefined) : [];
+    const hasExt = args.ext && typeof args.ext === 'object' && !Array.isArray(args.ext);
+    const ext = hasExt ? Object.entries(args.ext).filter(([, v]) => v !== undefined) : [];
     this.vint(keys.length - (keys.includes('ext') ? 1 : 0) + ext.length);
     for (const k of keys) {
       const argk = Object.hasOwn(ARGK, k) ? ARGK[k] : undefined;
@@ -218,8 +219,9 @@ export class OpBuf {
     this.buf[this.len++] = sev;
     this.vint(this.strRef(String(code)));
     this.vint(this.strRef(String(message)));
-    this.vint(Math.max(0, Math.floor(s)));
-    this.vint(Math.max(Math.floor(s), Math.floor(e)));
+    const a = Math.max(0, Math.floor(s));
+    this.vint(a);
+    this.vint(Math.max(a, Math.floor(e)));
   }
 
   setting(tier, json, s = 0, e = s) {
@@ -227,7 +229,7 @@ export class OpBuf {
     this.uses(SINCE.op[OP.SETTING]);
     this.u8(OP.SETTING);
     this.u8(tier ? 1 : 0);
-    this.vint(this.strRef(typeof json === 'string' ? json : JSON.stringify(json ?? {})));
+    this.vint(this.strRef(typeof json === 'string' ? json : (JSON.stringify(json ?? {}) ?? '{}')));
     const a = Math.max(0, Math.floor(s));
     this.vint(a);
     this.vint(Math.max(a, Math.floor(e)));

@@ -27,6 +27,7 @@ struct MaterializeEnv {
   // (plan P3-31) the other documents' labels and where their counters start
   const ExternalLabels* external = nullptr;
   const ProjectStarts* starts = nullptr;
+  std::unordered_map<const ContentNode*, NodeSource>* nodeSources = nullptr;
 };
 
 // the output root for the input root

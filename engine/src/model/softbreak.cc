@@ -61,24 +61,35 @@ struct Pass {
     s.pieces.clear();
     s.soft = false;
     resolveContext(s.v, s.ambiguous);
+    // Classify each Blank entry once in O(N): drop newlines if any non-newline
+    // blank exists in the run, if surrounding characters join without space, or
+    // past the first soft break of a blank run.
+    std::vector<u8> dropNl(s.v.size(), 0);
+    for (u32 lo = 0; lo < s.v.size();) {
+      if (s.v[lo].k != CtxEntry::Blank) {
+        lo++;
+        continue;
+      }
+      u32 hi = lo + 1;
+      bool hasNonNl = !s.isNl[lo];
+      while (hi < s.v.size() && s.v[hi].k == CtxEntry::Blank) {
+        hasNonNl = hasNonNl || !s.isNl[hi];
+        hi++;
+      }
+      bool dropAll = hasNonNl;
+      if (!dropAll && lo > 0 && hi < s.v.size()) {
+        const CtxEntry& a = s.v[lo - 1];
+        const CtxEntry& b = s.v[hi];
+        dropAll = a.k == CtxEntry::Char && b.k == CtxEntry::Char && joinsWithoutSpace(a.cp, a.wide, b.cp, b.wide);
+      }
+      for (u32 j = lo; j < hi; j++)
+        if (s.isNl[j]) dropNl[j] = (dropAll || j != lo) ? 1 : 0;
+      lo = hi;
+    }
     for (Stream::Text& t : s.texts) {
       ContentNode* n = t.node;
       auto join = [&](u32 k) {
-        if (k >= t.breaks.size()) return false;
-        const u32 e = t.breaks[k];
-        u32 lo = e;
-        while (lo > 0 && s.v[lo - 1].k == CtxEntry::Blank) lo--;
-        u32 hi = e + 1;
-        while (hi < s.v.size() && s.v[hi].k == CtxEntry::Blank) hi++;
-        for (u32 j = lo; j < hi; j++)
-          if (!s.isNl[j]) return true;  // explicit space/pre newline already present
-        if (lo > 0 && hi < s.v.size()) {
-          const CtxEntry& a = s.v[lo - 1];
-          const CtxEntry& b = s.v[hi];
-          if (a.k == CtxEntry::Char && b.k == CtxEntry::Char && joinsWithoutSpace(a.cp, a.wide, b.cp, b.wide))
-            return true;
-        }
-        return e != lo;  // collapse consecutive soft breaks into at most one space
+        return k < t.breaks.size() && t.breaks[k] < dropNl.size() && dropNl[t.breaks[k]] != 0;
       };
       std::string str(strs.get(n->str));
       std::vector<u32> map(n->rawmap, n->rawmap + n->nrawmap);
@@ -142,7 +153,13 @@ struct Pass {
       if (kKinds[(u16)n->kind].inl == InlineShape::Code) s.evidence(CtxEntry::Narrow);
       for (ContentNode* k : n->kids) {
         const SlotId sl = slotOf(k, strs);
-        if ((sl == SlotId::Margin || sl == SlotId::Tag) && slotOn(sl, n->kind)) {
+        if (sl == SlotId::Margin && slotOn(sl, n->kind)) {
+          for (ContentNode* mk : k->kids) {
+            Stream inner;
+            walk(mk, inner);
+            flush(inner);
+          }
+        } else if (sl == SlotId::Tag && slotOn(sl, n->kind)) {
           Stream inner;
           walk(k, inner);
           flush(inner);

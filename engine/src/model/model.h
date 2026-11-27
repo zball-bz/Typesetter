@@ -212,6 +212,7 @@ struct Decl {
   u32 flowIndex = 0;
   Span span;
   bool superseded = false;
+  bool deferred = false;
   u32 epoch = 0;
 };
 

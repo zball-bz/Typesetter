@@ -538,7 +538,7 @@ void checkDeclarations(const RawOps& raw, const ContentTree& tree, const Registr
   // decl-after-use: the first instance of an active declared class before its final declaration
   std::unordered_map<ClassId, Span> activeDeclared;
   for (const RawDecl& d : raw.decls) {
-    if (d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "element" || d.span.empty()) continue;
+    if (d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "element") continue;
     for (const ArgVal& a : d.args)
       if (a.key == ArgK::name && a.tag == ArgTag::Str)
         if (ClassId c = reg.classNamed(raw.strings[a.ref])) activeDeclared[c] = d.span;
@@ -551,7 +551,7 @@ void checkDeclarations(const RawOps& raw, const ContentTree& tree, const Registr
       work.pop_back();
       if (n->cls && !n->span.empty()) {
         auto it = activeDeclared.find(n->cls);
-        if (it != activeDeclared.end() && !said[n->cls] && n->span.end <= it->second.start) {
+        if (it != activeDeclared.end() && !it->second.empty() && !said[n->cls] && n->span.end <= it->second.start) {
           said[n->cls] = true;
           diags.add(Sev::Info, "decl-after-use", n->span,
                     "a " + reg.cls(n->cls).name + " before its declaration (declarations are hoisted)");

@@ -195,7 +195,7 @@ top pid=6 units=1
   box Alpha "cannot" w=4917su r0 @[406,412)
   glue word w=411su x=1 st=411su kern="t s" src r0 @[412,413)
   box Alpha "split" w=4098su r0 @[413,418)
-  glue word w=411su x=1 st=411su kern="t ⚠" src r0 @[418,418)
+  glue word w=411su x=1 st=411su src r0 @[418,418)
   box Alpha "⚠" w=985su r1 @[419,426)
   glue word w=411su x=1 st=411su kern="⚠ a" src r1 @[419,426)
   box Alpha "a" w=821su r1 @[419,426)
@@ -225,7 +225,7 @@ top pid=6 units=1
   box Alpha "a" w=821su r1 @[419,426)
   glue word w=411su x=1 st=411su kern="a b" src r1 @[419,426)
   box Alpha "block)" w=4917su r1 @[419,426)
-  glue word w=411su x=1 st=411su kern=") s" src r2 @[427,427)
+  glue word w=411su x=1 st=411su src r2 @[427,427)
   box Alpha "so" w=1640su r2 @[427,429)
   glue word w=411su x=1 st=411su kern="o t" src r2 @[429,430)
   box Alpha "the" w=2459su r2 @[430,433)
@@ -238,5 +238,5 @@ top pid=6 units=1
   glue word w=411su x=1 st=411su kern="n e" src r2 @[445,446)
   box Alpha "error" w=4098su r2 @[446,451)
   run r0 plain BOLD x1.60
-  run r1 plain BOLD x1.60
+  run r1 plain BOLD CODE x1.60
   run r2 plain BOLD x1.60

@@ -411,8 +411,9 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
       if (!d->doc.done(Stage::SoftBreak)) return kEmptyBin;
       d->productOut += d->doc.renderSemanticCss();
     } else if (view == "paged" || pageHeightPx > 0) {
-      if (!d->doc.done(Stage::Layout) || pageHeightPx <= 0) return kEmptyBin;
-      d->productOut += d->doc.renderPagedCss(pageHeightPx);
+      const double ph = pageHeightPx > 0 ? pageHeightPx : d->doc.cfg.pageHeightPx;
+      if (!d->doc.done(Stage::Layout) || ph <= 0) return kEmptyBin;
+      d->productOut += d->doc.renderPagedCss(ph);
     } else if (view == "screen") {
       if (!d->doc.done(Stage::Layout)) return kEmptyBin;
       d->productOut += d->doc.renderPaintCss();

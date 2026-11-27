@@ -302,13 +302,22 @@ struct Norm {
         return;
       }
       if (k->kind == Kind::para && k->kids.size() == 1 && blockSeq(k->kids[0])) {
+        const size_t before = out.size();
         for (ContentNode* c : k->kids[0]->kids) processChild(cur, kp, c, out, depth + 1);
+        for (size_t i = before; i < out.size(); i++) {
+          if (levelOf(out[i]->kind) != Level::Trivia) {
+            transferFirstAttrs(k, out[i]);
+            break;
+          }
+        }
         return;
       }
     }
     if (k->kind == Kind::para && k->kids.size() == 1 && !isInlineLevel(k->kids[0]->kind) &&
-        k->kids[0]->kind != Kind::para)
+        k->kids[0]->kind != Kind::para) {
+      transferFirstAttrs(k, k->kids[0]);
       k = k->kids[0];  // N2
+    }
     if (kp == Pos::Blocks && k->kind == Kind::para && splitPara(k, out)) return;  // N5
     out.push_back(k);
   }
@@ -346,6 +355,7 @@ struct Norm {
         diags.add(Sev::Warning, "block-in-inline", k->span, msg);
         ContentNode* e = mk(Kind::error, k->span);
         e->style = k->style;
+        e->scope = cur->scope;
         e->args.push_back({ArgK::message, ArgTag::Str, 0, strs.intern(msg)});
         e->args.push_back({ArgK::code, ArgTag::Str, 0, strs.intern("block-in-inline")});
         e->kids.push_back(k);
@@ -373,13 +383,13 @@ struct Norm {
           for (; i < j; i++) out.push_back(kids[i]);
           continue;
         }
-        ContentNode* p = mk(Kind::para, {kids[i]->span.start, kids[j - 1]->span.end});
+        ContentNode* p = mk(Kind::para, cur->span);
         p->style = cur->style;
         p->scope = cur->scope;
         p->env = cur->env;
         p->declEpoch = cur->declEpoch;
         p->kids.assign(kids.begin() + (long)i, kids.begin() + (long)j);
-        if (p->span.end < p->span.start) p->span = spanOf(p->kids, cur->span);
+        p->span = spanOf(p->kids, cur->span);
         out.push_back(p);
         i = j;
       }
@@ -392,6 +402,7 @@ struct Norm {
           diags.add(Sev::Warning, "content-model", k->span, msg);
           ContentNode* e = mk(Kind::error, k->span);
           e->style = k->style;
+          e->scope = cur->scope;
           e->args.push_back({ArgK::message, ArgTag::Str, 0, strs.intern(msg)});
           e->args.push_back({ArgK::code, ArgTag::Str, 0, strs.intern("content-model")});
           e->kids.push_back(k);

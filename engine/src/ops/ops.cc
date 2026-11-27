@@ -51,6 +51,7 @@ struct Reader {
     for (;;) {
       u8 b = byte();
       if (fail) return 0;
+      if (shift == 63 && b > 1) { fail = true; return 0; }
       v |= (u64)(b & 0x7F) << shift;
       if (!(b & 0x80)) return v;
       shift += 7;
@@ -243,7 +244,9 @@ static const char* execDiagCode(std::string_view code) {
 
 bool validCssTokenName(std::string_view name) {
   if (name.size() < 7 || name.size() > 64) return false;
-  if (name.rfind("--tsr-", 0) != 0 || name.rfind("--tsr-lh-", 0) == 0) return false;
+  if (name.rfind("--tsr-", 0) != 0 || name.rfind("--tsr-lh-", 0) == 0 || name.rfind("--tsr-font-", 0) == 0 ||
+      name.rfind("--tsr-cjk-font", 0) == 0)
+    return false;
   for (size_t i = 6; i < name.size(); i++) {
     const char c = name[i];
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
@@ -256,16 +259,67 @@ bool validCssTokenValue(std::string_view val) {
   if (val.find("/*") != std::string_view::npos || val.find("*/") != std::string_view::npos) return false;
   std::string low;
   low.reserve(val.size());
+  int paren = 0, bracket = 0;
   for (unsigned char c : val) {
     if (c < 0x20 || c == 0x7f || c == ';' || c == '{' || c == '}' || c == '@' || c == '\\' || c == '"' ||
         c == '\'' || c == '<' || c == '>' || c == '!')
       return false;
+    if (c == '(') paren++;
+    else if (c == ')') { if (--paren < 0) return false; }
+    else if (c == '[') bracket++;
+    else if (c == ']') { if (--bracket < 0) return false; }
     if (c != ' ' && c != '\t') low += (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c;
   }
+  if (paren != 0 || bracket != 0) return false;
   if (low.find("url(") != std::string::npos || low.find("expression(") != std::string::npos ||
       low.find("javascript:") != std::string::npos)
     return false;
   return true;
+}
+
+static bool validFontFamily(std::string_view fam) {
+  if (fam.size() > 256) return false;
+  if (fam.find("/*") != std::string_view::npos || fam.find("*/") != std::string_view::npos) return false;
+  for (unsigned char c : fam)
+    if (c < 0x20 || c == 0x7f || c == '<' || c == '>' || c == '{' || c == '}' || c == ';' || c == '\\' ||
+        c == '!' || c == '@')
+      return false;
+  return matchDomain(TextDomain::Font, fam);
+}
+
+static bool validFontWeight(std::string_view w) {
+  if (w.empty()) return true;
+  if (w.size() > 64) return false;
+  if (w == "normal" || w == "bold") return true;
+  auto numOk = [](std::string_view s) -> bool {
+    double v = 0, frac = 0.1;
+    bool dot = false, digit = false;
+    for (char ch : s) {
+      if (ch == '.' && !dot) dot = true;
+      else if (ch >= '0' && ch <= '9') {
+        digit = true;
+        if (!dot) v = v * 10 + (ch - '0');
+        else { v += (ch - '0') * frac; frac *= 0.1; }
+      } else {
+        return false;
+      }
+      if (v > 1000.0) return false;
+    }
+    return digit && v >= 1.0 && v <= 1000.0;
+  };
+  const size_t sp = w.find(' ');
+  if (sp == std::string_view::npos) return numOk(w);
+  std::string_view a = w.substr(0, sp), b = w.substr(sp + 1);
+  while (!b.empty() && b.front() == ' ') b.remove_prefix(1);
+  return !b.empty() && b.find(' ') == std::string_view::npos && numOk(a) && numOk(b);
+}
+
+static bool validFontStyle(std::string_view s) {
+  return s.empty() || s == "normal" || s == "italic" || s == "oblique";
+}
+
+static bool validFontRole(std::string_view s) {
+  return s.empty() || s == "body" || s == "cjk" || s == "mono" || s == "mono-cjk" || s == "math" || s == "display";
 }
 
 bool checkStyledValue(ArgVal& a, std::string_view text, std::string& why) {
@@ -551,10 +605,12 @@ void decodeOps(const u8* buf, size_t len, RawOps& out, DiagSink& diags) {
           return;
         }
         const Span sp{(u32)s, (u32)e};
-        const std::string_view famSv = r.strings[family], srcSv = r.strings[src], metSv = r.strings[metricsUrl];
-        if (!matchDomain(TextDomain::Font, famSv) || (!srcSv.empty() && !urlAllowed(srcSv, UrlUse::Load)) ||
+        const std::string_view famSv = r.strings[family], srcSv = r.strings[src], wSv = r.strings[weight],
+                               stSv = r.strings[style], roleSv = r.strings[role], metSv = r.strings[metricsUrl];
+        if (srcSv.size() > 256 || metSv.size() > 256 || !validFontFamily(famSv) || !validFontWeight(wSv) ||
+            !validFontStyle(stSv) || !validFontRole(roleSv) || (!srcSv.empty() && !urlAllowed(srcSv, UrlUse::Load)) ||
             (!metSv.empty() && !urlAllowed(metSv, UrlUse::Load))) {
-          diags.add(Sev::Warning, "ops-arg", sp, "FONT: invalid font family or disallowed URL");
+          diags.add(Sev::Warning, "ops-arg", sp, "FONT: invalid descriptor or disallowed URL");
           break;
         }
         r.fonts.push_back({(StrRef)family, (StrRef)src, (StrRef)weight, (StrRef)style, (StrRef)role, (StrRef)metricsUrl, sp});

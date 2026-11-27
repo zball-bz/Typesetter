@@ -27,6 +27,7 @@
 #include "../src/syntax/lexer.h"
 #include "../src/syntax/exports.h"
 #include "../src/semantic/terms.h"
+#include "../src/semantic/declare.h"
 #include "semantic_data.gen.h"
 #include "../src/math/dict.h"
 #include "../src/math/ir.h"
@@ -4464,10 +4465,27 @@ static void unitPhase2A() {
     const std::string wantTitle = "第一章 §1.1";
     CHECK(doc.index.instances.size() >= 3);
     CHECK(doc.index.instances[0].title == wantTitle);  // footnote body AND marker excluded
+    CHECK(doc.index.instances[0].level == 1 && doc.index.instances[0].number == "1" &&
+          doc.index.instances[0].label == "h1");
     const std::string contents = doc.product("contents");
+    const std::string labels = doc.product("labels");
     const std::string sem = doc.product("semantic");
     CHECK(contents.find(wantTitle) != std::string::npos);
-    CHECK(sem.find("第一章 §1.1") != std::string::npos);
+    CHECK(contents.find("第二节") != std::string::npos);
+    CHECK(labels.find("\"label\":\"h1\"") != std::string::npos);
+    CHECK(labels.find("\"title\":\"" + wantTitle + "\"") != std::string::npos);
+    const size_t tocNav = sem.find("<nav data-role=\"toc\"");
+    const size_t h1Tag = sem.find("<h1 ");
+    const size_t h2Tag = sem.find("<h2 ");
+    CHECK(tocNav != std::string::npos && h1Tag != std::string::npos && h2Tag != std::string::npos && tocNav < h1Tag && h1Tag < h2Tag);
+    const std::string tocHtml = sem.substr(tocNav, h1Tag - tocNav);
+    const std::string h1Html = sem.substr(h1Tag, h2Tag - h1Tag);
+    CHECK(tocHtml.find(wantTitle) != std::string::npos && tocHtml.find("第二节") != std::string::npos);
+    CHECK(h1Html.find("第一") != std::string::npos && h1Html.find("tsr-fnref-1") != std::string::npos);
+    const size_t afterH2 = sem.find("第二节", h2Tag);
+    CHECK(afterH2 != std::string::npos);
+    const size_t refTitlePos = sem.find(wantTitle, afterH2);
+    CHECK(refTitlePos != std::string::npos);
     CHECK(sem.find("keep\npre") != std::string::npos);
     CHECK(sem.find("a b c") != std::string::npos);
 
@@ -4691,6 +4709,371 @@ static void unitPhase2A() {
     const MathDeclRow* r1 = doc.mathEnv.find("alpha", ep1);
     const MathDeclRow* r2 = doc.mathEnv.find("alpha", ep2);
     CHECK(r1 && r2 && r1->cp != r2->cp);
+  }
+
+  // 7. Phase 2A dual-audit remediation regressions
+  {
+    // 7.1-7.2: parseRules allowForce=false, finite depth, and ArgK::class_ merging in normal + forced rules
+    {
+      Arena ra;
+      Interner rs{ra};
+      DiagSink rd;
+      auto nonForce = parseRules(R"([{"select":{"kind":"para"},"patch":{"color":"#ff0000"},"force":true}])", rs, rd, "doc",
+                                 {}, false);
+      CHECK(hasDiag(rd, "style-rule") && nonForce.size() == 1 && !nonForce[0].force);
+      DiagSink rd2;
+      auto badDepth = parseRules(R"([{"select":{"kind":"para","depth":"bad"},"patch":{"color":"#111111"}}])", rs, rd2, "doc");
+      CHECK(hasDiag(rd2, "style-rule") && badDepth.empty());
+
+      OpBuilder2A B;
+      B.setting(1, R"({"style":{"rules":[{"select":{"kind":"para"},"patch":{"color":"#cc0000","class":"doccls"},"force":true}]}})", 0, 5);
+      B.emit(B.node(Kind::para, {Arg::S(ArgK::class_, "owncls")}, {B.text("Styled para")}));
+      std::string ops = B.finish();
+      Doc doc;
+      doc.configure(R"({"style":{"rules":[
+        {"select":{"kind":"para"},"patch":{"color":"#00aa00","class":"hcls"},"force":true},
+        {"select":{"kind":"para"},"patch":{"class":"hostbase"}}
+      ]}})");
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(hasDiag(doc.diags, "style-rule"));
+      const ContentNode* p = doc.tree.root->kids[0];
+      const Styling& ps = doc.styles.get(p->style);
+      const std::string_view cls = doc.strs.get(ps.classes);
+      CHECK(doc.strs.get(ps.color) == "#00aa00");  // host force beat doc force & non-forced
+      CHECK(cls.find("hostbase") != std::string_view::npos && cls.find("doccls") != std::string_view::npos &&
+            cls.find("owncls") != std::string_view::npos && cls.find("hcls") != std::string_view::npos);
+    }
+
+    // 7.3: settleMade on para{cont}, N4 anonymous para, and footnote sizing (no 0.7^2 / 0.85^2 squaring)
+    {
+      OpBuilder2A B;
+      B.emit(B.node(Kind::para, {},
+                    {B.text("Head "),
+                     B.node(Kind::note, {}, {B.text("Fn body")}),
+                     B.node(Kind::rule, {}, {}), B.text("Tail cont")}));
+      B.emit(B.node(Kind::quote, {}, {B.text("Anonymous N4 text")}));
+      std::string ops = B.finish();
+      Doc doc;
+      doc.configure(R"({"style":{"rules":[
+        {"select":{"kind":"para"},"patch":{"color":"#224466","size":"0.9em"}},
+        {"select":{"kind":"para","cont":true},"patch":{"italic":true}}
+      ]}})");
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      const ContentNode* head = doc.tree.root->kids[0];
+      const ContentNode* cont = doc.tree.root->kids[2];
+      const ContentNode* qt = doc.tree.root->kids[3];
+      CHECK(cont->kind == Kind::para && attrBool(cont, ArgK::cont, false));
+      const Styling& contSt = doc.styles.get(cont->style);
+      CHECK(contSt.italic && doc.strs.get(contSt.color) == "#224466");
+      CHECK(std::fabs(contSt.sizeMul - 0.9f) < 1e-4f);  // not squared to 0.81
+      CHECK(!cont->kids.empty() && cont->kids[0]->kind == Kind::text);
+      const Styling& contTxtSt = doc.styles.get(cont->kids[0]->style);
+      CHECK(contTxtSt.italic && doc.strs.get(contTxtSt.color) == "#224466" &&
+            std::fabs(contTxtSt.sizeMul - 0.9f) < 1e-4f);
+      // Fn marker inside head gets 0.9 * 0.7 = 0.63 (not squared 0.49 * 0.9)
+      const ContentNode* fnMarker = nullptr;
+      for (const ContentNode* k : head->kids)
+        if (k->kind == Kind::ref) fnMarker = k;
+      CHECK(fnMarker && std::fabs(doc.styles.get(fnMarker->style).sizeMul - 0.63f) < 1e-3f);
+      // Note body inside notes section gets 0.85em (not squared 0.7225)
+      const ContentNode* notesGrp = doc.tree.root->kids.back();
+      CHECK(notesGrp->kind == Kind::group && notesGrp->kids.size() >= 2 &&
+            notesGrp->kids[1]->kind == Kind::list && !notesGrp->kids[1]->kids.empty());
+      const ContentNode* noteBody = notesGrp->kids[1]->kids[0]->kids[0]->kids[0];
+      CHECK(noteBody->kind == Kind::styled && std::fabs(doc.styles.get(noteBody->style).sizeMul - 0.85f) < 1e-3f);
+      // N4 wrapped para inside quote propagates para color to its child text
+      CHECK(qt->kind == Kind::quote && qt->kids.size() == 1 && qt->kids[0]->kind == Kind::para);
+      CHECK(doc.strs.get(doc.styles.get(qt->kids[0]->style).color) == "#224466");
+      CHECK(doc.strs.get(doc.styles.get(qt->kids[0]->kids[0]->style).color) == "#224466");
+    }
+
+    // 7.4: configure() error recovery + setting-unknown span + non-host Compile/Execute setting rejection
+    {
+      OpBuilder2A B;
+      B.setting(1, R"({"exec":{"trust":"safe"},"source":{"frontMatter":false},"noSuchKey":1})", 12, 24);
+      B.emit(B.node(Kind::para, {}, {B.text("ok")}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.configure(R"({"badHostKey":1})") == Doc::kApplied);
+      CHECK(hasDiag(doc.diags, "setting-unknown"));
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(doc.configure(R"({"par":{"indent":2.0},"otherBadKey":1})") == Doc::kRebuild);
+      CHECK(hasDiag(doc.diags, "setting-unknown", "badHostKey"));
+      CHECK(!hasDiag(doc.diags, "setting-unknown", "otherBadKey"));
+      CHECK(doc.configure(R"({"exec":{"trust":"safe"},"thirdBadKey":1})") == Doc::kReexecute);
+      CHECK(hasDiag(doc.diags, "setting-unknown", "badHostKey"));
+      CHECK(!hasDiag(doc.diags, "setting-unknown", "thirdBadKey"));
+      CHECK(hasDiag(doc.diags, "setting-ignored", "exec.trust"));
+      bool foundSpanUnknown = false;
+      for (const Diag& d : doc.diags.items)
+        if (std::string_view(d.code) == "setting-unknown" && d.span.start == 12 && d.span.end == 24)
+          foundSpanUnknown = true;
+      CHECK(foundSpanUnknown);
+    }
+
+    // 7.5: TOKEN, typeset_html token ordering, FONT bounds/descriptors, varint 10th-byte overflow
+    {
+      OpBuilder2A B;
+      B.token(1, "--tsr-font-custom", "serif", 0, 5);
+      B.token(1, "--tsr-cjk-font", "sans", 0, 5);
+      B.token(1, "--tsr-unbal", "url(abc", 0, 5);
+      B.token(1, "--tsr-accent", "#0f0", 0, 5);
+      B.font("BadFam", "/ok.woff2", "bold;x", "normal", "body", "", 0, 5);
+      B.font("BadRole", "/ok.woff2", "400", "normal", "display", "", 0, 5);
+      B.font("TooLong", "/" + std::string(260, 'a'), "400", "normal", "body", "", 0, 5);
+      B.emit(B.node(Kind::para, {}, {B.text("Tokens")}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(hasDiag(doc.diags, "token-invalid", "--tsr-font-custom"));
+      CHECK(hasDiag(doc.diags, "token-invalid", "--tsr-cjk-font"));
+      CHECK(hasDiag(doc.diags, "token-invalid", "--tsr-unbal"));
+      CHECK(hasDiag(doc.diags, "ops-arg", "FONT"));
+      const std::string html = doc.product("html");
+      const size_t tokPos = html.find("--tsr-accent:#0f0");
+      const size_t fontPos = html.find("--tsr-font-body:");
+      const size_t fsPos = html.find("font-size:");
+      CHECK(tokPos != std::string::npos && fontPos != std::string::npos && fsPos != std::string::npos &&
+            tokPos < fontPos && fontPos < fsPos);
+
+      // 10th-byte varint overflow (bit 64+) fails cleanly
+      std::string over = "TSOP";
+      over += (char)OPS_VERSION;
+      over.append(9, (char)0x80);
+      over += (char)0x02;
+      Doc ovDoc;
+      CHECK(!ovDoc.ingest((const u8*)over.data(), over.size()));
+      CHECK(hasDiag(ovDoc.diags, "ops-invalid"));
+    }
+
+    // 7.6: forkInto preserves registryBase, $.doc(lang) validation, setWidth refreshes lang, docinfoJson skips synthetic
+    {
+      OpBuilder2A B;
+      B.decl(declType("doc"), 0, 5, {Arg::S(ArgK::name, "doc"), Arg::ExtS("lang", "bad lang!")});
+      B.emit(B.node(Kind::heading, {Arg::N(ArgK::level, 1.0)}, {B.text("DocTitle")}));
+      B.emit(B.node(Kind::group, {Arg::S(ArgK::role, "callout")}, {B.node(Kind::para, {}, {B.text("hello world")})}));
+      std::string ops = B.finish();
+      Doc doc;
+      doc.registryBase =
+          R"({"counters":{"heading":{"shape":"by-level","depth":6}},"unresolved":[{"term":"unresolved"}],"unnumbered":[{"slot":"label"}],"classes":{"heading":{"select":[{"node":"heading"}],"counter":"heading","numbering":"always","title":"text","sites":[{"where":"prepend","template":[{"slot":"number"}," "]}]},"callout":{"select":[{"role":"callout"}],"display":true}},"collectors":{}})";
+      doc.configure(R"({"doc":{"lang":"en"}})");
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(hasDiag(doc.diags, "decl-invalid", "lang"));
+      CHECK(doc.cfg.lang == "en");
+      Doc forked;
+      CHECK(doc.forkInto(forked, "{}") && typesetWithMock(forked));
+      CHECK(forked.registry->classNamed("callout") != 0);
+      forked.setWidth(240.0);
+      CHECK(forked.cfg.lang == "en" && forked.langSource == doc.langSource);
+      // Synthetic heading number prefix is skipped in docinfoJson title
+      const std::string info = doc.docinfoJson();
+      CHECK(info.find("\"title\":\"DocTitle\"") != std::string::npos);
+    }
+
+    // 7.7: ruleOf fail-closed & unplaced deferred math.symbol
+    {
+      OpBuilder2A B;
+      // Dead un-emitted decl_mark keeps decl 0 as deferred with epoch == 0
+      (void)B.node(Kind::decl_mark, {Arg::N(ArgK::epoch, 1.0)}, {});
+      B.decl(declType("math.symbol"), 0, 5, {Arg::S(ArgK::name, "zdef"), Arg::ExtS("char", "ℤ")});
+      B.decl(declType("math.symbol"), 0, 5, {Arg::S(ArgK::name, "ndef"), Arg::ExtS("char", "ℕ")});
+      u64 badRule = B.node(Kind::styled,
+                           {Arg::S(ArgK::matchWhere, "noSuchAttr=1"), Arg::S(ArgK::matchKind, "para"),
+                            Arg::S(ArgK::color, "#ff00ff")},
+                           {});
+      B.stylePush(badRule);
+      B.emit(B.node(Kind::para, {}, {B.text("Should stay uncolored")}));
+      B.stylePop(0);
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(doc.strs.get(doc.styles.get(doc.tree.root->kids[0]->style).color) != "#ff00ff");
+      CHECK(doc.mathEnv.find("zdef", 1) == nullptr);
+      CHECK(doc.mathEnv.find("ndef", 1) != nullptr);
+    }
+
+    // 7.8: normalize N2/N3 attr transfer & N4 forward span
+    {
+      OpBuilder2A B;
+      // N2: single block child in para
+      B.emit(B.node(Kind::para,
+                    {Arg::S(ArgK::label, "n2l"), Arg::S(ArgK::role, "n2r"), Arg::S(ArgK::class_, "n2c"),
+                     Arg::ExtS("k2", "v2")},
+                    {B.node(Kind::rule, {}, {})}));
+      // N3: para wrapping seq containing [comment, rule]
+      B.emit(B.node(Kind::para, {Arg::S(ArgK::label, "n3l")},
+                    {B.node(Kind::seq, {}, {B.node(Kind::comment, {}, {}), B.node(Kind::rule, {}, {})})}));
+      // N4: out-of-order spans inside quote
+      u64 tLate = B.text("late ");
+      B.span(tLate, 50, 60);
+      u64 tEarly = B.text("early");
+      B.span(tEarly, 10, 20);
+      u64 qt = B.node(Kind::quote, {}, {tLate, tEarly});
+      B.span(qt, 5, 70);
+      B.emit(qt);
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      const ContentNode* r0 = doc.tree.root->kids[0];
+      CHECK(r0->kind == Kind::rule && doc.strs.get(attrStr(r0, ArgK::label)) == "n2l");
+      CHECK(doc.strs.get(attrStr(r0, ArgK::role)) == "n2r");
+      CHECK(doc.strs.get(attrStr(r0, ArgK::class_)) == "n2c");
+      CHECK(extAttr(r0, doc.strs.find("k2")) != nullptr);
+      const ContentNode* r1 = doc.tree.root->kids[2];  // kids[1] is comment
+      CHECK(r1->kind == Kind::rule && doc.strs.get(attrStr(r1, ArgK::label)) == "n3l");
+      const ContentNode* qn = doc.tree.root->kids[3];
+      CHECK(qn->kind == Kind::quote && qn->kids.size() == 1 && qn->kids[0]->kind == Kind::para);
+      CHECK(qn->kids[0]->span.start == 10 && qn->kids[0]->span.end == 60);
+    }
+
+    // 7.9: softbreak per-line Margin isolation
+    {
+      OpBuilder2A B;
+      u64 l1 = B.text("中\n");
+      u64 l2 = B.text("文");
+      u64 margin = B.node(Kind::group, {Arg::S(ArgK::slot, "margin")}, {l1, l2});
+      B.emit(B.node(Kind::codeblock, {}, {B.text("x=1"), margin}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      const ContentNode* m = doc.tree.root->kids[0]->kids[1];
+      CHECK(m->kids.size() == 2 && doc.strs.get(m->kids[0]->str) == "中 " && doc.strs.get(m->kids[1]->str) == "文");
+    }
+
+    // 7.10: materialize (lazy titleSlot, glossary titleNode & refused anchor, nodeSources remap, occurrenceOf synthetic),
+    // Registry, numbering overflow, localeChain, manifest anchor domain, checkDeclarations synthetic
+    {
+      // Lazy titleSlot avoids cycle when headings mutually reference form:"number" in titles
+      {
+        OpBuilder2A B;
+        B.emit(B.node(Kind::heading, {Arg::N(ArgK::level, 1.0), Arg::S(ArgK::label, "m1")},
+                      {B.text("One "), B.node(Kind::ref, {Arg::S(ArgK::target, "m2"), Arg::S(ArgK::form, "number")}, {})}));
+        B.emit(B.node(Kind::heading, {Arg::N(ArgK::level, 1.0), Arg::S(ArgK::label, "m2")},
+                      {B.text("Two "), B.node(Kind::ref, {Arg::S(ArgK::target, "m1"), Arg::S(ArgK::form, "number")}, {})}));
+        std::string ops = B.finish();
+        Doc doc;
+        CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+        CHECK(!hasDiag(doc.diags, "ref-cycle"));
+      }
+
+      // Glossary formatted titleNode, refused label empty anchor, occurrenceOf synthetic marker, nodeSources remap
+      {
+        OpBuilder2A B;
+        u64 collide = B.node(Kind::heading, {Arg::N(ArgK::level, 1.0), Arg::S(ArgK::label, "dup")}, {B.text("Owner")});
+        B.source(collide, 9, "g.tsm", 1, 5);
+        B.emit(collide);
+        u64 gOk = B.node(Kind::item, {Arg::S(ArgK::role, "dterm"), Arg::S(ArgK::label, "term-ok")},
+                         {B.node(Kind::group, {Arg::S(ArgK::slot, "term")},
+                                 {B.node(Kind::styled, {Arg::N(ArgK::weight, 700.0)}, {B.text("BoldTerm")})}),
+                          B.node(Kind::para, {}, {B.text("Def ok")})});
+        u64 gRefused = B.node(Kind::item, {Arg::S(ArgK::role, "dterm"), Arg::S(ArgK::label, "dup")},
+                              {B.node(Kind::group, {Arg::S(ArgK::slot, "term")}, {B.text("DupTerm")}),
+                               B.node(Kind::para, {}, {B.text("Def dup")})});
+        B.emit(B.node(Kind::terms, {}, {gOk, gRefused}));
+        B.emit(B.node(Kind::collect, {Arg::S(ArgK::what, "glossary")}, {}));
+        // Named note with second occurrence marker
+        B.emit(B.node(Kind::para, {},
+                      {B.node(Kind::note, {Arg::S(ArgK::role, "note"), Arg::S(ArgK::label, "fn-occ")},
+                              {B.node(Kind::para, {}, {B.text("Shared footnote")})}),
+                       B.node(Kind::ref, {Arg::S(ArgK::target, "fn-occ"), Arg::S(ArgK::form, "marker")}, {})}));
+        std::string ops = B.finish();
+        Doc doc;
+        CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+        const std::string sem = doc.product("semantic");
+        CHECK(sem.find("<strong>BoldTerm</strong>") != std::string::npos ||
+              sem.find("<b>BoldTerm</b>") != std::string::npos);
+        // Glossary entry for refused "dup" must not emit a duplicate href="#tsr-dup" link to collide's heading
+        const size_t glStart = sem.find("data-role=\"glossary\"");
+        CHECK(glStart != std::string::npos);
+        const std::string glHtml = sem.substr(glStart);
+        CHECK(glHtml.find("#tsr-term-ok") != std::string::npos);
+        CHECK(glHtml.find("#tsr-dup") == std::string::npos);
+        // nodeSources remapped onto live walked heading node
+        const ContentNode* liveHeading = doc.tree.root->kids[0];
+        auto nsIt = doc.tree.nodeSources.find(liveHeading);
+        CHECK(nsIt != doc.tree.nodeSources.end() && nsIt->second.sourceId == 9);
+        // 2nd occurrence marker is marked synthetic = true
+        const ContentNode* occPara = doc.tree.root->kids[3];
+        CHECK(occPara->kind == Kind::para && occPara->kids.size() >= 2 && occPara->kids.back()->synthetic);
+      }
+
+      // Registry validation & like: collector reset
+      {
+        std::string err;
+        CHECK(!Registry::fromJson(R"({"systems":{"bad1":{"symbols":["x"],"mode":"alphabetic"}}})", err));
+        err.clear();
+        CHECK(!Registry::fromJson(R"({"systems":{"bad2":{"symbols":["y"],"mode":"numeric"}}})", err));
+        err.clear();
+        std::string bigSym(40, 'a');
+        CHECK(!Registry::fromJson(R"({"systems":{"bad3":{"symbols":[")" + bigSym + R"(","b"],"mode":"alphabetic"}}})", err));
+        err.clear();
+        auto likeReg = Registry::fromJson(R"({
+          "counters":{"kc":{"keyed":true}},
+          "collectors":{
+            "basebib":{"query":{"table":"bib"},"rows":{"counter":"kc","anchor":{"prefix":"b-","body":"key"}},"wrap":[],"entry":[],"empty":[],"cite":[]},
+            "flw":{"like":"basebib","query":{"flow":"notes"}}
+          }
+        })", err);
+        CHECK(likeReg != nullptr);
+        if (likeReg) {
+          const CollectorDef* fc = likeReg->collector("flw");
+          CHECK(fc && !fc->keyedRows && !fc->citeable && fc->rowCounter == kNoIndex);
+        }
+      }
+
+      // Numbering 64-byte overflow on Alphabetic and Numeric
+      {
+        std::string err;
+        std::string s10(20, 'X');
+        auto numReg = Registry::fromJson(
+            R"({"systems":{"al":{"symbols":[")" + s10 + R"(","YYYYYYYYYYYYYYYYYYYY"],"mode":"alphabetic"},"nu":{"symbols":[")" +
+                s10 + R"(","ZZZZZZZZZZZZZZZZZZZZ"],"mode":"numeric"}}})",
+            err);
+        CHECK(numReg != nullptr);
+        bool ovA = false, ovN = false;
+        std::string sa = formatNumber("{al}", {1000}, *numReg, &ovA);
+        std::string sn = formatNumber("{nu}", {1000}, *numReg, &ovN);
+        CHECK(ovA && sa == "1000" && ovN && sn == "1000");
+      }
+
+      // localeChain parent stopping & no invented default region
+      {
+        auto contains = [](const std::vector<std::string>& v, std::string_view s) {
+          return std::find(v.begin(), v.end(), s) != v.end();
+        };
+        auto cZh = localeChain("zh");
+        auto cEn = localeChain("en");
+        auto cTw = localeChain("zh-TW");
+        CHECK(!contains(cZh, "zh-Hans-CN") && contains(cZh, "zh-Hans"));
+        CHECK(!contains(cEn, "en-Latn-US") && contains(cEn, "en-Latn"));
+        CHECK(contains(cTw, "zh-TW") && contains(cTw, "zh-Hant") && !contains(cTw, "zh") && cTw.back() == "root");
+      }
+
+      // manifest anchor domain validation (control bytes and empty string fail TextDomain::Label)
+      {
+        std::string manBadAnchor =
+            R"([{"v":1,"doc":"other","labels":[{"label":"k1","class":"heading","level":1,"number":[["heading",[1]]],"title":"T","anchor":"bad\nanchor"}]}])";
+        ExternalLabels extOut;
+        std::string manErr;
+        CHECK(!decodeLabelManifests(manBadAnchor, "self", extOut, manErr));
+      }
+
+      // checkDeclarations suppresses decl-after-use when final decl has empty span
+      {
+        OpBuilder2A B;
+        u64 call = B.node(Kind::group, {Arg::S(ArgK::role, "callout")}, {B.node(Kind::para, {}, {B.text("Used early")})});
+        B.span(call, 10, 20);
+        B.emit(call);
+        B.decl(declType("element"), 100, 130,
+               {Arg::S(ArgK::name, "callout"), Arg::ExtS("row", R"({"display":true,"select":[{"role":"callout"}]})")});
+        B.decl(declType("element"), 0, 0,
+               {Arg::S(ArgK::name, "callout"), Arg::ExtS("row", R"({"display":true,"select":[{"role":"callout"}]})")});
+        std::string ops = B.finish();
+        Doc doc;
+        CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+        CHECK(!hasDiag(doc.diags, "decl-after-use"));
+      }
+    }
   }
 }
 

@@ -111,7 +111,7 @@ class Cascade {
   // adds to its old parent's scope (run properties travel with it, rules
   // that matched its old ancestors do not)
   void reenter(Styling& st, const NodeView& n, RuleEnvId env, const Styling& scope,
-               const Styling& scopeParent) const;
+               const Styling& scopeParent, NodeProps* props = nullptr) const;
 
  private:
   bool matches(const StyleSelector& s, const NodeView& n) const;
@@ -147,7 +147,8 @@ constexpr u32 kPropsUnset = ~0u;
 // parent's (a node made at a site — Cascade.make — keeps the site's, where
 // rules declared before the site are in force)
 constexpr u32 kEnvUnset = ~0u;
-size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, const StyleTable& styles);
+size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, StyleTable& styles,
+                  bool foldStyle = false);
 
 // a host setting's value as patch text: the defaults name some
 // ({"setting": "code.scale", "unit": "em"} → "0.85em"); false: no such
@@ -158,7 +159,7 @@ using SettingText = std::function<bool(std::string_view path, std::string& out)>
 // depth, …where}; a patch is styled attributes by name. A malformed rule is
 // a diagnostic (style-rule) and is dropped
 std::vector<StyleRule> parseRules(std::string_view json, Interner& strs, DiagSink& diags, const char* origin,
-                             const SettingText& setting = {});
+                             const SettingText& setting = {}, bool allowForce = true);
 // the engine's defaults (engine/data/defaults.json)
 std::string_view defaultRulesJson();
 

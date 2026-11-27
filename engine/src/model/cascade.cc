@@ -140,12 +140,30 @@ bool Cascade::matches(const StyleSelector& s, const NodeView& n) const {
   return true;
 }
 
+namespace {
+struct ClassAccum {
+  StrRef buf[8]{};
+  size_t n = 0;
+  std::vector<StrRef> extra;
+  void add(StrRef r) {
+    if (!r) return;
+    if (n < 8) buf[n++] = r;
+    else extra.push_back(r);
+  }
+  void flush(Interner& strs, StrRef& target) const {
+    for (size_t i = extra.size(); i-- > 0;) target = mergeClasses(strs, target, strs.get(extra[i]));
+    for (size_t i = n; i-- > 0;) target = mergeClasses(strs, target, strs.get(buf[i]));
+  }
+};
+}  // namespace
+
 void Cascade::foldImpl(Styling& st, NodeProps* props, const NodeView& n, RuleEnvId env,
                        const std::vector<ArgVal>& own, bool base, bool includeForced) const {
   static_assert(ARGK_COUNT <= 128, "seen prop bitmask supports up to 128 ArgKs");
   u64 seenLo = 0, seenHi = 0;
   u8 deco = 0;
   bool decoSet = false;
+  ClassAccum cls;
   const auto intern = [](u32 r) { return r; };  // rule strings are document StrRefs already
   const auto view = [&](u32 r) { return strs_.get(r); };
 
@@ -158,6 +176,10 @@ void Cascade::foldImpl(Styling& st, NodeProps* props, const NodeView& n, RuleEnv
       if (a.key == ArgK::decoration && a.tag == ArgTag::Num) {
         deco |= (u8)(u64)a.num;
         decoSet = true;
+        continue;
+      }
+      if (a.key == ArgK::class_) {
+        if (a.tag == ArgTag::Str) cls.add(a.ref);
         continue;
       }
       const u16 slot = a.key == ArgK::sizePx ? (u16)ArgK::size : (u16)a.key;
@@ -223,7 +245,7 @@ void Cascade::foldImpl(Styling& st, NodeProps* props, const NodeView& n, RuleEnv
   if (base && !base_.empty()) {
     const u16 bucket = (u16)n.kind < KIND_COUNT ? (u16)n.kind : KIND_COUNT;
     const std::vector<u32>& a = byKind_[bucket];
-    const std::vector<u32>& b = bucket == KIND_COUNT ? byKind_[KIND_COUNT] : byKind_[KIND_COUNT];
+    const std::vector<u32>& b = byKind_[KIND_COUNT];
     size_t i = a.size(), j = (bucket == KIND_COUNT) ? 0 : b.size();
     while (i > 0 || j > 0) {
       u32 r;
@@ -234,6 +256,7 @@ void Cascade::foldImpl(Styling& st, NodeProps* props, const NodeView& n, RuleEnv
   }
 
   if (decoSet) st.decoration |= deco;
+  cls.flush(strs_, st.classes);
 }
 
 void Cascade::applyForced(Styling& st, NodeProps* props, const NodeView& n, const Styling* resetSizeFrom) const {
@@ -241,6 +264,7 @@ void Cascade::applyForced(Styling& st, NodeProps* props, const NodeView& n, cons
   u64 seenLo = 0, seenHi = 0;
   u8 deco = 0;
   bool decoSet = false;
+  ClassAccum cls;
   const auto intern = [](u32 r) { return r; };
   const auto view = [&](u32 r) { return strs_.get(r); };
   const u16 bucket = (u16)n.kind < KIND_COUNT ? (u16)n.kind : KIND_COUNT;
@@ -259,6 +283,10 @@ void Cascade::applyForced(Styling& st, NodeProps* props, const NodeView& n, cons
       if (av.key == ArgK::decoration && av.tag == ArgTag::Num) {
         deco |= (u8)(u64)av.num;
         decoSet = true;
+        continue;
+      }
+      if (av.key == ArgK::class_) {
+        if (av.tag == ArgTag::Str) cls.add(av.ref);
         continue;
       }
       const u16 slot = av.key == ArgK::sizePx ? (u16)ArgK::size : (u16)av.key;
@@ -283,6 +311,7 @@ void Cascade::applyForced(Styling& st, NodeProps* props, const NodeView& n, cons
     }
   }
   if (decoSet) st.decoration |= deco;
+  cls.flush(strs_, st.classes);
 }
 
 void Cascade::fold(Styling& st, NodeProps& props, const NodeView& n, RuleEnvId env,
@@ -290,7 +319,7 @@ void Cascade::fold(Styling& st, NodeProps& props, const NodeView& n, RuleEnvId e
   foldImpl(st, &props, n, env, own, base, base && hasForced_);
 }
 
-size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, const StyleTable& styles) {
+size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, StyleTable& styles, bool foldStyle) {
   if (!root) return 0;
   size_t settled = 0;
   // (node, its parent) in preorder; `up`: the ancestors' kinds when a
@@ -309,21 +338,94 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
     ContentNode* n = a.n;
     if (depth) up.resize(a.depth);
     if (n->props == kPropsUnset) {
-      const NodeProps& from = a.parent && a.parent->props != kPropsUnset ? props.get(a.parent->props) : props.get(0);
-      NodeProps np = inheritProps(from);
-      Styling st = styles.get(n->style);  // the maker's, kept
+      const PropsId parentProps = a.parent && a.parent->props != kPropsUnset ? a.parent->props : 0;
+      NodeProps np = inheritProps(props.get(parentProps));
+      const StyleId oldStyle = n->style;
+      const StyleId oldScope = n->scope;
+      const RuleEnvId env = n->env != kEnvUnset ? n->env : a.parent ? a.parent->env : 0;
       Cascade::NodeView view{n->kind};
       view.args = &n->args;
       view.role = attrStr(n, ArgK::role);
       view.cls = attrStr(n, ArgK::class_);
-      view.lang = st.lang;
       if (depth)
         for (u16 k : up) view.depth += k == (u16)n->kind;
-      const RuleEnvId env = n->env != kEnvUnset ? n->env : a.parent ? a.parent->env : 0;
-      cascade.fold(st, np, view, env, {});
-      n->props = props.idOf(np);
-      n->env = env;
-      settled++;
+      if (!foldStyle) {
+        Styling st = styles.get(oldStyle);  // Mat-made nodes already computed n->style; resolve props only
+        view.lang = st.lang;
+        cascade.fold(st, np, view, env, {});
+        n->props = props.idOf(np);
+        n->env = env;
+        settled++;
+      } else {
+        const StyleId parentStyle = a.parent ? a.parent->style : 0;
+        const StyleId parentScope = a.parent ? a.parent->scope : 0;
+        Styling st = styles.get(parentStyle);
+        const Styling& sc = styles.get(oldScope);
+        const Styling& psc = styles.get(parentScope);
+        view.lang = sc.lang != psc.lang ? sc.lang : st.lang;
+        cascade.reenter(st, view, env, sc, psc, &np);
+        const StyleId newStyle = styles.idOf(st);
+        n->style = newStyle;
+        n->props = props.idOf(np);
+        n->env = env;
+        settled++;
+        // If settling this normalized wrapper changed its style (e.g., para{cont} or N4 wrapper),
+        // re-enter existing inline descendants so their computed styles reflect it.
+        if (newStyle != oldStyle && !n->kids.empty()) {
+          struct Re {
+            ContentNode* c;
+            StyleId parentStyle;
+            StyleId oldParentScope;
+            PropsId parentProps;
+            RuleEnvId parentEnv;
+            u32 upDepth;
+          };
+          std::vector<u16> reUp;
+          if (depth) {
+            reUp = up;
+            reUp.push_back((u16)n->kind);
+          }
+          const u32 childBase = depth ? (u32)reUp.size() : 0;
+          std::vector<Re> reWork;
+          reWork.reserve(n->kids.size());
+          for (size_t k = n->kids.size(); k-- > 0;)
+            if (isInlineLevel(n->kids[k]->kind))
+              reWork.push_back({n->kids[k], newStyle, oldScope, n->props, env, childBase});
+          while (!reWork.empty()) {
+            Re r = reWork.back();
+            reWork.pop_back();
+            ContentNode* c = r.c;
+            if (depth) reUp.resize(r.upDepth);
+            const StyleId cOldScope = c->scope;
+            const RuleEnvId cEnv = c->env != kEnvUnset ? c->env : r.parentEnv;
+            Styling childSt = styles.get(r.parentStyle);
+            const Styling& csc = styles.get(cOldScope);
+            const Styling& cpsc = styles.get(r.oldParentScope);
+            Cascade::NodeView cv{c->kind};
+            cv.args = &c->args;
+            cv.role = attrStr(c, ArgK::role);
+            cv.cls = attrStr(c, ArgK::class_);
+            cv.lang = csc.lang != cpsc.lang ? csc.lang : childSt.lang;
+            if (depth)
+              for (u16 k : reUp) cv.depth += k == (u16)c->kind;
+            const bool needProps = c->props == kPropsUnset;
+            NodeProps cnp;
+            if (needProps) cnp = inheritProps(props.get(r.parentProps));
+            cascade.reenter(childSt, cv, cEnv, csc, cpsc, needProps ? &cnp : nullptr);
+            c->style = styles.idOf(childSt);
+            if (needProps) {
+              c->props = props.idOf(cnp);
+              c->env = cEnv;
+              settled++;
+            }
+            if (depth) reUp.push_back((u16)c->kind);
+            const PropsId nextProps = c->props != kPropsUnset ? c->props : r.parentProps;
+            for (size_t k = c->kids.size(); k-- > 0;)
+              if (isInlineLevel(c->kids[k]->kind))
+                reWork.push_back({c->kids[k], c->style, cOldScope, nextProps, cEnv, r.upDepth + 1});
+          }
+        }
+      }
     }
     if (depth) up.push_back((u16)n->kind);
     for (size_t k = n->kids.size(); k-- > 0;) work.push_back({n->kids[k], n, a.depth + 1});
@@ -346,9 +448,9 @@ void Cascade::make(Styling& st, Styling& scope, const NodeView& n, RuleEnvId env
 }
 
 void Cascade::reenter(Styling& st, const NodeView& n, RuleEnvId env, const Styling& scope,
-                      const Styling& scopeParent) const {
+                      const Styling& scopeParent, NodeProps* props) const {
   const Styling parent = st;
-  foldImpl(st, nullptr, n, env, {}, true, false);
+  foldImpl(st, props, n, env, {}, true, false);
   const Styling& a = scope;
   const Styling& b = scopeParent;
   if (a.weight != b.weight) st.weight = a.weight;
@@ -435,7 +537,7 @@ u16 kindNamed(std::string_view k) {
 }  // namespace
 
 std::vector<StyleRule> parseRules(std::string_view json, Interner& strs, DiagSink& diags, const char* origin,
-                             const SettingText& setting) {
+                             const SettingText& setting, bool allowForce) {
   std::vector<StyleRule> out;
   JsonValue doc;
   JsonReader rd;
@@ -463,7 +565,10 @@ std::vector<StyleRule> parseRules(std::string_view json, Interner& strs, DiagSin
       continue;
     }
     StyleRule r;
-    r.force = force && force->t == JsonValue::T::Bool && force->b;
+    const bool wantsForce = force && force->t == JsonValue::T::Bool && force->b;
+    if (wantsForce && !allowForce)
+      bad("force is only permitted in host style.rules");
+    r.force = allowForce && wantsForce;
     bool ok = true;
     auto selKind = [&](std::string_view k) {
       r.sel.kind = kindNamed(k);
@@ -492,7 +597,14 @@ std::vector<StyleRule> parseRules(std::string_view json, Interner& strs, DiagSin
         else if (k == "role") r.sel.role = strs.intern(text());
         else if (k == "class") r.sel.cls = strs.intern(text());
         else if (k == "lang" || k == "textLang") r.sel.lang = strs.intern(text());
-        else if (k == "depth") r.sel.depth = (u8)std::clamp(v.num, 1.0, 16.0);
+        else if (k == "depth") {
+          if (v.t == JsonValue::T::Num && std::isfinite(v.num)) {
+            r.sel.depth = (u8)std::clamp(v.num, 1.0, 16.0);
+          } else {
+            bad("selector depth must be a finite number");
+            ok = false;
+          }
+        }
         else {  // where: one of its own attributes
           bool known;
           const ArgK key = argKeyNamed(k, known);
