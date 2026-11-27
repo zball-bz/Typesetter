@@ -590,8 +590,13 @@ export function createStd(host) {
     base[name] = (...args) => entry.fn(bind(name, entry.spec, args));
   }
   std.text = base.text = Object.defineProperty((s) => ob.makeText(String(s)), 'name', { value: 'text' });
-  std.error = base.error = Object.defineProperty((code, message) => ob.makeNode(KIND.error,
-    { message: String(message), code: String(code) }, []), 'name', { value: 'error' });
+  std.error = base.error = Object.defineProperty((code, message) => {
+    if (isPlainObject(code)) {
+      message = code.message;
+      code = code.code;
+    }
+    return ob.makeNode(KIND.error, { message: String(message ?? ''), code: String(code ?? '') }, []);
+  }, 'name', { value: 'error' });
   std.val = (x) => {
     if (x === undefined || x === null) diag(1, 'splice-undefined', `#… is ${x}: nothing rendered`);
     return one(x);

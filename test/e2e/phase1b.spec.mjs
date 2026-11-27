@@ -11,7 +11,7 @@ import { execute, lowerStats } from '../../runtime/src/worker/executor.mjs';
 import { decodeProgram, Lowering } from '../../runtime/src/shared/lower.mjs';
 import { LCONST, LOWER_VERSION, PROGRAM_ABI } from '../../runtime/src/shared/lower.gen.mjs';
 import { OpBuf } from '../../runtime/src/shared/opbuf.mjs';
-import { CONTENT, styleAttrs, matchAttrs, ruleAttrs } from '../../runtime/src/shared/stdlib.mjs';
+import { CONTENT, createStd, styleAttrs, matchAttrs, ruleAttrs } from '../../runtime/src/shared/stdlib.mjs';
 import { ResourceLocator, within } from '../../runtime/src/shared/resources/locator.mjs';
 import { ResourceHost } from '../../runtime/src/shared/resources/host.mjs';
 import { hyphProvider } from '../../runtime/src/shared/resources/providers/hyph.mjs';
@@ -267,6 +267,18 @@ test.describe('Phase 1B Node Runtime & Security Tests', () => {
     );
     expect(batchCalls).toBe(1);
     expect(ans.map((a) => a.h)).toEqual([20, 20, 30]);
+
+    // Check std.error supports both positional (code, message) and named ({ code, message }) calls
+    {
+      const ob2 = new OpBuf();
+      const { std } = createStd({ ob: ob2, here: { s: 0, e: 0 }, height: () => 0, popTo: () => {}, fragments: () => [] });
+      const e1 = std.error('e-pos', 'positional msg');
+      const e2 = std.error({ code: 'e-named', message: 'named msg' });
+      expect(e1.args.code).toBe('e-pos');
+      expect(e1.args.message).toBe('positional msg');
+      expect(e2.args.code).toBe('e-named');
+      expect(e2.args.message).toBe('named msg');
+    }
 
     // canvasProviders delegates mk.features rows to measureTextDom
     let domBatchCalls = 0;

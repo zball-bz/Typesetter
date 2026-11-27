@@ -46,6 +46,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }) {
     fragments: (texts, o) => runFragments(texts, o),
     load: async (src, o = {}) => (await jobOf(opts)).load(String(src), { as: o.as ?? 'text' }),
     input: async (name, src) => {
+      if (trust === 'safe') throw new Error('$.labels.import is disabled in trust: "safe" mode');
       const text = await (await jobOf(opts)).load(String(src), { as: 'text', requester: 'input', role: name });
       if (opts.inputs) (opts.inputs[name] ??= []).push(text);
     },

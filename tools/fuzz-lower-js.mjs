@@ -192,4 +192,28 @@ for (let k = 0; k < 200; k++) {
 if (validExecuted < 5) {
   throw new Error(`fuzz-lower-js: expected >= 5 valid seed executions, got ${validExecuted}`);
 }
+// Explicit regression: LOP.TEXT with huge nm/ns throws bounded LowerProgram error (never RangeError/OOM)
+{
+  const s0 = seeds.find((s) => !decodeProgram(s).module);
+  if (s0) {
+    const p = decodeProgram(s0);
+    // Craft a minimal valid TSLP v2 body with LOP.TEXT + huge nm=0x0fffffff
+    const hdr = new Uint8Array([0x54, 0x53, 0x4c, 0x50, s0[4], s0[5], s0[6], s0[7], s0[8],
+      0, 0, 0, 0, 0, 0, 0, 0, // hash
+      0, 1, // mod=0, docEnd=1
+      1, 1, 1, 0x61, // 1 str: "a"
+      0, // 0 ctors
+      1, 0, 0, 0, 1, 0, 0, 0, // 1 block: pc=0
+      0, 0, 0, // nContent=0, holes=0, nPiece=0
+      10, // bodyLen=10
+      1, 0, 0, 1, 0xff, 0xff, 0xff, 0x7f, 0, 0]);
+    const dp = decodeProgram(hdr);
+    let caught = '';
+    try { await new Lowering(dp, makeEnv()).run([], 0); }
+    catch (e) { caught = e?.message ?? String(e); }
+    if (!caught.startsWith('LowerProgram:')) {
+      throw new Error(`fuzz-lower-js: expected LowerProgram count error, got ${caught}`);
+    }
+  }
+}
 console.log(`fuzz-lower-js: ${checked} cases ok (${validExecuted} valid seeds lowered)`);

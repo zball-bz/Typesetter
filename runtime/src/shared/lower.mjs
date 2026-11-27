@@ -109,6 +109,12 @@ export function decodeProgram(bytes) {
   }
   const bodyLen = u();
   if (p + bodyLen !== b.length) bad('body length differs');
+  for (const blk of blocks) {
+    if (blk.kind > LBLOCK.Verbatim || blk.s > blk.e || blk.e > docEnd || blk.pc > bodyLen) bad('block out of range');
+  }
+  for (const cr of contents) {
+    if (cr.s > cr.e || cr.e > docEnd || cr.pc > bodyLen) bad('content span out of range');
+  }
   return { abi, hash, module, docEnd, strs, ctors, blocks, contents, holes, pieces, body: b.subarray(p) };
 }
 
@@ -181,6 +187,25 @@ export class Lowering {
     const r = this.u();
     if (r >= this.S.length) throw new Error('LowerProgram: string ref out of range');
     return this.S[r];
+  }
+
+  optStrRef() {
+    const r = this.u();
+    if (r === 0) return '';
+    if (r > this.S.length) throw new Error('LowerProgram: string ref out of range');
+    return this.S[r - 1];
+  }
+
+  ctorRef() {
+    const r = this.u();
+    if (r >= this.C.length) throw new Error('LowerProgram: ctor ref out of range');
+    return this.C[r];
+  }
+
+  count(max = MAX_COLLECTION_LEN, mult = 1) {
+    const n = this.u();
+    if (n > max || n * mult > this.b.length - this.p) throw new Error('LowerProgram: count out of range');
+    return n;
   }
 
   u() {
@@ -390,6 +415,7 @@ export class Lowering {
         const h0 = env.height();
         try {
           if (blk.kind === LBLOCK.Stmt) {
+            if (this.p >= this.b.length || (this.b[this.p] & 0x7f) !== LOP.STMT) throw new Error('LowerProgram: bad stmt block op');
             this.p++;
             const r = this.hole(this.u())();
             if (async) await r;
@@ -427,26 +453,27 @@ export class Lowering {
           const n = env.ob.makeText(str);
           const s = this.u(), e = this.u();
           env.ob.span(n, s, e);
-          const nm = this.u();
+          const nm = this.count(MAX_COLLECTION_LEN, 2);
           let m = null;
           if (nm) {
             m = new Array(2 * nm);
             for (let k = 0; k < m.length; k++) m[k] = this.u();
             env.ob.rawmap(n, m);
           }
-          const ns = this.u();
+          const ns = this.count();
           const seps = new Array(ns);
           for (let k = 0; k < ns; k++) seps[k] = this.u();
           if (ns || /\n|^\s|\s$/.test(str)) env.ob.prov.set(n.opId, { s, e, map: m, seps });
           return n;
         }
         case LOP.CALL: {
-          const fl = this.b[this.p++], f = this.C[this.u()];
+          if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
+          const fl = this.b[this.p++], f = this.ctorRef();
           let s = 0, e = 0;
           if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
           const attrs = this.attrs();
           const fresh = env.ob.nextId;
-          const nk = this.u();
+          const nk = this.count();
           const kids = [];
           for (let n = nk; n > 0; n--) {
             const x = this.v();
@@ -457,10 +484,15 @@ export class Lowering {
         }
         case LOP.PCALL: {
           const path = this.strRef();
+          if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
           const fl = this.b[this.p++];
+          if (fl & ~(PCFLAG.Call | PCFLAG.Named)) throw new Error('LowerProgram: unknown PCALL flags');
           const s = this.u(), e = this.u();
-          const na = this.u();
-          if (na > MAX_COLLECTION_LEN) throw new Error('LowerProgram: PCALL arg count out of range');
+          const na = this.count();
+          if ((fl & PCFLAG.Named) && (!(fl & PCFLAG.Call) || na !== 1 || this.p >= this.b.length || this.b[this.p] !== LCONST.Object)) {
+            throw new Error('LowerProgram: bad named PCALL');
+          }
+          if (!(fl & PCFLAG.Call) && na !== 0) throw new Error('LowerProgram: non-call PCALL cannot take args');
           const { here } = env, ps = here.s, pe = here.e;
           here.s = s;
           here.e = e;
@@ -468,7 +500,7 @@ export class Lowering {
           try {
             const args = new Array(na);
             for (let i = 0; i < na; i++) args[i] = this.k(0);
-            const nk = this.u();
+            const nk = this.count();
             const rawKids = [];
             for (let i = 0; i < nk; i++) {
               const x = this.v();
@@ -493,7 +525,7 @@ export class Lowering {
         case LOP.HOLE: {
           const f = this.hole(this.u());
           const s = this.u(), e = this.u();
-          const nk = this.u();
+          const nk = this.count();
           const { here } = env, ps = here.s, pe = here.e;
           here.s = s;
           here.e = e;
@@ -535,7 +567,7 @@ export class Lowering {
         }
         case LOP.IF: {
           let r, taken = false;
-          for (let n = this.u(); n > 0; n--) {
+          for (let n = this.count(); n > 0; n--) {
             const c = this.u();
             if (!taken && (c === 0 || this.hole(c - 1)())) {
               taken = true;
@@ -591,13 +623,14 @@ export class Lowering {
       const { env } = this;
       switch (op & 0x7f) {
         case LOP.CALL: {
-          const fl = this.b[this.p++], f = this.C[this.u()];
+          if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
+          const fl = this.b[this.p++], f = this.ctorRef();
           let s = 0, e = 0;
           if (fl & CFLAG.Spanned) { s = this.u(); e = this.u(); }
           const attrs = this.attrs();
           const fresh = env.ob.nextId;
           const kids = [];
-          for (let n = this.u(); n > 0; n--) {
+          for (let n = this.count(); n > 0; n--) {
             const x = await this.va();
             if (x !== undefined) kids.push(x);
           }
@@ -606,10 +639,15 @@ export class Lowering {
         }
         case LOP.PCALL: {
           const path = this.strRef();
+          if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
           const fl = this.b[this.p++];
+          if (fl & ~(PCFLAG.Call | PCFLAG.Named)) throw new Error('LowerProgram: unknown PCALL flags');
           const s = this.u(), e = this.u();
-          const na = this.u();
-          if (na > MAX_COLLECTION_LEN) throw new Error('LowerProgram: PCALL arg count out of range');
+          const na = this.count();
+          if ((fl & PCFLAG.Named) && (!(fl & PCFLAG.Call) || na !== 1 || this.p >= this.b.length || this.b[this.p] !== LCONST.Object)) {
+            throw new Error('LowerProgram: bad named PCALL');
+          }
+          if (!(fl & PCFLAG.Call) && na !== 0) throw new Error('LowerProgram: non-call PCALL cannot take args');
           const { here } = env, ps = here.s, pe = here.e;
           here.s = s;
           here.e = e;
@@ -617,7 +655,7 @@ export class Lowering {
           try {
             const args = new Array(na);
             for (let i = 0; i < na; i++) args[i] = await this.ka(0);
-            const nk = this.u();
+            const nk = this.count();
             const rawKids = [];
             for (let i = 0; i < nk; i++) {
               const x = await this.va();
@@ -642,7 +680,7 @@ export class Lowering {
         case LOP.HOLE: {
           const f = this.hole(this.u());
           const s = this.u(), e = this.u();
-          const nk = this.u();
+          const nk = this.count();
           const { here } = env, ps = here.s, pe = here.e;
           here.s = s;
           here.e = e;
@@ -676,39 +714,36 @@ export class Lowering {
           const lang = this.strRef(), a = this.u();
           let args;
           if (a === 0) args = Object.create(null);
-          else if (a === 1) args = await this.ka(0);
-          else {
+          else if (a === 1) {
+            if (this.p >= this.b.length || this.b[this.p] !== LCONST.Object) throw new Error('LowerProgram: pure args must be object');
+            args = await this.ka(0);
+          } else {
             args = this.hole((a >>> 1) - 1)();
             if (a & 1) args = await args;
           }
-          const lb = this.u(), inf = this.u();
+          const label = this.optStrRef(), info = this.optStrRef();
           const body = this.strRef(), off = this.u(), end = this.u();
           const lines = await this.ka(0), s = this.u(), e = this.u();
           const fresh = env.ob.nextId;
-          if (lb) {
-            const label = this.S[lb - 1];
-            args = Object.assign(Object.create(null), { label }, args);
-          }
-          const info = inf ? this.S[inf - 1] : '';
+          if (label) args = Object.assign(Object.create(null), { label }, args);
           return env.at(env.val(await env.fence(lang, args, body, off, lines, end, info)), s, e, fresh);
         }
         case LOP.REGION: {
           const name = this.strRef(), a = this.u();
           let args;
           if (a === 0) args = Object.create(null);
-          else if (a === 1) args = await this.ka(0);
-          else {
+          else if (a === 1) {
+            if (this.p >= this.b.length || this.b[this.p] !== LCONST.Object) throw new Error('LowerProgram: pure args must be object');
+            args = await this.ka(0);
+          } else {
             args = this.hole((a >>> 1) - 1)();
             if (a & 1) args = await args;
           }
-          const lb = this.u(), s = this.u(), e = this.u();
+          const label = this.optStrRef(), s = this.u(), e = this.u();
           const fresh = env.ob.nextId;
-          if (lb) {
-            const label = this.S[lb - 1];
-            args = Object.assign(Object.create(null), { label }, args);
-          }
+          if (label) args = Object.assign(Object.create(null), { label }, args);
           const items = [];
-          for (let n = this.u(); n > 0; n--) {
+          for (let n = this.count(); n > 0; n--) {
             const x = await this.va();
             if (x !== undefined) items.push(x);
           }
@@ -726,7 +761,7 @@ export class Lowering {
         }
         case LOP.IF: {
           let r, taken = false;
-          for (let n = this.u(); n > 0; n--) {
+          for (let n = this.count(); n > 0; n--) {
             const c = this.u();
             if (!taken && (c === 0 || await this.hole(c - 1)())) {
               taken = true;
@@ -833,29 +868,31 @@ export class Lowering {
     switch (b[this.p++] & 0x7f) {
       case LOP.TEXT: {
         this.u(); this.u(); this.u();
-        for (let n = 2 * this.u(); n > 0; n--) this.u();
-        for (let n = this.u(); n > 0; n--) this.u();
+        for (let n = 2 * this.count(MAX_COLLECTION_LEN, 2); n > 0; n--) this.u();
+        for (let n = this.count(); n > 0; n--) this.u();
         return;
       }
       case LOP.CALL: {
+        if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
         const fl = b[this.p++];
         this.u();
         if (fl & CFLAG.Spanned) { this.u(); this.u(); }
-        for (let n = this.u(); n > 0; n--) { this.u(); this.skipK(); }
-        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
+        for (let n = this.count(); n > 0; n--) { this.u(); this.skipK(); }
+        for (let n = this.count(); n > 0; n--) this.skipValue(depth + 1);
         return;
       }
       case LOP.PCALL: {
         this.u();
+        if (this.p >= this.b.length) throw new Error('LowerProgram: truncated op');
         this.p++;
         this.u(); this.u();
-        for (let n = this.u(); n > 0; n--) this.skipK();
-        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
+        for (let n = this.count(); n > 0; n--) this.skipK();
+        for (let n = this.count(); n > 0; n--) this.skipValue(depth + 1);
         return;
       }
       case LOP.HOLE: {
         this.u(); this.u(); this.u();
-        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
+        for (let n = this.count(); n > 0; n--) this.skipValue(depth + 1);
         return;
       }
       case LOP.FRAME: this.u(); this.u(); this.u(); this.u(); this.skipValue(depth + 1); return;
@@ -871,13 +908,13 @@ export class Lowering {
         const a = this.u();
         if (a === 1) this.skipK();
         this.u(); this.u(); this.u();
-        for (let n = this.u(); n > 0; n--) this.skipValue(depth + 1);
+        for (let n = this.count(); n > 0; n--) this.skipValue(depth + 1);
         return;
       }
       case LOP.STMT: this.u(); return;
       case LOP.LET: this.u(); this.skipValue(depth + 1); return;
       case LOP.IF:
-        for (let n = this.u(); n > 0; n--) { this.u(); this.skipValue(depth + 1); }
+        for (let n = this.count(); n > 0; n--) { this.u(); this.skipValue(depth + 1); }
         return;
       case LOP.SCOPE: this.u(); this.u(); this.skipValue(depth + 1); return;
       case LOP.LOOP: this.u(); this.u(); this.u(); this.u(); this.skipValue(depth + 1); return;

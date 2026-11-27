@@ -297,6 +297,12 @@ const postError = (ids, message) => {
   for (const id of ids) postMessage({ type: 'error', id, message });
 };
 
+const isWasmTrap = (e) => e instanceof WebAssembly.RuntimeError || e?.name === 'RuntimeError';
+const tryFreeDoc = (M, doc) => {
+  if (doc === undefined) return;
+  try { M._tsr_doc_free(doc); } catch { /* ignore unwind failure on trap */ }
+};
+
 function resetWasmRuntime() {
   modPromise = null;
   handed = null;
@@ -357,9 +363,7 @@ async function pump(key, s) {
       try {
         done = await RUN[job.kind](s, job, stale);
       } catch (e) {
-        if (e instanceof WebAssembly.RuntimeError || e?.name === 'RuntimeError') {
-          resetWasmRuntime();
-        }
+        if (isWasmTrap(e)) resetWasmRuntime();
         postError(job.ids, String(e?.stack || e));
       }
       s.running = null;
@@ -389,25 +393,26 @@ async function runTypeset(s, { ids, msg }, stale) {
   const mark = (k, t0) => { tm[k] = performance.now() - t0; };
   const tCold0 = performance.now();
   const needsMath = !inputs?.mathFonts && (fontFaces ?? []).some((f) => f?.role === 'math' && f?.metrics);
-  const [M, , preloadedMath] = await Promise.all([
-    getMod(),
-    loadFonts(fontFaces, baseUrl),
-    needsMath ? mathFontsOf(fontFaces, baseUrl) : Promise.resolve(null),
-  ]);
+  const fontsP = loadFonts(fontFaces, baseUrl);
+  const mathP = needsMath ? mathFontsOf(fontFaces, baseUrl) : Promise.resolve(null);
+  const M = await getMod();
   mark('moduleMs', tCold0);
-  tm.fontsMs = tm.moduleMs;
   if (stale() || s.disposed) return false;
   const doc = M._tsr_doc_new();
   M._tsr2_doc_attach(doc, sessionOf(M));
   try {
-    const hostCfg = { ...(settings?.host ?? {}), loadedFaces: loadedFaces() };
-    const cfg = M.stringToNewUTF8(JSON.stringify({ ...(settings ?? {}), host: hostCfg }));
-    M._tsr2_set_config(doc, cfg);
-    M._free(cfg);
+    let facesSnap = loadedFaces();
+    const applyCfg = () => {
+      const hostCfg = { ...(settings?.host ?? {}), loadedFaces: facesSnap };
+      const cfg = M.stringToNewUTF8(JSON.stringify({ ...(settings ?? {}), host: hostCfg }));
+      if (!cfg) throw new Error('wasm allocation failed for config');
+      try { M._tsr2_set_config(doc, cfg); } finally { M._free(cfg); }
+    };
+    applyCfg();
     let t0 = performance.now();
     const srcPtr = M.stringToNewUTF8(source);
-    M._tsr_compile(doc, srcPtr);
-    M._free(srcPtr);
+    if (!srcPtr) throw new Error('wasm allocation failed for source');
+    try { M._tsr_compile(doc, srcPtr); } finally { M._free(srcPtr); }
     mark('compileMs', t0);
 
     const codelangs = JSON.parse(productOf(M, doc, 'codelangs') || '[]');
@@ -435,8 +440,9 @@ async function runTypeset(s, { ids, msg }, stale) {
       check: policy.checkExecution ? () => jobOf(baseUrl, trust) : null,
     });
     mark('executeMs', t0);
+    const preloadedMath = await mathP;
     await yieldTurn();
-    if (stale() || s.disposed) { M._tsr_doc_free(doc); return false; }
+    if (stale() || s.disposed) { tryFreeDoc(M, doc); return false; }
     const declared = mergeInputs(inputs, imported);
     if (!declared.mathFonts && preloadedMath?.length) declared.mathFonts = preloadedMath;
     setInputs(M, doc, declared);
@@ -451,16 +457,26 @@ async function runTypeset(s, { ids, msg }, stale) {
       for (const id of ids) postMessage({ type: 'semantic', id, html, lang });
     }
 
+    const tFonts0 = performance.now();
+    await fontsP;
+    tm.fontsMs = performance.now() - tFonts0;
+    if (stale() || s.disposed) { tryFreeDoc(M, doc); return false; }
+    const afterFaces = loadedFaces();
+    if (afterFaces !== facesSnap) {
+      facesSnap = afterFaces;
+      applyCfg();
+    }
+
     if (!(await measureLoop(M, doc, { tm, job, stale, scope: s.key }))) {
-      M._tsr_doc_free(doc);
+      tryFreeDoc(M, doc);
       return false;
     }
-    if (s.doc !== undefined) M._tsr_doc_free(s.doc);
+    tryFreeDoc(M, s.doc);
     s.doc = doc;
     postResult(M, doc, ids, tm, msg.held);
     return true;
   } catch (e) {
-    M._tsr_doc_free(doc);
+    tryFreeDoc(M, doc);
     throw e;
   }
 }
@@ -486,7 +502,7 @@ async function runPaginate(s, { ids, msg }) {
     const diagnostics = diagnosticsOf(M, doc);
     for (const id of ids) postMessage({ type: 'result', id, html, diags, diagnostics, heightPx: 0 });
   } finally {
-    M._tsr_doc_free(doc);
+    tryFreeDoc(M, doc);
   }
 }
 
@@ -509,11 +525,11 @@ async function runRelayout(s, { ids, msg }, stale) {
   try {
     ok = await measureLoop(M, doc, { baseUrl: msg.baseUrl, stale, scope: s.key });
     if (!ok) return false;
-    M._tsr_doc_free(s.doc);
+    tryFreeDoc(M, s.doc);
     s.doc = doc;
     postResult(M, doc, ids, undefined, msg.held);
   } finally {
-    if (!ok) M._tsr_doc_free(doc);
+    if (!ok) tryFreeDoc(M, doc);
   }
 }
 
@@ -537,7 +553,7 @@ async function runDispose(s) {
   for (const j of s.queue.splice(0)) postError(j.ids, `${j.kind}: doc disposed`);
   if (s.doc === undefined) return;
   const M = await getMod();
-  M._tsr_doc_free(s.doc);
+  tryFreeDoc(M, s.doc);
   s.doc = undefined;
 }
 

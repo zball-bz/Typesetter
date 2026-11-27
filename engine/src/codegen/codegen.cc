@@ -1035,7 +1035,7 @@ struct Gen {
                               0, callSite, /*requirePure=*/false, subHoles, subHoisted, subAsync, idx)) {
             if (fdiags) fdiags->add(Sev::Error, "nest-limit", callSite, "content literal nesting limit exceeded");
             subHoleCodeForUsedScan.emplace_back("error");
-            out += "__rt.std.error({code:\"nest-limit\",message:\"content literal nesting limit exceeded\"})";
+            out += "__rt.std.error(\"nest-limit\",\"content literal nesting limit exceeded\")";
           } else {
             if (subAsync) asyncOut = true;
             std::string call = "__rt.content(" + std::to_string(idx);

@@ -14,11 +14,16 @@ import { moduleGraph } from './module-graph.mjs';
 
 let modPromise = null;
 let session = 0;
+const isWasmTrap = (e) => e instanceof WebAssembly.RuntimeError || e?.name === 'RuntimeError';
+const resetWasm = () => { modPromise = null; session = 0; };
+const tryFreeDoc = (M, doc) => {
+  try { M._tsr_doc_free(doc); } catch { /* ignore unwind failure on trap */ }
+};
 function getMod() {
   modPromise ??= import('../../../engine/build-wasm/typesetter.js')
     .then((m) => m.default())
     .then((M) => { checkAbi(M); return M; })
-    .catch((e) => { modPromise = null; throw e; });
+    .catch((e) => { resetWasm(); throw e; });
   return modPromise;
 }
 
@@ -43,9 +48,12 @@ async function frontEnd(fn, source, settings) {
   const s = M.stringToNewUTF8(settings ? JSON.stringify(settings) : '');
   try {
     return JSON.parse(M.UTF8ToString(M[fn](p, s)));
+  } catch (e) {
+    if (isWasmTrap(e)) resetWasm();
+    throw e;
   } finally {
-    M._free(p);
-    M._free(s);
+    try { M._free(p); } catch {}
+    try { M._free(s); } catch {}
   }
 }
 export const parseTsm = (source, { settings } = {}) => frontEnd('_tsr_parse_json', source, settings);
@@ -221,7 +229,10 @@ export async function renderTsm(source, opts = {}) {
              // (plan P5-01) the host's math faces, for a page that paints formulas
              fonts: (opts.fonts ?? []).filter((f) => f?.role === 'math' && f.family && f.src)
                .map((f) => ({ family: String(f.family), src: String(f.src), role: 'math' })) };
+  } catch (e) {
+    if (isWasmTrap(e)) resetWasm();
+    throw e;
   } finally {
-    M._tsr_doc_free(doc);
+    tryFreeDoc(M, doc);
   }
 }
