@@ -5,9 +5,9 @@ doc @[0,250) [base]
       text @[23,95) [BOLD+SUPx1.12] str="1"
   para @[97,250) [base]
     text @[97,250) [base] str="The marker takes the heading's style; the note's body takes the place it is set in (D-S09): its own emphasis travels with it, the heading's rules do not."
-  group @[0,250) [base] role="notes"
-    rule @[0,250) [base]
-    list @[0,250) [base] ordered=true
+  group @[23,95) [base] role="notes"
+    rule @[23,95) [base]
+    list @[23,95) [base] ordered=true
       item @[23,95) [base]
         para @[23,95) [base] label="fn-1"
           styled @[23,95) [basex0.85] role="note-body"

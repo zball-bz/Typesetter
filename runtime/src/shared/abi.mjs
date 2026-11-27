@@ -29,6 +29,9 @@ export function checkAbi(M) {
   if (abi.programAbi !== PROGRAM_ABI)
     throw new Error(`tsr: engine program ABI ${abi.programAbi} differs from runtime ${PROGRAM_ABI}` +
                     ' (rebuild the wasm or re-vendor the runtime)');
+  if (abi.renderVersion !== 2)
+    throw new Error(`tsr: engine renderVersion ${abi.renderVersion} differs from runtime 2` +
+                    ' (rebuild the wasm or re-vendor the runtime)');
   return abi;
 }
 

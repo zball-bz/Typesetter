@@ -19,9 +19,9 @@
 <li>a single-line body that is a list</li>
 </ul>
 </blockquote>
-<section data-role="notes" role="doc-endnotes" data-pid="4" data-s="38" data-e="436">
-<hr data-s="38" data-e="436">
-<ol data-s="38" data-e="436">
+<section data-role="notes" role="doc-endnotes" data-pid="4" data-s="316" data-e="367">
+<hr data-s="316" data-e="367">
+<ol data-s="316" data-e="367">
 <li><p data-s="319" data-e="347" id="tsr-fn-1">First paragraph of the note.</p>
 <ul data-s="349" data-e="365">
 <li>a listed point</li>

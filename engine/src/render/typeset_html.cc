@@ -1,11 +1,13 @@
 #include "typeset_html.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "../math/font.h"
 #include "../math/math.h"
 #include "html_writer.h"
 #include "math_html.h"
+#include "paint_css.h"
 #include "style_css.gen.h"
 
 namespace tsr {
@@ -55,7 +57,7 @@ static void runWidth(Tag& t, const DLRun& d) {
   if (d.predictPx < 0) return;
   char buf[32];
   const int n = std::snprintf(buf, sizeof buf, "%.3f", d.predictPx);
-  t.attrSafe("data-w", std::string_view(buf, (size_t)n));
+  if (n > 0) t.attrSafe("data-w", std::string_view(buf, std::min<size_t>((size_t)n, sizeof buf - 1)));
 }
 
 static void spanAttrs(Tag& t, Span sp, u32 base) {
@@ -66,9 +68,10 @@ static void spanAttrs(Tag& t, Span sp, u32 base) {
 // One formula as an inline box (render/math_html.h)
 static void mathSpan(std::string& out, const MathBox* mb, StrRef srcRef, bool display, const Interner& strs,
                      Span span, double displayTop, u32 srcBase, bool label, StrRef color, u32 group = 0,
-                     bool hidden = false) {
+                     bool hasGroup = false, bool hidden = false, PaintStyleSheet* css = nullptr) {
   MathSpanOpts o;
   o.group = group;
+  o.hasGroup = hasGroup;
   o.hidden = hidden;
   o.display = display;
   o.placed = display;
@@ -77,6 +80,7 @@ static void mathSpan(std::string& out, const MathBox* mb, StrRef srcRef, bool di
   o.srcBase = srcBase;
   o.color = color;
   o.label = label;
+  o.css = css;
   writeMathSpan(out, mb, strs.get(srcRef), strs, o);
 }
 
@@ -85,7 +89,7 @@ static void mathSpan(std::string& out, const MathBox* mb, StrRef srcRef, bool di
 // to the block) and the paged writer (yShift rebases into the sheet,
 // sources absolute). Stateless: every attribute is the node's.
 static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su yShift, u32 srcBase,
-                      const StyleTable& styles, const Interner& strs, double basePx) {
+                      const StyleTable& styles, const Interner& strs, double basePx, PaintStyleSheet* css) {
   const Su ly = (Su)(n.y + yShift);
   auto pos3 = [&](Tag& t) -> Tag& {
     return t.px("top", suToPx(ly)).px("left", suToPx(n.left)).px("width", suToPx(n.width));
@@ -130,22 +134,26 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       return;
     }
     case FragKind::Frame: {  // (plan P3-14) a framed block's border and background, under it
+      std::string cls = "tsr-frame";
+      if (css && n.box) css->internFrame(*n.box, strs, cls);
       Tag t(out, "div");
-      t.attrSafe("class", "tsr-frame");
+      t.attrSafe("class", cls);
       pos3(t).px("height", n.heightPx);
       if (n.box) {
         const BoxModel& b = *n.box;
-        if (b.border[0] || b.border[1] || b.border[2] || b.border[3]) {
-          std::string w;
-          for (int side = 0; side < 4; side++) {
-            char buf[48];
-            if (side) w += ' ';
-            w.append(buf, fmtPxBuf(buf, suToPx(b.border[side])));
+        if (!css) {
+          if (b.border[0] || b.border[1] || b.border[2] || b.border[3]) {
+            std::string w;
+            for (int side = 0; side < 4; side++) {
+              char buf[48];
+              if (side) w += ' ';
+              w.append(buf, fmtPxBuf(buf, suToPx(b.border[side])));
+            }
+            t.decl("border-width", w);
+            if (b.borderColor) t.decl("border-color", strs.get(b.borderColor));  // (a validated colour)
           }
-          t.decl("border-width", w);
-          if (b.borderColor) t.decl("border-color", strs.get(b.borderColor));  // (a validated colour)
+          if (b.background) t.decl("background", strs.get(b.background));
         }
-        if (b.background) t.decl("background", strs.get(b.background));
         if (b.themed && b.role) t.attr("data-role", strs.get(b.role));  // (plan P3-23; D-Y11) the theme's frame
       }
       t.attrSafe("data-syn", "frame");
@@ -166,10 +174,11 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
         t.open();
       }
       anchor2();
-      // (plan P3-29) its copy group: its own source position (a block may
-      // hold several formulas: an equations block's rows)
-      mathSpan(out, n.math, n.mathSrc, /*display=*/true, strs, {}, n.mathTopPx, 0, n.mathLabel,
-               n.markerStyle ? styles.get(n.markerStyle).color : 0, n.span.start, n.mathHidden);
+      // (plan P3-29) its copy group: its own source position relative to
+      // srcBase (a block may hold several formulas: an equations block's rows)
+      mathSpan(out, n.math, n.mathSrc, /*display=*/true, strs, {}, n.mathTopPx, srcBase, n.mathLabel,
+               n.markerStyle ? styles.get(n.markerStyle).color : 0, n.span.start,
+               !n.span.empty() || n.spanned, n.mathHidden, css);
       out += "</div>\n";
       return;
     }
@@ -207,10 +216,12 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
   }
   const bool code = n.kind == FragKind::CodeRow;
   {
+    std::string rowCls = code ? (n.hl ? "tsr-line tsr-row tsr-hlline" : "tsr-line tsr-row") : "tsr-line";
+    if (code && css) css->internCodeRow(styles.get(n.rowStyle), basePx, n.features, rowCls);
     Tag t(out, "div");
     // (plan P3-19) a code row: its strut is the code face (tsr-row), so its
     // centring line-height centres the code's own extents
-    t.attrSafe("class", code ? (n.hl ? "tsr-line tsr-row tsr-hlline" : "tsr-line tsr-row") : "tsr-line");
+    t.attrSafe("class", rowCls);
     anchor(t);
     lineSpan(t);
     if (n.join) t.attrSafe("data-join", n.join);
@@ -219,8 +230,10 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
     if (n.overfull) t.attrSafe("data-overfull", "1");  // deliberate overflow (audit)
     pos3(t);
     if (code) {
-      if (!n.features.empty()) t.declEsc("font-feature-settings", n.features);
-      t.px("font-size", emPx(basePx, styles.get(n.rowStyle)));
+      if (!css) {
+        if (!n.features.empty()) t.declEsc("font-feature-settings", n.features);
+        t.px("font-size", emPx(basePx, styles.get(n.rowStyle)));
+      }
       if (n.lineHeightPx > 0) t.px("line-height", n.lineHeightPx);
       if (n.heightPx > 0) t.px("height", n.heightPx);
     }
@@ -230,10 +243,16 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
   anchor2();
   if (n.marker) {
     const Styling& mst = styles.get(n.markerStyle);
+    RunClasses rc(mst, strs, "tsr-marker");
+    if (css) css->internRun(mst, basePx, 0.0f, false, false, strs, rc.buf);
     Tag t(out, "span");
-    t.attrSafe("class", RunClasses(mst, strs, "tsr-marker").sv());
+    t.attrSafe("class", rc.sv());
     t.attrSafe("data-syn", "marker");
-    runCss(t, mst, basePx, strs);
+    if (css) {
+      if (mst.lang) t.attr("lang", strs.get(mst.lang));
+    } else {
+      runCss(t, mst, basePx, strs);
+    }
     t.open();
     escapeHtml(out, strs.get(n.marker));
     out += "</span>";
@@ -248,7 +267,8 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
           t.attr("href", hrefOf(d.link, strs));
           t.open();
         }
-        mathSpan(out, d.math, d.src, /*display=*/false, strs, d.span, 0, srcBase, d.mathLabel, styles.get(d.face).color);
+        mathSpan(out, d.math, d.src, /*display=*/false, strs, d.span, 0, srcBase, d.mathLabel,
+                 styles.get(d.face).color, 0, false, false, css);
         if (d.link) out += "</a>";
         continue;
       }
@@ -292,10 +312,16 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       case DLRun::K::CodeCont:
       case DLRun::K::CodeText: {
         const Styling& cst = styles.get(d.face);
+        RunClasses rc(cst, strs);
+        if (css) css->internRun(cst, basePx, 0.0f, false, false, strs, rc.buf);
         Tag t(out, "span");
-        t.attrSafe("class", RunClasses(cst, strs).sv());
+        t.attrSafe("class", rc.sv());
         if (d.syn) t.attrSafe("data-syn", d.syn);
-        runCss(t, cst, basePx, strs);
+        if (css) {
+          if (cst.lang) t.attr("lang", strs.get(cst.lang));
+        } else {
+          runCss(t, cst, basePx, strs);
+        }
         if (d.fit == DLRun::Fit::LetterSpacing) {
           // ONE style attribute: the letter-spacing joins the run's own
           // declarations (defect #21: a second style="" was dropped)
@@ -318,8 +344,10 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
     const Styling& sty = styles.get(d.face);
     const bool isLink = (bool)d.link;
     {
+      RunClasses rc(sty, strs, nullptr, d.error ? "tsr-err" : d.cls);
+      if (css) css->internRun(sty, basePx, d.lh, false, false, strs, rc.buf);
       Tag t(out, isLink ? "a" : "span");
-      t.attrSafe("class", RunClasses(sty, strs, nullptr, d.error ? "tsr-err" : d.cls).sv());
+      t.attrSafe("class", rc.sv());
       if (isLink) t.attr("href", hrefOf(d.link, strs));
       if (d.error) t.attr("title", strs.get(d.error));  // (plan P3-16, document-model §9.1)
 
@@ -336,12 +364,16 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       } else if (d.dataS != ~0u) {
         t.num("data-s", d.dataS - srcBase);
       }
-      runCss(t, sty, basePx, strs);
-      if (d.lh > 0) {  // (plan P3-19) a user family's content height
-        char buf[32];
-        const int n = std::snprintf(buf, sizeof buf, "%.4f", (double)d.lh);
-        const size_t len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 1) : 0;
-        if (len) t.decl("line-height", std::string_view(buf, len));
+      if (css) {
+        if (sty.lang) t.attr("lang", strs.get(sty.lang));
+      } else {
+        runCss(t, sty, basePx, strs);
+        if (d.lh > 0) {  // (plan P3-19) a user family's content height
+          char buf[32];
+          const int n = std::snprintf(buf, sizeof buf, "%.4f", (double)d.lh);
+          const size_t len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 1) : 0;
+          if (len) t.decl("line-height", std::string_view(buf, len));
+        }
       }
       if (d.fit == DLRun::Fit::Pinned) {
         t.decl("display", "inline-block").decl("text-align", "center").px("width", d.widthPx);
@@ -407,25 +439,32 @@ void writeBlockOpen(std::string& out, const DLBlock& b, bool positional) {
   t.open();
   out += "\n";
 }
-void writeBlockNodes(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs, double basePx) {
-  for (const DLNode& n : b.nodes) writeNode(out, b, n, 0, b.srcBase, styles, strs, basePx);
+void writeBlockInnerNodes(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs,
+                          double basePx, PaintStyleSheet* css) {
+  for (const DLNode& n : b.nodes) writeNode(out, b, n, 0, b.srcBase, styles, strs, basePx, css);
+}
+void writeBlockNodes(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs, double basePx,
+                     PaintStyleSheet* css) {
+  writeBlockInnerNodes(out, b, styles, strs, basePx, css);
   out += "</div>\n";
 }
 static void writeFlowBlock(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs,
-                           double basePx, bool positional) {
+                           double basePx, bool positional, PaintStyleSheet* css) {
   writeBlockOpen(out, b, positional);
-  writeBlockNodes(out, b, styles, strs, basePx);
+  writeBlockNodes(out, b, styles, strs, basePx, css);
 }
-void writeBlock(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs, double basePx) {
-  writeFlowBlock(out, b, styles, strs, basePx, true);
+void writeBlock(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs, double basePx,
+                PaintStyleSheet* css) {
+  writeFlowBlock(out, b, styles, strs, basePx, true, css);
 }
-void writeBlockBody(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs, double basePx) {
-  writeFlowBlock(out, b, styles, strs, basePx, false);
+void writeBlockBody(std::string& out, const DLBlock& b, const StyleTable& styles, const Interner& strs, double basePx,
+                    PaintStyleSheet* css) {
+  writeFlowBlock(out, b, styles, strs, basePx, false, css);
 }
 
 void writeNodes(std::string& out, const DLBlock& b, u32 lo, u32 hi, Su yShift, const StyleTable& styles,
-                const Interner& strs, double basePx) {
-  for (u32 i = lo; i < hi; i++) writeNode(out, b, b.nodes[i], yShift, 0, styles, strs, basePx);
+                const Interner& strs, double basePx, PaintStyleSheet* css) {
+  for (u32 i = lo; i < hi; i++) writeNode(out, b, b.nodes[i], yShift, 0, styles, strs, basePx, css);
 }
 
 }  // namespace tsr

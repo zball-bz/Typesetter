@@ -39,9 +39,9 @@ doc @[0,395) [base]
       text @[335,395) [base] str=" — "
       styled @[335,395) [base] role="term-def"
         text @[350,394) [base] str="The same name again: the first one keeps it."
-  group @[0,395) [base] role="notes"
-    rule @[0,395) [base]
-    list @[0,395) [base] ordered=true
+  group @[214,223) [base] role="notes"
+    rule @[214,223) [base]
+    list @[214,223) [base] ordered=true
       item @[214,223) [base]
         para @[214,223) [base] label="fn-1"
           styled @[214,223) [basex0.85] role="note-body"

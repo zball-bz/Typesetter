@@ -23,9 +23,9 @@ doc @[0,420) [base]
         ref @[379,401) [SUPx0.70] role="fn-marker" attach="prev" target="fn-5" label="fnref-5" syn="fn-marker" copy="omit"
           text @[379,401) [SUPx0.70] str="5"
         text @[402,420) [base] str=" before the marker." raw=0:0,1:0
-  group @[0,420) [base] role="notes"
-    rule @[0,420) [base]
-    list @[0,420) [base] ordered=true
+  group @[24,401) [base] role="notes"
+    rule @[24,401) [base]
+    list @[24,401) [base] ordered=true
       item @[24,42) [base]
         para @[24,42) [base] label="fn-1"
           styled @[24,42) [basex0.85] role="note-body"

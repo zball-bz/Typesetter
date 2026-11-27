@@ -21,7 +21,7 @@
 <div class="tsr-line" data-s="81" data-e="104" style="top:48px;left:0px;width:300px"><span class="tsr-r" data-s="81">the float is behind us.</span></div>
 </div>
 <div class="tsr-para" data-role="theorem" data-pid="4" data-s0="563" style="position:relative;height:156.812px;margin-bottom:19.203px">
-<div class="tsr-frame" style="top:0px;left:0px;width:300px;height:156.812px;border-width:0px 2px 0px 2px" data-syn="frame"></div>
+<div class="tsr-frame tsr-s-95c41c3856391b59" style="top:0px;left:0px;width:300px;height:156.812px" data-syn="frame"></div>
 <div class="tsr-line" data-s="10" data-e="38" data-join="space" style="top:6.406px;left:34px;width:232px;word-spacing:6px"><span class="tsr-r" data-s="10">A framed paragraph after the</span></div>
 <div class="tsr-line" data-s="39" data-e="68" data-join="none" style="top:30.406px;left:34px;width:232px;word-spacing:2.4px"><span class="tsr-r" data-s="39">float: its lines must stay in</span><span class="tsr-r" data-syn="hyphen">-</span></div>
 <div class="tsr-line" data-s="68" data-e="98" data-join="space" style="top:54.406px;left:34px;width:232px;word-spacing:2.4px"><span class="tsr-r" data-s="68">side the padding and border of</span></div>
@@ -30,7 +30,7 @@
 <div class="tsr-line" data-s="160" data-e="184" style="top:126.406px;left:34px;width:232px"><span class="tsr-r" data-s="160">right edge or beyond it.</span></div>
 </div>
 <div class="tsr-para" data-role="theorem" data-pid="5" data-s0="759" style="position:relative;height:36.812px">
-<div class="tsr-frame" style="top:0px;left:0px;width:300px;height:36.812px;border-width:0px 2px 0px 2px" data-syn="frame"></div>
+<div class="tsr-frame tsr-s-95c41c3856391b59" style="top:0px;left:0px;width:300px;height:36.812px" data-syn="frame"></div>
 <div class="tsr-line" data-s="10" data-e="16" style="top:6.406px;left:34px;width:232px"><span class="tsr-r" data-s="10">Short.</span></div>
 </div>
 </div>

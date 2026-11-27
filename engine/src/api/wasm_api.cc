@@ -402,7 +402,10 @@ TSR_EXPORT const u8* tsr2_get(WasmDoc* d, const char* product, const char* optsJ
   d->productOut.assign(4, '\0');
   if (d->doc.productReady(name)) {
     if (name == "paged" && pageHeightPx > 0) d->productOut += d->doc.renderPaged(pageHeightPx);
-    else d->productOut += d->doc.product(name);
+    else if (name == "paintcss" && pageHeightPx > 0) {
+      if (!d->doc.done(Stage::Layout)) return kEmptyBin;
+      d->productOut += d->doc.renderPagedCss(pageHeightPx);
+    } else d->productOut += d->doc.product(name);
   }
   const u32 n = (u32)d->productOut.size() - 4;
   std::memcpy(d->productOut.data(), &n, 4);
@@ -415,18 +418,16 @@ TSR_EXPORT const char* tsr2_render_css(WasmDoc* d) {
   return d->cssOut.c_str();
 }
 
-// the RenderResult frame (plan P3-05; Doc::renderResult): `held` the keys
-// the host holds, 16 bytes each (lo, hi); u32 length + the frame
+// the RenderResult frame (plan P3-05; Doc::renderResultInto): `held` the keys
+// the host holds, 16 bytes each (lo, hi); u32 length + the frame written in place
 TSR_EXPORT const u8* tsr2_render_result(WasmDoc* d, const u8* held, int nHeld) {
   static constexpr int kMaxHeldKeys = 1 << 20;
   if (!d || nHeld < 0 || nHeld > kMaxHeldKeys || (nHeld > 0 && !held)) return kEmptyBin;
   std::vector<Key128> keys((size_t)nHeld);
   if (nHeld > 0) std::memcpy(keys.data(), held, keys.size() * sizeof(Key128));
-  const std::string frame = d->doc.renderResult(keys.data(), keys.size());
-  d->htmlOut.assign(4, '\0');
-  const u32 len = (u32)frame.size();
+  d->doc.renderResultInto(d->htmlOut, keys.data(), keys.size(), 4);
+  const u32 len = (u32)(d->htmlOut.size() - 4);
   std::memcpy(&d->htmlOut[0], &len, 4);
-  d->htmlOut += frame;
   return (const u8*)d->htmlOut.data();
 }
 
@@ -525,7 +526,7 @@ TSR_EXPORT const char* tsr2_abi() {
     out = "{\"opsWindow\":[" + std::to_string(OPS_MIN_COMPAT) + "," + std::to_string(OPS_VERSION) +
           "],\"schemaHash\":\"" + SCHEMA_HASH +
           "\",\"programAbi\":" + std::to_string(PROGRAM_ABI) + ",\"resVersion\":" + std::to_string(RES_VERSION) +
-          ",\"renderVersion\":1,\"syntaxVersion\":" +
+          ",\"renderVersion\":2,\"syntaxVersion\":" +
           std::to_string(SYNTAX_VERSION) + "}";
   }
   return out.c_str();

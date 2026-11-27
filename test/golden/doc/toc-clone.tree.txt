@@ -39,9 +39,9 @@ doc @[0,116) [base]
     text @[90,96) [BOLDx1.35] str="Second"
   para @[106,116) [base]
     text @[106,116) [base] str="More text."
-  group @[0,116) [base] role="notes"
-    rule @[0,116) [base]
-    list @[0,116) [base] ordered=true
+  group @[44,59) [base] role="notes"
+    rule @[44,59) [base]
+    list @[44,59) [base] ordered=true
       item @[44,59) [base]
         para @[44,59) [base] label="fn-1"
           styled @[44,59) [basex0.85] role="note-body"

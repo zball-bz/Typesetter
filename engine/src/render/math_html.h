@@ -10,6 +10,8 @@
 
 namespace tsr {
 
+class PaintStyleSheet;
+
 struct MathSpanOpts {
   bool display = false;    // a display formula (its copy is "$ src $")
   bool placed = false;     // absolutely placed in its row at displayTop (the typeset page)
@@ -19,8 +21,10 @@ struct MathSpanOpts {
   StrRef color = 0;        // its paint style's colour
   bool label = false;      // (plan P3-27, D-R04) role=math, its source as aria-label
   u32 group = 0;           // (plan P3-29) its copy group's source position when its span is not written (a display row)
+  bool hasGroup = false;   // true when group is a valid byte offset (even at srcBase, where rel == 0)
   bool hidden = false;     // (plan P3-29) a formula's later row: aria-hidden (its first row carries the name)
   bool bare = false;       // (plan P3-29) a row inside its formula's span: its box only
+  PaintStyleSheet* css = nullptr;  // page profile stylesheet (Layer 1/2); nullptr keeps inline styles
 };
 
 // <span class="tsr-math" data-syn="math" data-copy="$src$" …> with its

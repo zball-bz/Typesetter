@@ -72,6 +72,7 @@ struct Config {
   bool frontMatter = false;  // source.frontMatter
   bool runWidths = false;  // render.runWidths
   u8 renderMath = kRenderMathBoxes;  // render.math
+  u8 renderProfile = kRenderProfilePage;  // render.profile
   bool a11yMathLabel = true;  // a11y.mathLabel
   bool a11yTextLayer = false;  // a11y.textLayer
   u8 trust = kTrustTrusted;  // exec.trust

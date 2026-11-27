@@ -61,7 +61,7 @@ const page = await writePage(bundle, {
   outDir, docDir, source, title, template, hydrate, embedResources: embed,
   fallbackTitle: inputs[0].replace(/^.*\//, '').replace(/\.tsm$/, ''),
 });
-await copyAssets({ outDir, math: page.math, hydrate: page.hydrate });
+await copyAssets({ outDir, math: page.math, hydrate: page.hydrate, fonts: bundle.fonts, docDir });
 console.log(`exported ${inputs[0]} -> ${resolve(outDir)}/index.html` +
             (page.copy.length ? ` (+${page.copy.length} resource${page.copy.length > 1 ? 's' : ''})` : '') +
             (page.embedded ? ` (${page.embedded} embedded)` : '') + (page.hydrate ? ' (+assets)' : ''));

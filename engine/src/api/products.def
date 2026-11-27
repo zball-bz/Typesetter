@@ -30,6 +30,8 @@ PRODUCT(vlist, Layout)
 PRODUCT(paged, Paginate)
 PRODUCT(html, Paint)
 PRODUCT(dl, Paint)
+PRODUCT(paintcss, Resolve)
+PRODUCT(container, Layout)
 PRODUCT(diags, Compile)
 PRODUCT(diagnostics, Compile)  // (plan P3-37) the diagnostics as JSON, for hosts
 PRODUCT(settings, Compile)

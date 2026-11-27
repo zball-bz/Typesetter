@@ -19,9 +19,9 @@ doc @[0,396) [base]
     ref @[364,380) [SUPx0.70] role="fn-marker" attach="prev" target="fn-3" label="fnref-3" syn="fn-marker" copy="omit"
       text @[364,380) [SUPx0.70] str="3"
     text @[381,396) [base] str=" is plain again." raw=0:0,1:0
-  group @[0,396) [base] role="notes"
-    rule @[0,396) [base]
-    list @[0,396) [base] ordered=true
+  group @[46,380) [base] role="notes"
+    rule @[46,380) [base]
+    list @[46,380) [base] ordered=true
       item @[46,63) [base]
         para @[46,63) [base] label="fn-1"
           styled @[46,63) [basex0.85] role="note-body"

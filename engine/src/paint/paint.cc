@@ -1,8 +1,9 @@
 #include "displaylist.h"
 
 #include "../emit/emit.h"  // the leaves' payloads it paints (code runs, formulas, images)
-
+#include "../math/font.h"
 #include "../measure/face.h"
+#include "../render/paint_css.h"
 #include "../shape/objects.h"
 
 namespace tsr {
@@ -327,6 +328,47 @@ void codeRuns(const Fragment& l, const GridData& g, const Interner& strs, std::v
   }
 }
 
+float runLineHeight(const Styling& st, StyleId face, const PaintSettings& cfg, const MetricStore& metrics) {
+  if (!st.fontFamily || !metrics.hasVmet(face)) return 0.0f;
+  const VMet& v = metrics.vmet(face);
+  const double em = emPx(cfg.baseSizePx, st);
+  return em > 0 ? (float)(suToPx(v.ascent + v.descent) / em) : 0.0f;
+}
+
+void internMathBoxCss(const MathBox* b, PaintStyleSheet& css) {
+  if (!b) return;
+  if (b->kind == MathKind::Glyph) {
+    if (b->font != kTextFont) {
+      const MathFont* mf = MathFontRegistry::get().byId(b->font);
+      if (!mf) mf = &MathFontRegistry::get().primary();
+      if (mf && mf->id != 0) {
+        std::string dummy;
+        css.internFontFamily(mf->family, dummy);
+      }
+    }
+    return;
+  }
+  if (b->kind == MathKind::HBox) {
+    for (const MathKid& k : b->kids) internMathBoxCss(k.box, css);
+  }
+}
+
+u32 srcBaseOf(const ParaFrame& fr) {
+  u32 srcBase = 0xFFFFFFFFu;
+  for (const Fragment& l : fr.lines)
+    if ((!l.srcSpan.empty() || l.spanned) && l.srcSpan.start < srcBase) srcBase = l.srcSpan.start;
+  return srcBase == 0xFFFFFFFFu ? 0 : srcBase;
+}
+
+u32 trackCodeOf(const Fragment& l, const TopTree& tree, const LayoutBlock& b) {
+  if (l.gridCell < 0) return 0;
+  if (l.table != ~0u) {
+    const TableSpec& ts = tree.tables[tree.blocks[l.table].spec];
+    return !ts.cols.empty() && ts.cols[(size_t)l.gridCell % ts.cols.size()].sidecar ? 2u : 1u;
+  }
+  return b.painter == Painter::MathRow ? 3u : 4u;
+}
+
 }  // namespace
 
 DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr) {
@@ -485,11 +527,7 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
         if (styles && metrics)
           for (size_t r = n.runBegin; r < out.runs.size(); r++) {
             DLRun& d = out.runs[r];
-            const Styling& st = styles->get(d.face);
-            if (!st.fontFamily || !metrics->hasVmet(d.face)) continue;
-            const VMet& v = metrics->vmet(d.face);
-            const double em = emPx(cfg.baseSizePx, st);
-            if (em > 0) d.lh = (float)(suToPx(v.ascent + v.descent) / em);
+            d.lh = runLineHeight(styles->get(d.face), d.face, cfg, *metrics);
           }
         break;
       }
@@ -497,6 +535,391 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
     (void)b;
     n.runEnd = (u32)out.runs.size();
     out.nodes.push_back(n);
+  }
+}
+
+Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& tops, const Interner& strs,
+                      const StyleTable& styles, const MetricStore& metrics, const PaintSettings& cfg,
+                      const std::unordered_map<std::string, std::string>* urls) {
+  const ParaFrame& fr = lr.paras[p];
+  const TopBlock& tb = tops[p];
+  const TopTree& tree = *tb.tree;
+  const u32 srcBase = srcBaseOf(fr);
+
+  Hasher h;
+  auto u32Val = [&](u32 v) { h.word((u64)v); };
+  auto i64Val = [&](i64 v) {
+    u64 x;
+    std::memcpy(&x, &v, 8);
+    h.word(x);
+  };
+  auto str = [&](std::string_view v) {
+    u32Val((u32)v.size());
+    h.bytes(v.data(), v.size());
+  };
+  auto ref = [&](StrRef r) {
+    if (!r) {
+      u32Val(0);
+    } else {
+      u32Val(1);
+      str(strs.get(r));
+    }
+  };
+  auto relPos = [&](u32 pos) { u32Val(pos >= srcBase ? pos - srcBase : 0u); };
+  auto styling = [&](StyleId sid) {
+    const Styling& st = styles.get(sid);
+    u32Val(st.weight);
+    u32Val(st.italic ? 1u : 0u);
+    u32Val(st.decoration);
+    u32Val((u32)st.fontRole);
+    u32Val((u32)st.baseline);
+    u32Val((u32)st.script);
+    u32Val((u32)st.space);
+    h.dbl((double)st.sizePx);
+    h.dbl((double)st.sizeMul);
+    ref(st.lang);
+    ref(st.fontFamily);
+    ref(st.color);
+    ref(st.classes);
+  };
+  auto linkTarget = [&](const LinkTarget& lk) {
+    u32Val(lk ? 1u : 0u);
+    if (!lk) return;
+    u32Val(lk.anchor ? 1u : 0u);
+    ref(lk.ref);
+    ref(lk.doc);
+    if (lk.anchor && lk.doc) {
+      auto it = urls ? urls->find(std::string(strs.get(lk.doc))) : std::unordered_map<std::string, std::string>::const_iterator{};
+      if (urls && it != urls->end()) {
+        u32Val(1);
+        str(it->second);
+      } else {
+        u32Val(0);
+      }
+    }
+  };
+  auto hashMathBox = [&](auto&& self, const MathBox* mb) -> void {
+    if (!mb) {
+      u32Val(0);
+      return;
+    }
+    u32Val(1);
+    u32Val((u32)mb->kind);
+    i64Val(mb->w);
+    i64Val(mb->asc);
+    i64Val(mb->desc);
+    h.dbl((double)mb->px);
+    const bool text = mb->font == kTextFont;
+    u32Val(text ? 1u : 0u);
+    i64Val(mb->lineAsc);
+    i64Val(mb->lineDesc);
+    ref(mb->text);
+    if (mb->kind == MathKind::Glyph && !text) {
+      const MathFont* mf = MathFontRegistry::get().byId(mb->font);
+      if (!mf) mf = &MathFontRegistry::get().primary();
+      i64Val(mf->hheaAsc);
+      i64Val(mf->hheaDesc);
+      i64Val(mf->upem);
+      u32Val(mf->id != 0 ? 1u : 0u);
+      if (mf->id != 0) str(mf->family);
+    }
+    u32Val((u32)mb->kids.size());
+    for (const MathKid& k : mb->kids) {
+      i64Val(k.dx);
+      i64Val(k.dy);
+      self(self, k.box);
+    }
+  };
+
+  h.word(0x50434B32ull);  // domain tag
+  h.dbl(cfg.baseSizePx);
+  u32Val(cfg.a11yMathLabel ? 1u : 0u);
+  u32Val(cfg.runWidths ? 1u : 0u);
+  u32Val((u32)cfg.renderProfile);
+  str(cfg.idPrefix);
+
+  i64Val(fr.h);
+  u32Val(fr.overflowR > fr.w ? 1u : 0u);
+  ref(tb.tree ? tb.tree->role : 0);
+  u32Val((u32)fr.lines.size());
+
+  std::vector<DLRun> runsBuf;
+  for (const Fragment& l : fr.lines) {
+    const LayoutBlock& b = tree.blocks[tree.leaves[l.unitIdx]];
+    const FlowUnit& u = tb.units[l.unitIdx];
+    u32Val((u32)l.kind);
+    i64Val(l.kind == FragKind::Rule ? (l.y + l.height / 2) : l.y);
+    i64Val(l.left);
+    i64Val(l.width);
+    i64Val(l.baseline);
+    ref(l.anchor);
+    ref(l.anchor2);
+    const bool writeSpan = !l.srcSpan.empty() || l.spanned;
+    u32Val(writeSpan ? 1u : 0u);
+    if (writeSpan) {
+      relPos(l.srcSpan.start);
+      relPos(l.srcSpan.end);
+    } else {
+      u32Val(l.srcSpan.end > srcBase ? l.srcSpan.end - srcBase : 0u);
+    }
+
+    switch (l.kind) {
+      case FragKind::Rule:
+        break;
+      case FragKind::Frame: {
+        h.dbl(suToPx(l.height));
+        const BoxModel* bm = l.boxBlock < tree.blocks.size() ? &tree.blocks[l.boxBlock].box : nullptr;
+        u32Val(bm ? 1u : 0u);
+        if (bm) {
+          for (int side = 0; side < 4; side++) i64Val(bm->border[side]);
+          ref(bm->borderColor);
+          ref(bm->background);
+          u32Val(bm->themed ? 1u : 0u);
+          ref(bm->role);
+        }
+        break;
+      }
+      case FragKind::Raw: {
+        const RawData& r = std::get<RawData>(u.data);
+        h.dbl(l.hostBox ? suToPx(l.height) : r.size.h);
+        ref(r.html);
+        break;
+      }
+      case FragKind::Math: {
+        const MathData& m = std::get<MathData>(u.data);
+        const MathBox* mb = l.mathRow < m.rows.size() ? m.rows[l.mathRow] : m.box;
+        u32Val((u32)l.sep);
+        u32Val(trackCodeOf(l, tree, b));
+        h.dbl(suToPx(l.height));
+        h.dbl(suToPx(l.baseline - mb->asc));
+        ref(m.src);
+        ref(m.style ? styles.get(m.style).color : 0);
+        u32Val(cfg.a11yMathLabel && l.mathRow == 0 ? 1u : 0u);
+        u32Val(cfg.a11yMathLabel && l.mathRow > 0 ? 1u : 0u);
+        relPos(l.srcSpan.start);
+        hashMathBox(hashMathBox, mb);
+        break;
+      }
+      case FragKind::Image: {
+        const ImageData& im = std::get<ImageData>(u.data);
+        h.dbl(suToPx(l.height));
+        ref(l.placeholder ? 0 : im.src);
+        ref(im.alt);
+        break;
+      }
+      case FragKind::CodeRow: {
+        const GridData& g = std::get<GridData>(u.data);
+        u32Val(l.codeHl ? 1u : 0u);
+        u32Val((u32)l.sep);
+        ref(g.features);
+        h.dbl(l.height > 0 ? suToPx(l.height) : 0.0);
+        styling(g.codeStyle);
+        ref(l.marker);
+        styling(l.markerStyle);
+        runsBuf.clear();
+        codeRuns(l, g, strs, runsBuf);
+        u32Val((u32)runsBuf.size());
+        for (const DLRun& d : runsBuf) {
+          u32Val((u32)d.k);
+          styling(d.face);
+          u32Val(d.syn ? 1u : 0u);
+          if (d.syn) str(d.syn);
+          u32Val((u32)d.fit);
+          if (d.fit == DLRun::Fit::LetterSpacing) h.dbl(d.letterPx);
+          if (d.k == DLRun::K::CodeCont) u32Val(d.n);
+          else str(d.seg);
+        }
+        break;
+      }
+      case FragKind::Line: {
+        u32Val((u32)l.sep);
+        u32Val(l.ragged || l.noGlue ? 1u : 0u);
+        u32Val(trackCodeOf(l, tree, b));
+        u32Val(l.overfull ? 1u : 0u);
+        h.dbl(l.wordDeltaPx);
+        ref(l.marker);
+        styling(l.markerStyle);
+        const HList& hl = l.cellIdx >= 0 ? u.cells[(size_t)l.cellIdx].hl : u.hl;
+        runsBuf.clear();
+        lineRuns(l, hl, strs, runsBuf, cfg.runWidths);
+        u32Val((u32)runsBuf.size());
+        for (const DLRun& d : runsBuf) {
+          u32Val((u32)d.k);
+          const Styling& st = styles.get(d.face);
+          styling(d.face);
+          linkTarget(d.link);
+          ref(d.id);
+          u32Val((u32)d.copy);
+          if (d.syn) {
+            u32Val(2);
+            str(d.syn);
+          } else {
+            u32Val(1);
+            ref(d.synName);
+          }
+          if (d.copy == CopyMode::Replace) {
+            ref(d.copyText);
+            u32Val(d.copyGroup);
+          } else if (d.copy == CopyMode::Text && d.dataS != ~0u) {
+            u32Val(1);
+            relPos(d.dataS);
+          } else {
+            u32Val(0);
+          }
+          ref(d.error);
+          if (d.cls) {
+            u32Val(1);
+            str(d.cls);
+          } else {
+            u32Val(0);
+          }
+          const float lh = runLineHeight(st, d.face, cfg, metrics);
+          h.dbl((double)lh);
+          u32Val((u32)d.fit);
+          if (d.fit == DLRun::Fit::Pinned) h.dbl(d.widthPx);
+          else if (d.fit == DLRun::Fit::LetterSpacing) h.dbl(d.letterPx);
+          h.dbl(d.marginLeftPx);
+          u32Val(d.marginRight ? 1u : 0u);
+          if (d.marginRight) h.dbl(d.marginRightPx);
+          u32Val(d.rigid ? 1u : 0u);
+          h.dbl(d.predictPx);
+          switch (d.k) {
+            case DLRun::K::Math:
+              hashMathBox(hashMathBox, d.math);
+              ref(d.src);
+              u32Val(d.span.empty() ? 0u : 1u);
+              if (!d.span.empty()) {
+                relPos(d.span.start);
+                relPos(d.span.end);
+              }
+              u32Val(cfg.a11yMathLabel ? 1u : 0u);
+              break;
+            case DLRun::K::Image:
+              ref(d.src);
+              ref(d.alt);
+              i64Val(d.w);
+              i64Val(d.h);
+              break;
+            case DLRun::K::Raw:
+              ref(d.src);
+              i64Val(d.w);
+              i64Val(d.h);
+              i64Val(d.desc);
+              break;
+            case DLRun::K::Spacer:
+              h.dbl(d.widthPx);
+              break;
+            case DLRun::K::Glyph:
+            case DLRun::K::Hyphen:
+              ref(d.text);
+              break;
+            case DLRun::K::Words:
+            case DLRun::K::Chars:
+              u32Val(d.j - d.i);
+              for (u32 k = d.i; k < d.j; k++) {
+                const HItem& it = hl.items[k];
+                u32Val((u32)it.k);
+                if (it.k == IK::Box) ref(hl.specs[it.aux].str);
+              }
+              break;
+            case DLRun::K::CodeText:
+            case DLRun::K::CodeCont:
+              break;
+          }
+        }
+        break;
+      }
+    }
+  }
+  return h.done();
+}
+
+void collectHeldBlockInfo(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& tops, const Interner& strs,
+                          const PaintSettings& cfg, const StyleTable& styles, const MetricStore& metrics,
+                          PaintStyleSheet* css, u32& s1Out, std::vector<StrRef>& anchorsOut) {
+  const ParaFrame& fr = lr.paras[p];
+  const TopBlock& tb = tops[p];
+  const TopTree& tree = *tb.tree;
+  s1Out = srcBaseOf(fr);
+  std::vector<DLRun> runsBuf;
+  std::string dummy;
+
+  for (const Fragment& l : fr.lines) {
+    if (l.srcSpan.end > s1Out) s1Out = l.srcSpan.end;
+    if (l.anchor) anchorsOut.push_back(l.anchor);
+    if (l.anchor2) anchorsOut.push_back(l.anchor2);
+
+    const FlowUnit& u = tb.units[l.unitIdx];
+    switch (l.kind) {
+      case FragKind::Rule:
+      case FragKind::Raw:
+      case FragKind::Image:
+        break;
+      case FragKind::Frame:
+        if (css && l.boxBlock < tree.blocks.size()) {
+          dummy.clear();
+          css->internFrame(tree.blocks[l.boxBlock].box, strs, dummy);
+        }
+        break;
+      case FragKind::Math:
+        if (css) {
+          const MathData& m = std::get<MathData>(u.data);
+          const MathBox* mb = l.mathRow < m.rows.size() ? m.rows[l.mathRow] : m.box;
+          if (m.style) {
+            if (StrRef c = styles.get(m.style).color) {
+              dummy.clear();
+              css->internColor(strs.get(c), dummy);
+            }
+          }
+          internMathBoxCss(mb, *css);
+        }
+        break;
+      case FragKind::CodeRow:
+        if (css) {
+          const GridData& g = std::get<GridData>(u.data);
+          dummy.clear();
+          css->internCodeRow(styles.get(g.codeStyle), cfg.baseSizePx,
+                             g.features ? strs.get(g.features) : std::string_view{}, dummy);
+          if (l.marker) {
+            dummy.clear();
+            css->internRun(styles.get(l.markerStyle), cfg.baseSizePx, 0.0f, false, false, strs, dummy);
+          }
+          runsBuf.clear();
+          codeRuns(l, g, strs, runsBuf);
+          for (const DLRun& d : runsBuf) {
+            dummy.clear();
+            css->internRun(styles.get(d.face), cfg.baseSizePx, 0.0f, false, false, strs, dummy);
+          }
+        }
+        break;
+      case FragKind::Line: {
+        if (css && l.marker) {
+          dummy.clear();
+          css->internRun(styles.get(l.markerStyle), cfg.baseSizePx, 0.0f, false, false, strs, dummy);
+        }
+        const HList& hl = l.cellIdx >= 0 ? u.cells[(size_t)l.cellIdx].hl : u.hl;
+        runsBuf.clear();
+        lineRuns(l, hl, strs, runsBuf, false);
+        for (const DLRun& d : runsBuf) {
+          if (d.id) anchorsOut.push_back(d.id);
+          if (!css) continue;
+          if (d.k == DLRun::K::Math) {
+            if (StrRef c = styles.get(d.face).color) {
+              dummy.clear();
+              css->internColor(strs.get(c), dummy);
+            }
+            internMathBoxCss(d.math, *css);
+          } else if (d.k == DLRun::K::Words || d.k == DLRun::K::Chars || d.k == DLRun::K::Glyph ||
+                     d.k == DLRun::K::Hyphen) {
+            const Styling& st = styles.get(d.face);
+            const float lh = runLineHeight(st, d.face, cfg, metrics);
+            dummy.clear();
+            css->internRun(st, cfg.baseSizePx, lh, false, false, strs, dummy);
+          }
+        }
+        break;
+      }
+    }
   }
 }
 

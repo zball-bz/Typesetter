@@ -317,7 +317,7 @@ test('code font features configurable per language', async ({ page }) => {
   }), { source });
   const feats = await page.evaluate(() =>
     [...document.querySelectorAll('.tsr-line')]
-      .map((l) => l.style.fontFeatureSettings).filter(Boolean));
+      .map((l) => getComputedStyle(l).fontFeatureSettings).filter((v) => v && v !== 'normal'));
   // browsers normalize the serialized value ("liga" 1 → "liga")
   expect(feats).toContain('"liga", "ss01"');  // js override
   expect(feats).toContain('"calt" 0');        // json falls to default
@@ -492,7 +492,7 @@ test('abi: handshake accepts this build and refuses mismatches', async ({ page }
     const fake = (abi) => ({ _tsr2_abi: () => 0, UTF8ToString: () => JSON.stringify(abi) });
     const msg = (abi) => { try { checkAbi(fake(abi)); return 'ok'; } catch (e) { return e.message; } };
     const ok = { opsWindow: [6, OPS_VERSION], schemaHash: SCHEMA_HASH, syntaxVersion: SYNTAX_VERSION,
-                 resVersion: RES_VERSION, programAbi: PROGRAM_ABI };
+                 resVersion: RES_VERSION, programAbi: PROGRAM_ABI, renderVersion: 2 };
     return {
       same: msg(ok),
       hash: msg({ ...ok, schemaHash: 'deadbeef' }),
@@ -500,6 +500,7 @@ test('abi: handshake accepts this build and refuses mismatches', async ({ page }
       syntax: msg({ ...ok, syntaxVersion: SYNTAX_VERSION + 1 }),
       res: msg({ ...ok, resVersion: RES_VERSION + 1 }),
       program: msg({ ...ok, programAbi: PROGRAM_ABI ^ 1 }),
+      render: msg({ ...ok, renderVersion: 1 }),
     };
   });
   expect(out.same).toBe('ok');
@@ -508,6 +509,7 @@ test('abi: handshake accepts this build and refuses mismatches', async ({ page }
   expect(out.syntax).toContain('differs from runtime syntax');
   expect(out.res).toContain('differ from runtime resources');
   expect(out.program).toContain('program ABI');
+  expect(out.render).toContain('renderVersion');
 });
 
 // --- plan P2-02: the LowerProgram and its hole module (Node executor) -------

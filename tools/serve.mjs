@@ -20,11 +20,12 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+const rootSep = root.endsWith('/') ? root : root + '/';
 createServer(async (req, res) => {
   try {
-    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    const file = join(root, path);
-    if (!file.startsWith(root)) throw new Error('path escape');
+    const reqPath = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    const file = join(root, reqPath);
+    if (file !== root && !file.startsWith(rootSep)) throw new Error('path escape');
     const data = await readFile(file);
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(data);

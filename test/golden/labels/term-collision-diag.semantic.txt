@@ -18,9 +18,9 @@
 <dt>lemma</dt>
 <dd>The same name again: the first one keeps it.</dd>
 </dl>
-<section data-role="notes" role="doc-endnotes" data-pid="7" data-s="0" data-e="395">
-<hr data-s="0" data-e="395">
-<ol data-s="0" data-e="395">
+<section data-role="notes" role="doc-endnotes" data-pid="7" data-s="214" data-e="223">
+<hr data-s="214" data-e="223">
+<ol data-s="214" data-e="223">
 <li id="tsr-fn-1">a note <a href="#tsr-fnref-1" data-syn="backlink">↩</a></li>
 </ol>
 </section>

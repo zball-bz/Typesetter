@@ -2,6 +2,7 @@
 
 #include "../math/font.h"
 #include "html_writer.h"
+#include "paint_css.h"
 
 namespace tsr {
 
@@ -11,7 +12,7 @@ namespace {
 // baseline by explicit line-height == the font's hhea height: the baseline
 // then sits exactly kAscender·px/upem below the span top.
 void mathLeaves(std::string& out, const MathBox* b, const Interner& strs,
-                       Su x, Su base) {
+                Su x, Su base, PaintStyleSheet* css) {
   switch (b->kind) {
     case MathKind::Glyph: {
       const double px = (double)b->px;
@@ -27,12 +28,14 @@ void mathLeaves(std::string& out, const MathBox* b, const Interner& strs,
       const Su tA = ink ? b->lineAsc : b->asc, tD = ink ? b->lineDesc : b->desc;
       const double fA = text ? suToPx(tA) : (double)mf->hheaAsc * px / mf->upem;
       const double fH = text ? suToPx(tA + tD) : (double)(mf->hheaAsc + mf->hheaDesc) * px / mf->upem;
+      std::string cls = text ? "tsr-mg tsr-mt" : "tsr-mg";
+      if (css && mf && mf->id != 0) css->internFontFamily(mf->family, cls);
       Tag t(out, "span");
-      t.attrSafe("class", text ? "tsr-mg tsr-mt" : "tsr-mg");
+      t.attrSafe("class", cls);
       t.px("left", suToPx(x)).px("top", suToPx(base) - fA).px("font-size", px).px("line-height", fH);
       // (plan P5-01) a host's math font names its family (the contract's
       // .tsr-mg is the embedded one's); the registry vetted the name
-      if (mf && mf->id != 0) {
+      if (!css && mf && mf->id != 0) {
         std::string fam = "\"";
         fam += mf->family;
         fam += '"';
@@ -56,7 +59,7 @@ void mathLeaves(std::string& out, const MathBox* b, const Interner& strs,
       return;
     case MathKind::HBox:
       for (const MathKid& k : b->kids)
-        mathLeaves(out, k.box, strs, x + k.dx, base - k.dy);
+        mathLeaves(out, k.box, strs, x + k.dx, base - k.dy, css);
       return;
   }
 }
@@ -67,11 +70,10 @@ void mathLeaves(std::string& out, const MathBox* b, const Interner& strs,
 // pinned with vertical-align (inline) or an explicit top offset (display).
 // (plan P3-26) the copy contract as any replaced run's: data-syn="math", its
 // source as data-copy, every part of one formula in one data-copy-group
-// (its source start, high bit set — never a replaced node's small number),
-// so copy takes the source once whichever parts the selection holds. (plan
-// P3-27, D-R04) its accessible name: role=math, the source as aria-label.
-// what makes a span the formula: what copy takes of it (once per group), its
-// accessible name, its source span
+// (its source start relative to srcBase, high bit set — never a replaced
+// node's small number), so copy takes the source once whichever parts the
+// selection holds. (plan P3-27, D-R04) its accessible name: role=math,
+// the source as aria-label.
 static u32 copyGroupHash(std::string_view s) {
   u32 h = 2166136261u;
   for (unsigned char c : s) h = (h ^ c) * 16777619u;
@@ -84,9 +86,16 @@ static void formulaAttrs(Tag& t, std::string_view srcAsWritten, const MathSpanOp
   src += srcAsWritten;
   src += o.display ? " $" : "$";
   t.attr("data-copy", src);
-  const u32 group = !o.span.empty() ? (0x80000000u | o.span.start)
-                  : o.group         ? (0x80000000u | o.group)
-                                    : copyGroupHash(srcAsWritten);
+  u32 group = 0;
+  if (!o.span.empty()) {
+    const u32 rel = o.span.start >= o.srcBase ? o.span.start - o.srcBase : 0;
+    group = 0x80000000u | rel;
+  } else if (o.hasGroup || o.group) {
+    const u32 rel = o.group >= o.srcBase ? o.group - o.srcBase : 0;
+    group = 0x80000000u | rel;
+  } else {
+    group = copyGroupHash(srcAsWritten);
+  }
   t.num("data-copy-group", group);
   if (o.label) {
     t.attrSafe("role", "math");
@@ -118,15 +127,17 @@ void writeMathRows(std::string& out, const std::vector<const MathBox*>& rows, st
 
 void writeMathSpan(std::string& out, const MathBox* mb, std::string_view srcAsWritten, const Interner& strs,
                    const MathSpanOpts& o) {
+  std::string cls = "tsr-math";
+  if (o.color && o.css) o.css->internColor(strs.get(o.color), cls);
   Tag t(out, "span");
-  t.attrSafe("class", "tsr-math");
+  t.attrSafe("class", cls);
   if (!o.bare) formulaAttrs(t, srcAsWritten, o);
   t.px("width", suToPx(mb->w)).px("height", suToPx(mb->asc + mb->desc));
   if (o.placed) t.decl("position", "absolute").decl("left", "0").px("top", o.displayTop);
   else t.px("vertical-align", -suToPx(mb->desc));
-  if (o.color) t.declEsc("color", strs.get(o.color));  // the formula's paint style (plan P1-25)
+  if (o.color && !o.css) t.declEsc("color", strs.get(o.color));  // the formula's paint style (plan P1-25)
   t.open();
-  mathLeaves(out, mb, strs, 0, mb->asc);
+  mathLeaves(out, mb, strs, 0, mb->asc, o.css);
   out += "</span>";
 }
 

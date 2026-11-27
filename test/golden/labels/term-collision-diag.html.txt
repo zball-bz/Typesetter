@@ -10,10 +10,10 @@
 <div class="tsr-line" data-s="46" data-e="53" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="46">anchor.</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="191" style="position:relative;height:25.609px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-h-1" data-s="0" data-e="5" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:25.6px">Intro</span></div>
+<div class="tsr-line" id="tsr-h-1" data-s="0" data-e="5" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Intro</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="198" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="50" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Text with a note</span><a class="tsr-r tsr-sup" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="font-size:11.2px;top:-5.04px">1</a><span class="tsr-r" data-s="26"> and a reference to </span><a class="tsr-r" href="#tsr-h-1" data-s="45">§1</a><span class="tsr-r" data-s="49">.</span></div>
+<div class="tsr-line" data-s="0" data-e="50" style="top:0px;left:0px;width:300px"><span class="tsr-r" data-s="0">Text with a note</span><a class="tsr-r tsr-sup tsr-s-90d1757dff142caa" href="#tsr-fn-1" id="tsr-fnref-1" data-syn="fn-marker" style="top:-5.04px">1</a><span class="tsr-r" data-s="26"> and a reference to </span><a class="tsr-r" href="#tsr-h-1" data-s="45">§1</a><span class="tsr-r" data-s="49">.</span></div>
 </div>
 <div class="tsr-para" data-role="term" data-pid="4" data-s0="250" style="position:relative;height:48px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="52" data-join="none" style="top:0px;left:0px;width:300px;word-spacing:1.6px"><span class="tsr-r tsr-b" data-s="0">fn-1</span><span class="tsr-r" data-s="0"> — A term whose name is a note&#39;s an</span><span class="tsr-r" data-syn="hyphen">-</span></div>
@@ -26,8 +26,8 @@
 <div class="tsr-line" data-s="0" data-e="60" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:-0.7px"><span class="tsr-r tsr-b" data-s="0">lemma</span><span class="tsr-r" data-s="0"> — The same name again: the first one</span></div>
 <div class="tsr-line" data-s="50" data-e="59" style="top:24px;left:0px;width:300px"><span class="tsr-r" data-s="50">keeps it.</span></div>
 </div>
-<div class="tsr-para" data-role="notes" data-pid="7" data-s0="0" style="position:relative;height:67.203px">
-<div class="tsr-rule" data-s="0" data-e="395" style="top:12px;left:0px;width:300px"></div>
-<div class="tsr-line" id="tsr-fn-1" data-s="216" data-e="223" style="top:43.203px;left:24px;width:276px"><span class="tsr-marker tsr-r" data-syn="marker">1.</span><span class="tsr-r" data-s="216" style="font-size:13.6px">a note </span><a class="tsr-r" href="#tsr-fnref-1" data-syn="backlink" style="font-size:13.6px">↩</a></div>
+<div class="tsr-para" data-role="notes" data-pid="7" data-s0="214" style="position:relative;height:67.203px">
+<div class="tsr-rule" data-s="0" data-e="9" style="top:12px;left:0px;width:300px"></div>
+<div class="tsr-line" id="tsr-fn-1" data-s="2" data-e="9" style="top:43.203px;left:24px;width:276px"><span class="tsr-marker tsr-r" data-syn="marker">1.</span><span class="tsr-r tsr-s-b626fe9245cd3e23" data-s="2">a note </span><a class="tsr-r tsr-s-b626fe9245cd3e23" href="#tsr-fnref-1" data-syn="backlink">↩</a></div>
 </div>
 </div>

@@ -13,7 +13,7 @@
 <div class="tsr-line" data-s="117" data-e="138" data-track="caption" style="top:217.203px;left:180px;width:120px"><span class="tsr-r tsr-cjk" data-s="117">紧接着第一张</span><span class="tsr-r tsr-cjk" data-s="135" style="margin-right:-8px">。</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="390" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-h-0.1" data-s="0" data-e="21" data-ragged="1" style="top:0px;left:0px;width:164px"><span class="tsr-r tsr-b tsr-cjk" data-s="0" style="font-size:21.6px">标题不清除浮动</span></div>
+<div class="tsr-line" id="tsr-h-0.1" data-s="0" data-e="21" data-ragged="1" style="top:0px;left:0px;width:164px"><span class="tsr-r tsr-b tsr-cjk tsr-s-9a8c4904b45a2efe" data-s="0">标题不清除浮动</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="413" style="position:relative;height:264px;margin-bottom:19.203px">
 <div class="tsr-line" data-s="0" data-e="30" data-join="none" style="top:0px;left:0px;width:164px;word-spacing:0.741px"><span class="tsr-r tsr-cjk" data-s="0" style="letter-spacing:0.444px;margin-right:-0.444px">正文从第一张图的顶部</span></div>

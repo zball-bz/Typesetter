@@ -32,9 +32,9 @@ doc @[38,436) [base]
       item @[400,435) [base]
         para @[402,435) [base]
           text @[402,435) [base] str="a single-line body that is a list"
-  group @[38,436) [base] role="notes"
-    rule @[38,436) [base]
-    list @[38,436) [base] ordered=true
+  group @[316,367) [base] role="notes"
+    rule @[316,367) [base]
+    list @[316,367) [base] ordered=true
       item @[316,367) [base]
         para @[319,347) [basex0.85] label="fn-1"
           text @[319,347) [basex0.85] str="First paragraph of the note."

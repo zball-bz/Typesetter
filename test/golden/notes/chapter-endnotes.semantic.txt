@@ -20,9 +20,9 @@
 </ol>
 </section>
 </div>
-<section data-role="notes" role="doc-endnotes" data-pid="6" data-s="553" data-e="780">
-<hr data-s="553" data-e="780">
-<ol data-s="553" data-e="780">
+<section data-role="notes" role="doc-endnotes" data-pid="6" data-s="623" data-e="649">
+<hr data-s="623" data-e="649">
+<ol data-s="623" data-e="649">
 <li id="tsr-fn-1">A footnote, at the end. <a href="#tsr-fnref-1" data-syn="backlink">↩</a></li>
 </ol>
 </section>

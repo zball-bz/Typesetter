@@ -12,6 +12,7 @@
 #include "../math/env.h"
 #include "../math/math.h"
 #include "math_html.h"
+#include "paint_css.h"
 #include "rules_css.h"
 
 namespace tsr {
@@ -30,6 +31,7 @@ struct Sem {
   const NodePropsTable* props;  // a code block's overlays (plan P3-22)
   const SemanticMath& math;     // (plan P3-27) formulas as boxes or source
   std::string topEnv;      // the top-level block's env mark ("" = none)
+  PaintStyleSheet* css = nullptr;  // page profile stylesheet (Layer 1/2)
   // a preview (renderSemanticFragment): references it leaves out
   const std::function<bool(StrRef)>* backlink = nullptr;
   // a title as a contents entry copies it (renderSemanticTitles): a link or
@@ -61,6 +63,7 @@ struct Sem {
     o.display = display;
     o.span = n->span;
     o.label = math.label;
+    o.css = css;
     if (!display) {
       const MathScope scope{math.env, n->declEpoch, n->style};
       DiagSink scratch;  // (what the typeset layout reports, not this estimate)
@@ -170,56 +173,61 @@ struct Sem {
       out += outer;
       out += ">";
     }
+    if (!classes) classes = st.classes;
+    std::string cls = classes ? classTokens(strs.get(classes)) : std::string();
     std::string style;
-    if (st.fontFamily) {
-      style += "font-family:";
-      esc(style, strs.get(st.fontFamily));
-      style += ";";
-    }
-    if (st.color) {
-      style += "color:";
-      esc(style, strs.get(st.color));
-      style += ";";
-    }
-    // its size as the typeset page sets it (plan P3-23): an absolute size
-    // times its multiplier, else the multiplier, relative to its element
-    if (st.sizePx > 0) {
-      style += "font-size:";
-      fmtPx(style, st.sizePx * st.sizeMul);
-      style += ";";
-    } else if (st.sizeMul != 1.0f) {
-      char buf[32];
-      const int n = std::snprintf(buf, sizeof buf, "%gem", (double)st.sizeMul);
-      const size_t len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 1) : 0;
-      if (len) {
-        style += "font-size:";
-        style.append(buf, len);
+    if (css) {
+      css->internRun(st, math.basePx, 0.0f, (bool)(st.italic && tag && bold), /*relFontSize=*/true, strs, cls);
+    } else {
+      if (st.fontFamily) {
+        style += "font-family:";
+        esc(style, strs.get(st.fontFamily));
         style += ";";
       }
+      if (st.color) {
+        style += "color:";
+        esc(style, strs.get(st.color));
+        style += ";";
+      }
+      // its size as the typeset page sets it (plan P3-23): an absolute size
+      // times its multiplier, else the multiplier, relative to its element
+      if (st.sizePx > 0) {
+        style += "font-size:";
+        fmtPx(style, st.sizePx * st.sizeMul);
+        style += ";";
+      } else if (st.sizeMul != 1.0f) {
+        char buf[32];
+        const int n = std::snprintf(buf, sizeof buf, "%gem", (double)st.sizeMul);
+        const size_t len = n > 0 ? std::min<size_t>((size_t)n, sizeof buf - 1) : 0;
+        if (len) {
+          style += "font-size:";
+          style.append(buf, len);
+          style += ";";
+        }
+      }
+      if (st.weight && st.weight != 400 && st.weight != 700) {
+        style += "font-weight:";
+        style += std::to_string(st.weight);
+        style += ";";
+      }
+      if (st.decoration) {
+        style += "text-decoration:";
+        if (st.decoration & DECORATION_UNDER) style += "underline ";
+        if (st.decoration & DECORATION_OVER) style += "overline ";
+        if (st.decoration & DECORATION_STRIKE) style += "line-through ";
+        style.pop_back();
+        style += ";";
+      }
+      if (!style.empty()) style.pop_back();
     }
-    if (st.weight && st.weight != 400 && st.weight != 700) {
-      style += "font-weight:";
-      style += std::to_string(st.weight);
-      style += ";";
-    }
-    if (st.decoration) {
-      style += "text-decoration:";
-      if (st.decoration & DECORATION_UNDER) style += "underline ";
-      if (st.decoration & DECORATION_OVER) style += "overline ";
-      if (st.decoration & DECORATION_STRIKE) style += "line-through ";
-      style.pop_back();
-      style += ";";
-    }
-    if (!style.empty()) style.pop_back();
-    if (!classes) classes = st.classes;
-    const bool wrap = tag || !style.empty() || st.lang || classes;
+    const bool wrap = tag || !cls.empty() || !style.empty() || st.lang;
     if (wrap) {
       Tag t(out, tag ? tag : "span");
-      if (classes) t.attrSafe("class", classTokens(strs.get(classes)));
+      if (!cls.empty()) t.attrSafe("class", cls);
       if (st.lang) t.attr("lang", strs.get(st.lang));
-      t.style(style);
-      // bold+italic: strong tag + italic style
-      if (st.italic && tag && bold) t.style("font-style:italic");
+      if (!style.empty()) t.style(style);
+      // bold+italic: strong tag + italic style (feed fallback)
+      if (!css && st.italic && tag && bold) t.style("font-style:italic");
       t.open();
     }
     esc(out, text);
@@ -905,14 +913,14 @@ struct Sem {
 
 std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& styles,
                            const ResourceTable* rt, const Registry* reg, const Cascade* cascade,
-                           const NodePropsTable* props, const SemanticMath& math) {
+                           const NodePropsTable* props, const SemanticMath& math, PaintStyleSheet* css) {
   std::string out;
   out += "<div class=\"tsr-flow\">\n";
   if (tree.root) {
     int pid = 0;
     for (const ContentNode* k : tree.root->kids) {
       Sem s{strs, styles, out, rt, reg, cascade, props, math,
-            cascade && !startsEnv(k) ? envAttr(*cascade, k->env, strs) : std::string()};
+            cascade && !startsEnv(k) ? envAttr(*cascade, k->env, strs) : std::string(), css, nullptr, false, {}};
       s.block(k, pid);  // pid mirrors emitDoc's per-root-child numbering
       pid++;
     }
@@ -924,11 +932,11 @@ std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& 
 std::unordered_map<std::string, std::string> renderSemanticTitles(
     const ContentTree& tree, Interner& strs, StyleTable& styles, const ResourceTable* rt, const Registry* reg,
     const Cascade* cascade, const NodePropsTable* props, const std::unordered_set<std::string>& labels,
-    const SemanticMath& math) {
+    const SemanticMath& math, PaintStyleSheet* css) {
   std::unordered_map<std::string, std::string> titles;
   if (!tree.root || labels.empty()) return titles;
   std::string out;
-  Sem s{strs, styles, out, rt, reg, cascade, props, math, std::string()};
+  Sem s{strs, styles, out, rt, reg, cascade, props, math, std::string(), css, nullptr, false, {}};
   s.titleCopy = true;
   auto walk = [&](auto&& self, const ContentNode* n) -> void {
     const std::string_view label = s.argS(n, ArgK::label);
@@ -947,10 +955,11 @@ std::unordered_map<std::string, std::string> renderSemanticTitles(
 std::string renderSemanticFragment(const ContentTree& tree, Interner& strs, StyleTable& styles,
                                    const ResourceTable* rt, const Registry* reg, const Cascade* cascade,
                                    const NodePropsTable* props, std::string_view label,
-                                   const std::function<bool(StrRef)>& backlink, const SemanticMath& math) {
+                                   const std::function<bool(StrRef)>& backlink, const SemanticMath& math,
+                                   PaintStyleSheet* css) {
   std::string out;
   if (!tree.root || label.empty()) return out;
-  Sem s{strs, styles, out, rt, reg, cascade, props, math, std::string()};
+  Sem s{strs, styles, out, rt, reg, cascade, props, math, std::string(), css, nullptr, false, {}};
   s.backlink = &backlink;
   // the labelled node, and the item it begins (document order, first wins)
   const ContentNode* hit = nullptr;

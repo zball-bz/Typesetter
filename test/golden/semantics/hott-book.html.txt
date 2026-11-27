@@ -10,35 +10,35 @@
 <div class="tsr-line" data-s="0" data-e="6" style="top:212.734px;left:72px;width:228px"><span class="tsr-marker tsr-r" data-syn="marker">•</span><a class="tsr-r" href="#tsr-sec-s" data-s="0">A.1 Symbols</a></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="1133" style="position:relative;height:25.609px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-part-f" data-s="0" data-e="13" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:25.6px">Part I Foundations</span></div>
+<div class="tsr-line" id="tsr-part-f" data-s="0" data-e="13" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Part I Foundations</span></div>
 </div>
 <div class="tsr-para" data-pid="2" data-s0="1157" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-ch-tt" data-s="0" data-e="14" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:21.6px">Chapter 1 Type theory</span></div>
+<div class="tsr-line" id="tsr-ch-tt" data-s="0" data-e="14" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-9a8c4904b45a2efe" data-s="0">Chapter 1 Type theory</span></div>
 </div>
 <div class="tsr-para" data-pid="3" data-s0="1181" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-sec-j" data-s="0" data-e="13" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:18.4px">§1.1 Judgments</span></div>
+<div class="tsr-line" id="tsr-sec-j" data-s="0" data-e="13" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-aaacfc10f104f3c5" data-s="0">§1.1 Judgments</span></div>
 </div>
 <div class="tsr-para" data-pid="4" data-s0="1204" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-eq-j" data-s="0" data-e="16" data-ragged="1" style="top:0px;left:129.938px;width:40.125px;height:24px"><span class="tsr-math" data-syn="math" data-copy="$ a = b $" data-copy-group="2147484852" role="math" aria-label="a = b" style="width:40.125px;height:11.125px;position:absolute;left:0;top:6.438px"><span class="tsr-mg" style="left:0px;top:-1.863px;font-size:16px;line-height:16px">a</span><span class="tsr-mg" style="left:14.188px;top:-1.863px;font-size:16px;line-height:16px">=</span><span class="tsr-mg" style="left:30.719px;top:-1.863px;font-size:16px;line-height:16px">b</span></span></div>
+<div class="tsr-line" id="tsr-eq-j" data-s="0" data-e="16" data-ragged="1" style="top:0px;left:129.938px;width:40.125px;height:24px"><span class="tsr-math" data-syn="math" data-copy="$ a = b $" data-copy-group="2147483648" role="math" aria-label="a = b" style="width:40.125px;height:11.125px;position:absolute;left:0;top:6.438px"><span class="tsr-mg" style="left:0px;top:-1.863px;font-size:16px;line-height:16px">a</span><span class="tsr-mg" style="left:14.188px;top:-1.863px;font-size:16px;line-height:16px">=</span><span class="tsr-mg" style="left:30.719px;top:-1.863px;font-size:16px;line-height:16px">b</span></span></div>
 <div class="tsr-line" data-s="0" data-e="16" data-ragged="1" data-track="tag" style="top:4.578px;left:260px;width:40px"><span class="tsr-r" data-syn="eqno">(1.1)</span></div>
 </div>
 <div class="tsr-para" data-pid="5" data-s0="1222" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-ch-hott" data-s="0" data-e="23" data-ragged="1" style="top:0px;left:0px;width:300px;word-spacing:-0.6px"><span class="tsr-r tsr-b" data-s="0" style="font-size:21.6px">Chapter 2 Homotopy type theory</span></div>
+<div class="tsr-line" id="tsr-ch-hott" data-s="0" data-e="23" data-ragged="1" style="top:0px;left:0px;width:300px;word-spacing:-0.6px"><span class="tsr-r tsr-b tsr-s-9a8c4904b45a2efe" data-s="0">Chapter 2 Homotopy type theory</span></div>
 </div>
 <div class="tsr-para" data-pid="6" data-s0="1257" style="position:relative;height:25.609px;margin-bottom:19.203px">
-<div class="tsr-line" data-s="0" data-e="13" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:25.6px">Part II Mathematics</span></div>
+<div class="tsr-line" data-s="0" data-e="13" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Part II Mathematics</span></div>
 </div>
 <div class="tsr-para" data-pid="7" data-s0="1272" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-ch-sets" data-s="0" data-e="7" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:21.6px">Chapter 3 Sets</span></div>
+<div class="tsr-line" id="tsr-ch-sets" data-s="0" data-e="7" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-9a8c4904b45a2efe" data-s="0">Chapter 3 Sets</span></div>
 </div>
 <div class="tsr-para" data-pid="8" data-s0="1304" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-ch-n" data-s="0" data-e="11" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:21.6px">Appendix A Notation</span></div>
+<div class="tsr-line" id="tsr-ch-n" data-s="0" data-e="11" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-9a8c4904b45a2efe" data-s="0">Appendix A Notation</span></div>
 </div>
 <div class="tsr-para" data-pid="9" data-s0="1324" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-sec-s" data-s="0" data-e="11" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:18.4px">§A.1 Symbols</span></div>
+<div class="tsr-line" id="tsr-sec-s" data-s="0" data-e="11" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-aaacfc10f104f3c5" data-s="0">§A.1 Symbols</span></div>
 </div>
 <div class="tsr-para" data-pid="10" data-s0="1345" style="position:relative;height:24px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-eq-s" data-s="0" data-e="16" data-ragged="1" style="top:0px;left:131.094px;width:37.812px;height:24px"><span class="tsr-math" data-syn="math" data-copy="$ x = x $" data-copy-group="2147484993" role="math" aria-label="x = x" style="width:37.812px;height:7.609px;position:absolute;left:0;top:8.188px"><span class="tsr-mg" style="left:0px;top:-5.378px;font-size:16px;line-height:16px">x</span><span class="tsr-mg" style="left:12.859px;top:-5.378px;font-size:16px;line-height:16px">=</span><span class="tsr-mg" style="left:29.391px;top:-5.378px;font-size:16px;line-height:16px">x</span></span></div>
+<div class="tsr-line" id="tsr-eq-s" data-s="0" data-e="16" data-ragged="1" style="top:0px;left:131.094px;width:37.812px;height:24px"><span class="tsr-math" data-syn="math" data-copy="$ x = x $" data-copy-group="2147483648" role="math" aria-label="x = x" style="width:37.812px;height:7.609px;position:absolute;left:0;top:8.188px"><span class="tsr-mg" style="left:0px;top:-5.378px;font-size:16px;line-height:16px">x</span><span class="tsr-mg" style="left:12.859px;top:-5.378px;font-size:16px;line-height:16px">=</span><span class="tsr-mg" style="left:29.391px;top:-5.378px;font-size:16px;line-height:16px">x</span></span></div>
 <div class="tsr-line" data-s="0" data-e="16" data-ragged="1" data-track="tag" style="top:2.812px;left:260px;width:40px"><span class="tsr-r" data-syn="eqno">(A.1)</span></div>
 </div>
 <div class="tsr-para" data-pid="11" data-s0="1363" style="position:relative;height:48px">

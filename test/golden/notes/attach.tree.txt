@@ -29,9 +29,9 @@ doc @[0,447) [base]
     group @[422,441) [base] attach="both"
       text @[438,440) [base] str="·"
     text @[442,447) [base] str=" both." raw=0:0,1:0
-  group @[0,447) [base] role="notes"
-    rule @[0,447) [base]
-    list @[0,447) [base] ordered=true
+  group @[37,287) [base] role="notes"
+    rule @[37,287) [base]
+    list @[37,287) [base] ordered=true
       item @[37,49) [base]
         para @[37,49) [base] label="fn-1"
           styled @[37,49) [basex0.85] role="note-body"

@@ -1,9 +1,9 @@
 <div class="tsr-doc" lang="en" style="--tsr-font-body:&quot;Crimson Text&quot;, Georgia, serif;--tsr-font-cjk:&quot;Noto Serif CJK SC&quot;, &quot;Source Han Serif SC&quot;, &quot;Songti SC&quot;, SimSun, serif;--tsr-font-mono:monospace;--tsr-font-mono-cjk:&quot;Noto Serif CJK SC&quot;, &quot;Source Han Serif SC&quot;, &quot;Songti SC&quot;, SimSun, serif;font-size:16px">
 <div class="tsr-para" data-pid="0" data-s0="570" style="position:relative;height:25.609px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-h-1" data-s="0" data-e="12" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:25.6px">Introduction</span></div>
+<div class="tsr-line" id="tsr-h-1" data-s="0" data-e="12" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Introduction</span></div>
 </div>
 <div class="tsr-para" data-pid="1" data-s0="586" style="position:relative;height:25.609px;margin-bottom:19.203px">
-<div class="tsr-line" id="tsr-ch-ua" data-s="0" data-e="10" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b" data-s="0" style="font-size:25.6px">Univalence</span></div>
+<div class="tsr-line" id="tsr-ch-ua" data-s="0" data-e="10" data-ragged="1" style="top:0px;left:0px;width:300px"><span class="tsr-r tsr-b tsr-s-948390da1b974f55" data-s="0">Univalence</span></div>
 </div>
 <div class="tsr-para" data-role="theorem" data-pid="2" data-s0="689" style="position:relative;height:48px;margin-bottom:19.203px">
 <div class="tsr-line" id="tsr-thm-ua" data-s="0" data-e="27" data-join="space" style="top:0px;left:0px;width:300px;word-spacing:5.333px"><span class="tsr-r tsr-b" data-s="0">Theorem 2.10</span><span class="tsr-r" data-s="0"> (Univalence)</span><span class="tsr-r tsr-b" data-s="0">.</span><span class="tsr-r" data-s="0"> Equivalent</span></div>

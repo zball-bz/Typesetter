@@ -1,6 +1,7 @@
 #include "rules_css.h"
 
 #include "../elements/registry.h"
+#include "paint_css.h"
 
 #include <algorithm>
 
@@ -8,17 +9,6 @@ namespace tsr {
 
 namespace {
 
-// a value that may stand in a declaration as written: no character that
-// could end it, its rule or the <style> element
-bool cssSafe(std::string_view v) {
-  if (v.empty()) return false;
-  if (v.find("/*") != std::string_view::npos || v.find("*/") != std::string_view::npos) return false;
-  for (unsigned char c : v)
-    if (c < 0x20 || c == '{' || c == '}' || c == ';' || c == '<' || c == '>' || c == '\\' ||
-        c == '@' || c == '!')
-      return false;
-  return true;
-}
 bool tokenSafe(std::string_view v) {  // a language tag, a level
   if (v.empty()) return false;
   for (char c : v)

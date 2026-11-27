@@ -71,7 +71,7 @@ test('math: custom STIX Two Math .tsmf font chain loads and lays out in browser'
   expect(r.diags).toBe('');
   const hasStix = await page.evaluate(() => {
     const glyphs = [...document.querySelectorAll('#out .tsr-math .tsr-mg')];
-    return glyphs.some((g) => g.style.fontFamily.includes('STIX Two Math'));
+    return glyphs.some((g) => getComputedStyle(g).fontFamily.includes('STIX Two Math'));
   });
   expect(hasStix).toBe(true);
 });

@@ -13,7 +13,7 @@
 // settings) and calls only typed operations; hosts drop, replace or add
 // behaviours on equal footing with the built-ins (refPreview, print,
 // devAudit). Main-thread work the worker needs is a named capability.
-import { commit, createSession, decodeResult, elementsAt, heldKeys, offsetAt, sessionHtml, StaleKeys } from './commit.mjs';
+import { applyCssText, commit, createSession, decodeResult, disposeStyles, elementsAt, heldKeys, offsetAt, sessionHtml, StaleKeys } from './commit.mjs';
 import { MATH_FONT } from '../shared/mathfont.gen.mjs';
 import { CONTRACT_CSS } from '../shared/contract.gen.mjs';
 import { THEME_CSS } from '../shared/theme.gen.mjs';
@@ -132,18 +132,19 @@ function settleFonts(fonts) {
                        new Promise((r) => setTimeout(r, 4000))]);
 }
 
+const LAYER_ORDER = '@layer tsr-theme, tsr-contract, tsr-metrics, tsr-behaviors;\n';
 let cssInjected = false;
 function ensureCss() {
   if (cssInjected) return;
   const style = document.createElement('style');
   style.dataset.tsr = '1';
-  style.textContent = TSR_CSS;
+  style.textContent = `${LAYER_ORDER}@layer tsr-contract {\n${TSR_CSS}\n}`;
   document.head.appendChild(style);
   // (plan P3-18) the default theme, after the contract: a host replaces it
   // by removing this element (data-tsr-theme) or overriding its rules
   const theme = document.createElement('style');
   theme.dataset.tsrTheme = '1';
-  theme.textContent = THEME_CSS;
+  theme.textContent = `@layer tsr-theme {\n${THEME_CSS}\n}`;
   document.head.appendChild(theme);
   cssInjected = true;
   ensureFontFaces([MATH_FONT_FACE]);
@@ -157,7 +158,7 @@ function ensureBehaviorCss(b) {
   behaviorCss.add(b.name);
   const style = document.createElement('style');
   style.dataset.tsrBehavior = b.name;
-  style.textContent = b.css;
+  style.textContent = `${LAYER_ORDER}@layer tsr-behaviors {\n${b.css}\n}`;
   document.head.appendChild(style);
 }
 
@@ -368,10 +369,10 @@ export function createEngine(opts = {}) {
     if (type === 'error') p.reject(new Error(ev.data.message));
     else p.resolve(ev.data);
   };
-  const request = (msg, onSemantic) =>
+  const request = (msg, onSemantic, transfer = []) =>
     new Promise((resolve, reject) => {
       pending.set(msg.id, { resolve, reject, onSemantic });
-      worker.postMessage(msg);
+      worker.postMessage(msg, transfer);
     });
 
   // The commit path (plan P3-05; ./commit.mjs): a result names every block
@@ -401,7 +402,7 @@ export function createEngine(opts = {}) {
       if (s.disposed) throw superseded('commit');
       c = commit(s.view, decodeResult(again.frame, again.html, again.generationOffset ?? 0));
     }
-    if (!c.ignored) for (const cb of [...s.onCommit]) cb(c.ranges);
+    if (!c.ignored) for (const cb of [...s.onCommit]) cb(c.ranges, c);
     return c;
   };
 
@@ -444,7 +445,7 @@ export function createEngine(opts = {}) {
                                  pageHeightPx = settingOf(s.settings, 'page.height'), idPrefix } = {}) => {
     const r = await request({ type: 'paginate', id: nextId++, docId: s.docId, pageWidthPx, pageHeightPx,
                               idPrefix, baseUrl: s.baseUrl });
-    return { html: r.html, diags: r.diags };
+    return { html: r.html, paintCss: r.paintCss ?? '', container: r.container ?? null, diags: r.diags };
   };
 
   // a session's overlay: inside the container, outside the commit root (a
@@ -550,6 +551,7 @@ export function createEngine(opts = {}) {
     for (const un of s.uninstalls.splice(0).reverse()) un();
     s.uninstallCopy?.();
     s.overlay?.remove();
+    disposeStyles(s.view);
     s.onCommit.clear();
     if (sessions.get(s.container) === s) sessions.delete(s.container);
     worker.postMessage({ type: 'dispose', docId: s.docId });
@@ -594,6 +596,7 @@ export function createEngine(opts = {}) {
           semanticHtml = html;
           if (progressive) {
             docLang(container, info?.lang);
+            applyCssText(s.view, info?.stylesCss ?? '');
             container.innerHTML = html; // first paint: browser flows it
             onSemantic?.(html);
           }
@@ -634,9 +637,10 @@ export function createEngine(opts = {}) {
         async update(newSource) {
           if (s.disposed) throw superseded('update');
           const rid = nextId++;
+          const held = heldKeys(view);
           const r = await request({ type: 'update', id: rid, docId: id,
             source: newSource, settings: settingsAt(width), progressive: false,
-            fontFaces: fonts, baseUrl: s.baseUrl, held: heldKeys(view), inputs: opts.inputs });
+            fontFaces: fonts, baseUrl: s.baseUrl, held, inputs: opts.inputs }, undefined, [held.buffer]);
           if (s.disposed) throw superseded('update');
           docLang(container, r.lang);  // (an edit may change it: $.doc, or detection)
           // rects only for a listener (an edit's commit reads no layout)
@@ -659,8 +663,9 @@ export function createEngine(opts = {}) {
           // the session measure moves now: an update() issued before this
           // resolves is queued behind it in the worker and must follow it
           width = newWidthPx;
+          const held = heldKeys(view);
           const r = await request({ type: 'relayout', id: rid, docId: id, widthPx: newWidthPx,
-                                    held: heldKeys(view) });
+                                    held }, undefined, [held.buffer]);
           if (s.disposed) throw superseded('relayout');
           // (rects only for a listener, as on the edit path: plan P3-05)
           const before = onUpgrade ? rectsOf(container) : null;

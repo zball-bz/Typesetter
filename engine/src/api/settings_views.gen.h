@@ -20,6 +20,10 @@ using ClassMap = std::array<double, 8>;
 inline constexpr u8 kRenderMathBoxes = 0;
 inline constexpr u8 kRenderMathSource = 1;
 
+// render.profile (plan P3-27: an enum setting is its value's index)
+inline constexpr u8 kRenderProfilePage = 0;
+inline constexpr u8 kRenderProfileFeed = 1;
+
 // exec.trust (plan P3-27: an enum setting is its value's index)
 inline constexpr u8 kTrustTrusted = 0;
 inline constexpr u8 kTrustSafe = 1;
@@ -158,6 +162,7 @@ struct PaintSettings {
   const std::string& idPrefix;  // render.idPrefix
   const bool& runWidths;  // render.runWidths
   const u8& renderMath;  // render.math
+  const u8& renderProfile;  // render.profile
   const bool& a11yMathLabel;  // a11y.mathLabel
   const bool& a11yTextLayer;  // a11y.textLayer
   PaintSettings(const Config& c);  // NOLINT: a Config is its view

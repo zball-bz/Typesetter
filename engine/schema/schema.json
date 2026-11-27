@@ -1174,6 +1174,16 @@
         "Paint"
       ]
     },
+    "render.profile": {
+      "$comment": "HTML output styling profile: 'page' emits layered classes (.tsr-s-* / :where(.tsr-p-*)); 'feed' keeps inline fallback styles for email/RSS.",
+      "field": "renderProfile",
+      "dom": "enum:page|feed",
+      "def": "page",
+      "prec": "HostDefault",
+      "affects": [
+        "Paint"
+      ]
+    },
     "a11y.mathLabel": {
       "$comment": "A formula's box is role=math with its source as aria-label, on both pages (plan P3-27, D-R04).",
       "field": "a11yMathLabel",

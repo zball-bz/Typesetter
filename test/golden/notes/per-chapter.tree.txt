@@ -16,9 +16,9 @@ doc @[312,498) [base]
     ref @[397,411) [SUPx0.70] role="fn-marker" attach="prev" target="fn-3" label="fnref-3" syn="fn-marker" copy="omit"
       text @[397,411) [SUPx0.70] str="③"
     text @[412,439) [base] str=" note, still in chapter one." raw=0:0,1:0
-  group @[312,498) [base] role="notes"
-    rule @[312,498) [base]
-    list @[312,498) [base] ordered=true
+  group @[324,411) [base] role="notes"
+    rule @[324,411) [base]
+    list @[324,411) [base] ordered=true
       item @[324,338) [base]
         para @[324,338) [base] label="fn-1"
           styled @[324,338) [basex0.85] role="note-body"
@@ -50,9 +50,9 @@ doc @[312,498) [base]
     ref @[479,484) [base] target="fn-4"
       text @[479,484) [base] str="①"
     text @[485,498) [base] str=" stays unique." raw=0:0,1:0
-  group @[312,498) [base] role="notes"
-    rule @[312,498) [base]
-    list @[312,498) [base] ordered=true
+  group @[453,467) [base] role="notes"
+    rule @[453,467) [base]
+    list @[453,467) [base] ordered=true
       item @[453,467) [base]
         para @[453,467) [base] label="fn-4"
           styled @[453,467) [basex0.85] role="note-body"

@@ -21,6 +21,7 @@ class Cascade;
 class NodePropsTable;
 class MathEnv;
 class Arena;
+class PaintStyleSheet;
 // (plan P3-27; design T7 S13) how the page shows a formula: its box
 // (render.math boxes — the typeset page's glyph boxes, text runs estimated
 // before measurement; role=math with its source as aria-label when
@@ -35,11 +36,11 @@ struct SemanticMath {
 // reg: the element registry, for each class's semantic element (plan P2-05);
 // cascade: where a document env begins, the page marks it (data-tsr-env:
 // rulesToCss, plan P3-01); props: a code block's overlays (plan P3-22: the
-// key of its tokens)
+// key of its tokens); css: optional Layer 1/2 stylesheet collector
 std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& styles,
                            const ResourceTable* rt = nullptr, const Registry* reg = nullptr,
                            const Cascade* cascade = nullptr, const NodePropsTable* props = nullptr,
-                           const SemanticMath& math = {});
+                           const SemanticMath& math = {}, PaintStyleSheet* css = nullptr);
 
 // (plan P3-06; design T7 ops.fragment) a preview: the content of the element
 // a label identifies on the semantic page — a list item's when the label is
@@ -50,7 +51,8 @@ std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& 
 std::string renderSemanticFragment(const ContentTree& tree, Interner& strs, StyleTable& styles,
                                    const ResourceTable* rt, const Registry* reg, const Cascade* cascade,
                                    const NodePropsTable* props, std::string_view label,
-                                   const std::function<bool(StrRef)>& backlink, const SemanticMath& math = {});
+                                   const std::function<bool(StrRef)>& backlink, const SemanticMath& math = {},
+                                   PaintStyleSheet* css = nullptr);
 
 // (post-P5) the titles of the nodes `labels` name, each as inline HTML the
 // way a contents entry copies it (cloneTitle): a link or reference as its
@@ -59,6 +61,6 @@ std::string renderSemanticFragment(const ContentTree& tree, Interner& strs, Styl
 std::unordered_map<std::string, std::string> renderSemanticTitles(
     const ContentTree& tree, Interner& strs, StyleTable& styles, const ResourceTable* rt, const Registry* reg,
     const Cascade* cascade, const NodePropsTable* props, const std::unordered_set<std::string>& labels,
-    const SemanticMath& math = {});
+    const SemanticMath& math = {}, PaintStyleSheet* css = nullptr);
 
 }  // namespace tsr

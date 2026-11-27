@@ -22,9 +22,15 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
+const insideDir = (dir, cand) => {
+  const base = dir.endsWith(path.sep) ? dir : dir + path.sep;
+  return cand === dir || cand.startsWith(base);
+};
+
 // docRoots: extra prefixes mapping URL paths to directories (the document's
 // own folder, for relative image srcs in the previewed .tsm)
 function startServer({ assetRoot, mediaDir, docRoots = new Map() }) {
+  const resolvedAssetRoot = path.resolve(assetRoot);
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
@@ -41,14 +47,15 @@ function startServer({ assetRoot, mediaDir, docRoots = new Map() }) {
       } else {
         for (const [prefix, dir] of docRoots) {
           if (p.startsWith(prefix)) {
-            const cand = path.join(dir, p.slice(prefix.length));
-            if (cand.startsWith(dir)) file = cand;
+            const resolvedDir = path.resolve(dir);
+            const cand = path.resolve(resolvedDir, p.slice(prefix.length));
+            if (insideDir(resolvedDir, cand)) file = cand;
             break;
           }
         }
         if (!file) {
-          const cand = path.join(assetRoot, p);
-          if (!cand.startsWith(assetRoot)) throw new Error('escape');
+          const cand = path.resolve(resolvedAssetRoot, p.replace(/^\/+/, ''));
+          if (!insideDir(resolvedAssetRoot, cand)) throw new Error('escape');
           file = cand;
         }
       }
@@ -63,8 +70,9 @@ function startServer({ assetRoot, mediaDir, docRoots = new Map() }) {
         const roots = docRoots.get('__fallback') ?? [];
         let found = null;
         for (const dir of roots) {
-          const cand = path.join(dir, p);
-          if (!cand.startsWith(dir)) continue;
+          const resolvedDir = path.resolve(dir);
+          const cand = path.resolve(resolvedDir, p.replace(/^\/+/, ''));
+          if (!insideDir(resolvedDir, cand)) continue;
           try {
             data = await fs.readFile(cand);
             found = cand;

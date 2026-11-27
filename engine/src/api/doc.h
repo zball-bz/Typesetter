@@ -21,6 +21,7 @@
 #include "../layout/layout.h"
 #include "../layout/paginate.h"
 #include "../render/html_writer.h"
+#include "../render/paint_css.h"
 #include "../render/rules_css.h"
 #include "../render/semantic_html.h"
 #include "../render/typeset_html.h"
@@ -87,10 +88,15 @@ struct Doc {
   int validThrough = -1;
   u64 layoutEpoch_ = 0;
   Key128 paintCacheKey_{}, paintDlKey_{}, pageCacheKey_{};
-  bool paintHtmlValid_ = false, paintDlValid_ = false, pagedHtmlValid_ = false;
+  bool paintHtmlValid_ = false, paintDlValid_ = false, pagedHtmlValid_ = false, semCssValid_ = false;
   double pageCacheHeight_ = 0;
   std::string paintHtmlCache_, paintDlCache_, pagedHtmlCache_;
+  PaintStyleSheet paintSheetCache_, pagedSheetCache_, semSheetCache_;
+  std::string paintCssCache_, pagedCssCache_, semCssCache_;
   std::vector<Diag> paintDiagsCache_, pagedDiagsCache_;
+#ifndef NDEBUG
+  std::unordered_map<Key128, std::string, Key128Hash> oracleDigests_;
+#endif
 
   void clearBranchCaches(bool paint = true, bool paged = true) {
     if (paint) {
@@ -100,6 +106,11 @@ struct Doc {
       paintDlValid_ = false;
       paintHtmlCache_.clear();
       paintDlCache_.clear();
+      paintSheetCache_.clear();
+      paintCssCache_.clear();
+      semCssValid_ = false;
+      semSheetCache_.clear();
+      semCssCache_.clear();
       paintDiagsCache_.clear();
     }
     if (paged) {
@@ -107,6 +118,8 @@ struct Doc {
       pagedHtmlValid_ = false;
       pageCacheHeight_ = 0;
       pagedHtmlCache_.clear();
+      pagedSheetCache_.clear();
+      pagedCssCache_.clear();
       pagedDiagsCache_.clear();
     }
   }
@@ -1195,8 +1208,8 @@ struct Doc {
       h.bytes(v.data(), v.size());
     };
     h.word(layoutEpoch_);
-    h.word(((u64)cfg.renderMath << 8) | (cfg.a11yMathLabel ? 1u : 0u) | (cfg.runWidths ? 2u : 0u) |
-           (cfg.a11yTextLayer ? 4u : 0u));
+    h.word(((u64)cfg.renderMath << 8) | ((u64)cfg.renderProfile << 16) | (cfg.a11yMathLabel ? 1u : 0u) |
+           (cfg.runWidths ? 2u : 0u) | (cfg.a11yTextLayer ? 4u : 0u));
     h.dbl(cfg.baseSizePx);
     str(cfg.idPrefix);
     str(cfg.projectUrls);
@@ -1235,6 +1248,8 @@ struct Doc {
     if (name == "index") return dumpIndex(index, *registry);
     if (name == "semantic") return renderFallback();
     if (name == "css") return renderCss();
+    if (name == "paintcss") return renderPaintCss();
+    if (name == "container") return containerJson();
     if (name == "blocktree") return dumpBlockTree(boxtree.tops, strs);
     if (name == "mathir") return dumpMathIRs(tops, strs, &mathEnv);
     if (name == "mathbox") return dumpMathBoxes(tops, strs);
@@ -1301,6 +1316,8 @@ struct Doc {
     return out;
   }
 
+  bool useCssSheet() const { return cfg.renderProfile != kRenderProfileFeed; }
+
   // rendering needs a converged typeset (finding unchecked-boundary-invariants)
   bool renderReady() {
     if (done(Stage::Layout)) return true;
@@ -1320,14 +1337,17 @@ struct Doc {
     AnchorScope ids(cfg.idPrefix, false, &projectUrls());  // (plan P3-06) render.idPrefix; (P3-31) project.urls
     // paint (plan P1-18): each block's DisplayList, written by the
     // stateless typeset backend
+    PaintStyleSheet* css = useCssSheet() ? &paintSheetCache_ : nullptr;
+    if (css) css->clear();
     std::string html;
     writeRoot(html, "tsr-doc", paintRoot(cfg, &layout));
     DLBlock b;
     for (size_t p = 0; p < layout.paras.size(); p++) {
       paintBlock(layout, p, tops, strs, cfg, b, &styles, &metrics);
-      writeBlock(html, b, styles, strs, cfg.baseSizePx);
+      writeBlock(html, b, styles, strs, cfg.baseSizePx, css);
     }
     html += "</div>\n";
+    paintCssCache_ = css ? css->toCss() : std::string();
     reportWriterDefects();
     paintDiagsCache_.clear();
     for (const Diag& d : diags.items)
@@ -1338,30 +1358,31 @@ struct Doc {
     return html;
   }
 
-  // The RenderResult frame (plan P3-05; design T7 RenderResult): each
-  // block keyed by a 128-bit hash of its body (the block without its
-  // positional attributes: data-pid, data-s0, margin-bottom), the blocks the
-  // host does not hold (`held`) as the legacy writer spells them — so a
-  // frame that sends every block is the legacy document's body —, the
-  // root's open tag, the anchors and a generation stamp: a host commits
-  // only what changed. Little-endian:
-  //   "TSRR"; u32 n, the head as JSON {generation, heightPx, root, anchors:
-  //   [[label, pid, class], …], gaps: [each block's margin-bottom as the
-  //   writer spells it, "" for none]}; u32 blocks; per block 56 bytes: u32 pid,
-  //   s0, s1 (its source range), state (2: exact), f64 hPx, gapAfterPx (< 0:
-  //   the last), u64 keyLo, keyHi, u32 off, len (into the HTML, in UTF-16
-  //   units — a host decodes the HTML once and slices it; len 0: held);
-  //   then the HTML.
+  // The RenderResult frame v2 (renderVersion: 2): each block keyed by a
+  // contracted 128-bit signature (blockSignature), sending ONLY inner node
+  // HTML when not held (shell reconstructs .tsr-para wrapper from heights,
+  // gaps, roles, scrollX bit 8) and deduplicated Layer 1/2 styles in head.
   std::string renderResult(const Key128* held, size_t nHeld) {
-    if (!renderReady()) return {};
+    std::string out;
+    renderResultInto(out, held, nHeld, 0);
+    return out;
+  }
+  void renderResultInto(std::string& out, const Key128* held, size_t nHeld, size_t prefixBytes = 0) {
+    if (!renderReady()) {
+      out.assign(prefixBytes, '\0');
+      return;
+    }
     diags.begin(DiagOrigin::Render);
     writerDefects() = {};
-    AnchorScope ids(cfg.idPrefix, false, &projectUrls());
+    const auto& urls = projectUrls();
+    AnchorScope ids(cfg.idPrefix, false, &urls);
     std::unordered_set<Key128, Key128Hash> have(held, held + nHeld);
     std::string root;
     writeRoot(root, "tsr-doc", paintRoot(cfg, &layout));
     while (!root.empty() && root.back() == '\n') root.pop_back();
-    std::string table, html, anchors, gaps;
+    PaintStyleSheet sheet;
+    PaintStyleSheet* css = useCssSheet() ? &sheet : nullptr;
+    std::string table, html, anchors, gaps, heights, roles;
     u32 html16 = 0;  // the HTML so far, in UTF-16 units
     auto put32 = [&](u32 v) { table.append((const char*)&v, 4); };
     auto put64 = [&](u64 v) { table.append((const char*)&v, 8); };
@@ -1388,46 +1409,110 @@ struct Doc {
     const u32 n = (u32)layout.paras.size();
     put32(n);
     DLBlock b;
+    std::vector<StrRef> blockAnchors;
     for (size_t p = 0; p < layout.paras.size(); p++) {
-      paintBlock(layout, p, tops, strs, cfg, b, &styles, &metrics);
-      // its key: its open tag without the positional attributes, then its
-      // nodes (written in place after its legacy open tag; kept unless held)
-      std::string open;
-      writeBlockOpen(open, b, false);
-      const size_t at = html.size();
-      writeBlockOpen(html, b, true);
-      const size_t nodesAt = html.size();
-      writeBlockNodes(html, b, styles, strs, cfg.baseSizePx);
-      Hasher kh;
-      kh.bytes(open.data(), open.size());
-      kh.bytes(html.data() + nodesAt, html.size() - nodesAt);
-      const Key128 key = kh.done();
-      const std::string_view body = std::string_view(html).substr(at);
-      u32 s1 = b.srcBase;
-      for (const DLNode& x : b.nodes) {
-        s1 = std::max(s1, x.span.end);
-        anchorRow(x.anchor, b.pid);
-        anchorRow(x.anchor2, b.pid);
+      const ParaFrame& fr = layout.paras[p];
+      const TopBlock& tb = tops[p];
+      const double hPx = suToPx(fr.h);
+      const double gapAfterPx = p + 1 < layout.paras.size() ? suToPx((Su)((i64)layout.paras[p + 1].y - ((i64)fr.y + fr.h))) : -1.0;
+      const bool scrollX = fr.overflowR > fr.w;
+      const std::string_view role = tb.tree && tb.tree->role ? strs.get(tb.tree->role) : std::string_view{};
+      u32 srcBase = 0xFFFFFFFFu;
+      for (const Fragment& l : fr.lines)
+        if ((!l.srcSpan.empty() || l.spanned) && l.srcSpan.start < srcBase) srcBase = l.srcSpan.start;
+      if (srcBase == 0xFFFFFFFFu) srcBase = 0;
+
+      const Key128 key = blockSignature(layout, p, tops, strs, styles, metrics, cfg, &urls);
+      const bool send = !have.count(key);
+      u32 s1 = srcBase;
+      const u32 off16 = html16;
+      u32 len16 = 0;
+      if (send) {
+        paintBlock(layout, p, tops, strs, cfg, b, &styles, &metrics);
+        const size_t nodesAt = html.size();
+        writeBlockInnerNodes(html, b, styles, strs, cfg.baseSizePx, css);
+        const std::string_view inner = std::string_view(html).substr(nodesAt);
+        len16 = utf16Len(inner);
+        html16 += len16;
+        for (const DLNode& x : b.nodes) {
+          s1 = std::max(s1, x.span.end);
+          anchorRow(x.anchor, fr.pid);
+          anchorRow(x.anchor2, fr.pid);
+        }
+        for (const DLRun& r : b.runs) anchorRow(r.id, fr.pid);
+      } else {
+        blockAnchors.clear();
+        collectHeldBlockInfo(layout, p, tops, strs, cfg, styles, metrics, css, s1, blockAnchors);
+        for (StrRef ar : blockAnchors) anchorRow(ar, fr.pid);
       }
-      for (const DLRun& r : b.runs) anchorRow(r.id, b.pid);
-      put32(b.pid);
-      put32(b.srcBase);
+#ifndef NDEBUG
+      {
+        DLBlock ob;
+        paintBlock(layout, p, tops, strs, cfg, ob, &styles, &metrics);
+        PaintStyleSheet localSheet;
+        std::string openNoPos, canonInner;
+        writeBlockOpen(openNoPos, ob, false);
+        writeBlockInnerNodes(canonInner, ob, styles, strs, cfg.baseSizePx, css ? &localSheet : nullptr);
+        u32 os1 = ob.srcBase;
+        std::vector<StrRef> oAnchors;
+        for (const DLNode& x : ob.nodes) {
+          os1 = std::max(os1, x.span.end);
+          if (x.anchor) oAnchors.push_back(x.anchor);
+          if (x.anchor2) oAnchors.push_back(x.anchor2);
+        }
+        for (const DLRun& r : ob.runs)
+          if (r.id) oAnchors.push_back(r.id);
+        if (!send) {
+          assert(s1 == os1 && "collectHeldBlockInfo s1 diverged from paintBlock");
+          assert(blockAnchors.size() == oAnchors.size() && "collectHeldBlockInfo anchors count diverged");
+          for (size_t ai = 0; ai < oAnchors.size(); ai++)
+            assert(strs.get(blockAnchors[ai]) == strs.get(oAnchors[ai]) && "collectHeldBlockInfo anchor order diverged");
+        }
+        std::string digest;
+        digest.reserve(openNoPos.size() + canonInner.size() + 64);
+        digest += openNoPos;
+        digest.push_back('\0');
+        digest += canonInner;
+        digest.push_back('\0');
+        digest += localSheet.toJson();
+        digest.push_back('\0');
+        appendf(digest, "%u|%u", (unsigned)(os1 - ob.srcBase), (unsigned)oAnchors.size());
+        for (StrRef ar : oAnchors) {
+          digest.push_back('|');
+          digest += strs.get(ar);
+        }
+        auto it = oracleDigests_.find(key);
+        if (it != oracleDigests_.end()) {
+          assert(it->second == digest && "blockSignature collision or missing signature input");
+        } else {
+          if (oracleDigests_.size() >= 4096) oracleDigests_.clear();
+          oracleDigests_.emplace(key, std::move(digest));
+        }
+      }
+#endif
+      const u32 stateBits = 2u | (scrollX ? 256u : 0u) | (send ? 512u : 0u);
+      put32(fr.pid);
+      put32(srcBase);
       put32(s1);
-      put32(2);  // exact
-      putF(suToPx(b.h));
-      putF(b.gapAfterPx);
+      put32(stateBits);
+      putF(hPx);
+      putF(gapAfterPx);
       put64(key.lo);
       put64(key.hi);
-      if (p) gaps += ',';
-      gaps += '"';
-      if (b.gapAfterPx >= 0) fmtPx(gaps, b.gapAfterPx);
-      gaps += '"';
-      const bool send = !have.count(key);
-      const u32 len16 = send ? utf16Len(body) : 0;
-      put32(html16);
+      put32(off16);
       put32(len16);
-      html16 += len16;
-      if (!send) html.resize(at);
+      if (p) {
+        gaps += ',';
+        heights += ',';
+        roles += ',';
+      }
+      gaps += '"';
+      if (gapAfterPx >= 0) fmtPx(gaps, gapAfterPx);
+      gaps += '"';
+      heights += '"';
+      fmtPx(heights, hPx);
+      heights += '"';
+      jsonString(roles, role);
     }
     generation = ++session().generation;
     std::string head = "{\"generation\":";
@@ -1437,15 +1522,17 @@ struct Doc {
     head += ",\"root\":";
     jsonString(head, root);
     head += ",\"container\":" + containerJson();
-    head += ",\"anchors\":[" + anchors + "],\"gaps\":[" + gaps + "]}";
-    std::string out = "TSRR";
+    head += ",\"styles\":" + (css ? css->toJson() : std::string("{}"));
+    head += ",\"anchors\":[" + anchors + "],\"gaps\":[" + gaps + "],\"heights\":[" + heights + "],\"roles\":[" +
+            roles + "]}";
+    out.assign(prefixBytes, '\0');
+    out += "TSRR";
     const u32 hl = (u32)head.size();
     out.append((const char*)&hl, 4);
     out += head;
     out += table;
     out += html;
     reportWriterDefects();
-    return out;
   }
 
   // (plan P3-21; design T9 A2) the resources the document references that
@@ -1557,6 +1644,8 @@ struct Doc {
     const PageResult pr = paginate(lay, spec, &diags);
     std::vector<DLBlock> dl(lay.paras.size());
     for (size_t p = 0; p < lay.paras.size(); p++) paintBlock(lay, p, tops, strs, cfg, dl[p], &styles, &metrics);
+    PaintStyleSheet* css = useCssSheet() ? &pagedSheetCache_ : nullptr;
+    if (css) css->clear();
     std::string html;
     writeRoot(html, "tsr-doc tsr-paged", paintRoot(cfg));
     for (const Page& pg : pr.pages) {
@@ -1599,15 +1688,16 @@ struct Doc {
         const Su at = (Su)((i64)lay.paras[band.para].y - pg.top + band.yShift);
         if (band.repeat) {
           AnchorScope none(cfg.idPrefix, /*suppress=*/true);
-          writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx);
+          writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx, css);
         } else {
-          writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx);
+          writeNodes(html, dl[band.para], band.lo, band.hi, at, styles, strs, cfg.baseSizePx, css);
         }
         if (k + 1 == pg.bands.size() || pg.bands[k + 1].para != band.para) html += "</div>\n";
       }
       html += "</div>\n";
     }
     html += "</div>\n";
+    pagedCssCache_ = css ? css->toCss() : std::string();
     reportWriterDefects();
     pagedDiagsCache_.clear();
     for (const Diag& d : diags.items)
@@ -1634,10 +1724,31 @@ struct Doc {
     diags.begin(DiagOrigin::Render);
     writerDefects() = {};
     AnchorScope ids(cfg.idPrefix, false, &projectUrls());
-    std::string html = renderSemantic(tree, strs, styles, &rt, registry, &cascade, &nodeProps, semanticMath());
+    PaintStyleSheet* css = useCssSheet() ? &semSheetCache_ : nullptr;
+    if (css) css->clear();
+    std::string html = renderSemantic(tree, strs, styles, &rt, registry, &cascade, &nodeProps, semanticMath(), css);
+    semCssCache_ = css ? css->toCss() : std::string();
+    semCssValid_ = true;
     (void)rulesToCss(cascade, tree, strs, &diags, registry);  // what its stylesheet leaves out (rule-no-css)
     reportWriterDefects();
     return html;
+  }
+  std::string renderPaintCss() {
+    if (done(Stage::Layout)) {
+      (void)render();
+      return paintCssCache_;
+    }
+    if (done(Stage::Resolve)) {
+      if (!semCssValid_) (void)renderFallback();
+      return semCssCache_;
+    }
+    return {};
+  }
+  std::string renderPagedCss(double pageHeightPx) {
+    if (!renderReady()) return {};
+    if (!std::isfinite(pageHeightPx) || pageHeightPx < 16.0 || pageHeightPx > 100000.0) return {};
+    (void)renderPaged(pageHeightPx);
+    return pagedCssCache_;
   }
 
   // (plan P3-06; design T7 ops.fragment) a preview of what `label` names:

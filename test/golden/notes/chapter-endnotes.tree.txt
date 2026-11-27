@@ -48,9 +48,9 @@ doc @[553,780) [base]
               text @[730,766) [basex0.85] str=" "
               ref @[730,766) [basex0.85] target="enref-3" syn="backlink" copy="omit"
                 text @[730,766) [basex0.85] str="↩"
-  group @[553,780) [base] role="notes"
-    rule @[553,780) [base]
-    list @[553,780) [base] ordered=true
+  group @[623,649) [base] role="notes"
+    rule @[623,649) [base]
+    list @[623,649) [base] ordered=true
       item @[623,649) [base]
         para @[623,649) [base] label="fn-1"
           styled @[623,649) [basex0.85] role="note-body"

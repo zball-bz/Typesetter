@@ -52,9 +52,9 @@ doc @[0,219) [base]
       text @[173,219) [base] str=" "
       link @[173,219) [base] url="https://doi.org/10.1002/spe.4380111102"
         text @[173,219) [base] str="doi:10.1002/spe.4380111102"
-  group @[0,219) [base] role="notes"
-    rule @[0,219) [base]
-    list @[0,219) [base] ordered=true
+  group @[71,126) [base] role="notes"
+    rule @[71,126) [base]
+    list @[71,126) [base] ordered=true
       item @[71,126) [base]
         para @[71,126) [base] label="fn-1"
           styled @[71,126) [basex0.85] role="note-body"

@@ -11,9 +11,9 @@ doc @[0,131) [base]
       ref @[98,116) [EM+SUPx0.70] role="fn-marker" attach="prev" target="fn-2" label="fnref-2" syn="fn-marker" copy="omit"
         text @[98,116) [EM+SUPx0.70] str="2"
     text @[118,131) [base] str=" (plan P1-02)." raw=0:0,1:0
-  group @[0,131) [base] role="notes"
-    rule @[0,131) [base]
-    list @[0,131) [base] ordered=true
+  group @[54,116) [base] role="notes"
+    rule @[54,116) [base]
+    list @[54,116) [base] ordered=true
       item @[54,80) [base]
         para @[54,80) [base] label="fn-1"
           styled @[54,80) [BOLDx0.85] role="note-body"

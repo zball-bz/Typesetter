@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 export const OPS_VERSION = 16;
 export const OPS_MIN_COMPAT = 11;
-export const SCHEMA_HASH = '6f6d9051';
+export const SCHEMA_HASH = '3ee57df8';
 export const SINCE = Object.freeze({
   "op": {
     "1": 6,

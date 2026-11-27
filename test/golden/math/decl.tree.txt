@@ -30,9 +30,9 @@ doc @[0,621) [base]
     mathinline @[604,620) [base]
       mathsrc @[605,619) [base] src="std.frac(1, 2)"
     text @[620,621) [base] str="."
-  group @[0,621) [base] role="notes"
-    rule @[0,621) [base]
-    list @[0,621) [base] ordered=true
+  group @[68,127) [base] role="notes"
+    rule @[68,127) [base]
+    list @[68,127) [base] ordered=true
       item @[68,127) [base]
         para @[68,127) [base] label="fn-1"
           styled @[68,127) [basex0.85] role="note-body"

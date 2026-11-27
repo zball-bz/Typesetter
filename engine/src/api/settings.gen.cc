@@ -98,6 +98,7 @@ PaintSettings::PaintSettings(const Config& c)
       idPrefix(c.idPrefix),
       runWidths(c.runWidths),
       renderMath(c.renderMath),
+      renderProfile(c.renderProfile),
       a11yMathLabel(c.a11yMathLabel),
       a11yTextLayer(c.a11yTextLayer) {}
 
@@ -172,6 +173,7 @@ const Row kRows[] = {
     {"source.frontMatter", stageBit(Stage::Compile), false},
     {"render.runWidths", stageBit(Stage::Paint), false},
     {"render.math", stageBit(Stage::Paint), false},
+    {"render.profile", stageBit(Stage::Paint), false},
     {"a11y.mathLabel", stageBit(Stage::Paint), false},
     {"a11y.textLayer", stageBit(Stage::Paint), false},
     {"exec.trust", stageBit(Stage::Compile), false},
@@ -594,29 +596,36 @@ bool applyRow(Config& c, u32 row, const JsonValue& v, std::string& why) {
       c.renderMath = (u8)m;
       return true;
     }
-    case 63: {  // a11y.mathLabel
+    case 63: {  // render.profile
+      static const char* const kM[] = {"page", "feed"};
+      int m = member(v, kM, 2, why);
+      if (m < 0) return false;
+      c.renderProfile = (u8)m;
+      return true;
+    }
+    case 64: {  // a11y.mathLabel
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.a11yMathLabel = v.b;
       return true;
     }
-    case 64: {  // a11y.textLayer
+    case 65: {  // a11y.textLayer
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.a11yTextLayer = v.b;
       return true;
     }
-    case 65: {  // exec.trust
+    case 66: {  // exec.trust
       static const char* const kM[] = {"trusted", "safe"};
       int m = member(v, kM, 2, why);
       if (m < 0) return false;
       c.trust = (u8)m;
       return true;
     }
-    case 66: {  // render.allowRawHtml
+    case 67: {  // render.allowRawHtml
       if (v.t != JsonValue::T::Bool) return type(why, "true or false");
       c.allowRawHtml = v.b;
       return true;
     }
-    case 67: {  // style.rules
+    case 68: {  // style.rules
       if (v.t != JsonValue::T::Arr) return type(why, "an array");
       c.styleRules.clear();
       if (!v.arr.empty()) jsonDump(c.styleRules, v);
@@ -828,6 +837,8 @@ std::string settingsJson(const Config& c) {
   out += c.runWidths ? "true" : "false";
   out += ", \"math\": ";
   { static const char* const kM[] = {"boxes", "source"}; jsonString(out, kM[(int)c.renderMath]); }
+  out += ", \"profile\": ";
+  { static const char* const kM[] = {"page", "feed"}; jsonString(out, kM[(int)c.renderProfile]); }
   out += ", \"allowRawHtml\": ";
   out += c.allowRawHtml ? "true" : "false";
   out += "}, \"source\": {\"frontMatter\": ";

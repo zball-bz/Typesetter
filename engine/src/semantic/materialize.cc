@@ -1146,11 +1146,21 @@ struct Mat {
     const std::vector<u32>* items = e.ix.flowItems(F.name);
     const CollectorDef* fc = e.reg.flowCollector(F.name);
     if (!items || !fc) return;
-    for (u32 id : *items)
+    bool any = false;
+    u32 lo = 0xFFFFFFFFu, hiPos = 0;
+    for (u32 id : *items) {
       if (id < hi && !placed[id]) {
-        flow(*fc, cc, out, 0, hi);
-        return;
+        any = true;
+        if (const ContentNode* nd = e.ix.instances[id].node; nd && !nd->span.empty()) {
+          if (nd->span.start < lo) lo = nd->span.start;
+          if (nd->span.end > hiPos) hiPos = nd->span.end;
+        }
       }
+    }
+    if (!any) return;
+    Ctx synthetic = cc;
+    if (lo < hiPos) synthetic.span = Span{lo, hiPos};
+    flow(*fc, synthetic, out, 0, hi);
   }
 
   // Cascade.lift (plan P3-01; T4, D-S09): a moved node and its subtree

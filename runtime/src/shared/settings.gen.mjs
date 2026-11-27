@@ -527,6 +527,14 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
       "Paint"
     ]
   },
+  "render.profile": {
+    "dom": "enum:page|feed",
+    "def": "page",
+    "prec": "HostDefault",
+    "affects": [
+      "Paint"
+    ]
+  },
   "a11y.mathLabel": {
     "dom": "bool",
     "def": true,
@@ -671,6 +679,7 @@ export const SETTINGS_DEFAULTS = Object.freeze({
     "idPrefix": "tsr-",
     "runWidths": false,
     "math": "boxes",
+    "profile": "page",
     "allowRawHtml": false
   },
   "source": {

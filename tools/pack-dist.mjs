@@ -1,14 +1,7 @@
 #!/usr/bin/env node
-// Engine distribution tarball: everything a site generator needs to render
-// .tsm at build time and hydrate in the browser — mirroring the repo layout
-// so the runtime's relative imports hold verbatim.
-//
-//   node tools/pack-dist.mjs            → dist/typesetter-dist.tgz
-//
-// Consumed by the blog repo (zball-bz/zball-io): its CI downloads the
-// rolling `engine-dist` release asset and unpacks it into vendor/.
+// Engine distribution tarball: deterministic build from allowlisted runtime & WASM artifacts.
 import { MATH_FONT } from '../runtime/src/shared/mathfont.gen.mjs';
-import { rm, mkdir, cp, writeFile, readFile, readdir } from 'node:fs/promises';
+import { rm, mkdir, cp, writeFile, readFile, readdir, access } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -24,22 +17,25 @@ const parts = [
   ['engine/build-wasm/typesetter.wasm', 'engine/build-wasm/typesetter.wasm'],
   ['runtime/src', 'runtime/src'],
   ['runtime/assets/hl', 'runtime/assets/hl'],
-  ['runtime/assets/hyph', 'runtime/assets/hyph'],  // (plan P4-06) tools/hyphc.mjs --assets
-  [MATH_FONT.file, MATH_FONT.file],  // the math font manifest (P1-23)
+  ['runtime/assets/hyph', 'runtime/assets/hyph'],
+  [MATH_FONT.file, MATH_FONT.file],
 ];
+for (const [from] of parts) {
+  try {
+    await access(join(root, from));
+  } catch {
+    console.error(`pack-dist: missing required build artifact ${from}`);
+    process.exit(1);
+  }
+}
 for (const [from, to] of parts) {
   await mkdir(dirname(join(stage, to)), { recursive: true });
   await cp(join(root, from), join(stage, to), { recursive: true });
 }
 
-// CONTENT-HASH versioning: the blog serves these files under an immutable
-// /assets/eng-<version>/ prefix, so the version MUST change exactly when
-// the bytes do — a fixed label ('local') once pinned stale wasm in browser
-// caches for a year. Same bytes → same URL (caches survive); any change →
-// new URL (forced re-download). Git shas would over-invalidate.
+const byteCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 async function* walk(dir) {
-  for (const e of (await readdir(dir, { withFileTypes: true })).sort(
-      (a, b) => a.name.localeCompare(b.name))) {
+  for (const e of (await readdir(dir, { withFileTypes: true })).sort((a, b) => byteCompare(a.name, b.name))) {
     const p = join(dir, e.name);
     if (e.isDirectory()) yield* walk(p);
     else yield p;
@@ -61,5 +57,10 @@ await writeFile(join(stage, 'package.json'), JSON.stringify({
   },
 }, null, 2) + '\n');
 
-execFileSync('tar', ['czf', join(root, 'dist/typesetter-dist.tgz'), '-C', stage, '.']);
+const outTgz = join(root, 'dist/typesetter-dist.tgz');
+try {
+  execFileSync('tar', ['--sort=name', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner', '-czf', outTgz, '-C', stage, '.']);
+} catch {
+  execFileSync('tar', ['czf', outTgz, '-C', stage, '.']);
+}
 console.log('packed dist/typesetter-dist.tgz (' + sha + ')');

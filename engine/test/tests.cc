@@ -2628,12 +2628,19 @@ static void unitRenderResult(const fs::path& root) {
   JsonValue h;
   JsonReader rd;
   CHECK(rd.parse(head, h) && h.get("gaps") && h.get("gaps")->arr.size() == bs.size());
-  // a frame that sends every block holds the legacy body as it is
-  CHECK(h.get("root")->str + "\n" + html + "</div>\n" == doc.render());
-  // the shell's repositioning: a body stripped of its positional attributes,
-  // then given (pid, s0, gap)
-  std::string legacy = h.get("root")->str + "\n";
+  CHECK(h.get("heights") && h.get("heights")->arr.size() == bs.size());
+  CHECK(h.get("roles") && h.get("roles")->arr.size() == bs.size());
+  CHECK(h.get("styles") && h.get("styles")->t == JsonValue::T::Obj);
+  // RenderResult v2 sends ONLY inner node HTML per block; reconstructing
+  // .tsr-para containers from structured head metadata matches doc.render().
+  auto escAttr = [](std::string_view s) {
+    std::string out;
+    escapeHtml(out, s);
+    return out;
+  };
+  std::string reconstructed = h.get("root")->str + "\n";
   for (size_t i = 0; i < bs.size(); i++) {
+    CHECK((bs[i].state & 512u) != 0);
     // offsets in UTF-16 units → bytes
     auto byteAt = [&](u32 u16) {
       size_t b = 0;
@@ -2646,33 +2653,33 @@ static void unitRenderResult(const fs::path& root) {
       return b;
     };
     const size_t b0 = byteAt(bs[i].off), b1 = byteAt(bs[i].off + bs[i].len);
-    std::string body = html.substr(b0, b1 - b0);
-    {  // strip: ' data-pid="…" data-s0="…"' and ';margin-bottom:…'
-      const size_t a = body.find(" data-pid=\""), z = body.find(" style=\"");
-      body.erase(a, z - a);
-      const size_t m = body.find(";margin-bottom:");
-      if (m != std::string::npos) body.erase(m, body.find("\">") - m);
-    }
-    const std::string cls = "<div class=\"tsr-para\"";
-    CHECK(body.compare(0, cls.size(), cls) == 0);
-    std::string pos = " data-pid=\"" + std::to_string(bs[i].pid) + "\" data-s0=\"" + std::to_string(bs[i].s0) + "\"";
-    body.insert(cls.size(), pos);
-    const std::string gap = h.get("gaps")->arr[i].str;
-    if (!gap.empty()) body.insert(body.find("\">"), ";margin-bottom:" + gap);
-    legacy += body;
+    const std::string inner = html.substr(b0, b1 - b0);
+    const std::string& role = h.get("roles")->arr[i].str;
+    const std::string& hStr = h.get("heights")->arr[i].str;
+    const std::string& gap = h.get("gaps")->arr[i].str;
+    const bool scrollX = (bs[i].state & 256u) != 0;
+    reconstructed += "<div class=\"tsr-para\"";
+    if (!role.empty()) reconstructed += " data-role=\"" + escAttr(role) + "\"";
+    reconstructed += " data-pid=\"" + std::to_string(bs[i].pid) + "\" data-s0=\"" + std::to_string(bs[i].s0) +
+                     "\" style=\"position:relative;height:" + hStr;
+    if (!gap.empty()) reconstructed += ";margin-bottom:" + gap;
+    if (scrollX) reconstructed += ";overflow-x:auto";
+    reconstructed += "\">\n" + inner + "</div>\n";
   }
-  legacy += "</div>\n";
-  CHECK(legacy == doc.render());
-  // held: nothing sent, keys stable, a later generation
+  reconstructed += "</div>\n";
+  CHECK(reconstructed == doc.render());
+  // held: nothing sent, keys stable, state bit 512 clear, later generation, styles preserved
   std::vector<Key128> keys;
   for (const Block& b : bs) keys.push_back(b.key);
   std::string head2, html2;
   std::vector<Block> bs2;
   CHECK(parse(doc.renderResult(keys.data(), keys.size()), head2, bs2, html2) && html2.empty());
-  for (size_t i = 0; i < bs.size() && i < bs2.size(); i++) CHECK(bs2[i].key == bs[i].key && bs2[i].len == 0);
+  for (size_t i = 0; i < bs.size() && i < bs2.size(); i++)
+    CHECK(bs2[i].key == bs[i].key && bs2[i].len == 0 && (bs2[i].state & 512u) == 0);
   JsonValue g2;
   JsonReader rd2;
   CHECK(rd2.parse(head2, g2) && g2.get("generation")->num > h.get("generation")->num);
+  CHECK(g2.get("styles") && g2.get("styles")->keys.size() == h.get("styles")->keys.size());
 }
 
 static void unitSettings() {
@@ -3593,6 +3600,312 @@ static void unitPhase1B() {
   }
 }
 
+static void unitPhase1C(const fs::path& root) {
+  struct OpBuilder {
+    std::vector<std::string> strs;
+    std::unordered_map<std::string, u64> strMap;
+    std::string ops;
+    u64 nOps = 0, nextId = 0;
+
+    static void varint(std::string& dst, u64 x) {
+      while (x > 127) {
+        dst += (char)((x & 127) | 128);
+        x >>= 7;
+      }
+      dst += (char)x;
+    }
+    u64 intern(std::string_view s) {
+      std::string k(s);
+      auto it = strMap.find(k);
+      if (it != strMap.end()) return it->second;
+      u64 id = strs.size();
+      strs.push_back(k);
+      strMap.emplace(std::move(k), id);
+      return id;
+    }
+    struct Arg {
+      ArgK key;
+      ArgTag tag;
+      double num = 0;
+      std::string str;
+      static Arg S(ArgK k, std::string_view v) { return {k, ArgTag::Str, 0, std::string(v)}; }
+      static Arg N(ArgK k, double v) { return {k, ArgTag::Num, v, {}}; }
+      static Arg B(ArgK k, bool v) { return {k, ArgTag::Bool, v ? 1.0 : 0.0, {}}; }
+    };
+    u64 text(std::string_view s) {
+      ops += (char)Op::MAKE_TEXT;
+      varint(ops, intern(s));
+      nOps++;
+      return nextId++;
+    }
+    u64 node(Kind k, const std::vector<Arg>& args, const std::vector<u64>& kids) {
+      ops += (char)Op::MAKE_NODE;
+      varint(ops, (u64)k);
+      varint(ops, args.size());
+      for (const Arg& a : args) {
+        varint(ops, (u64)a.key);
+        ops += (char)a.tag;
+        if (a.tag == ArgTag::Bool) ops += (char)(a.num != 0 ? 1 : 0);
+        else if (a.tag == ArgTag::Num) {
+          char buf[8];
+          std::memcpy(buf, &a.num, 8);
+          ops.append(buf, 8);
+        } else if (a.tag == ArgTag::Str) {
+          varint(ops, intern(a.str));
+        }
+      }
+      varint(ops, kids.size());
+      for (u64 id : kids) varint(ops, id);
+      nOps++;
+      return nextId++;
+    }
+    void span(u64 id, u32 s, u32 e) {
+      ops += (char)Op::SPAN;
+      varint(ops, id);
+      varint(ops, s);
+      varint(ops, e);
+      nOps++;
+    }
+    void emit(u64 id) {
+      ops += (char)Op::EMIT;
+      varint(ops, id);
+      nOps++;
+    }
+    std::string finish() const {
+      std::string blob;
+      for (const auto& s : strs) blob += s;
+      std::string out = "TSOP";
+      out += (char)OPS_VERSION;
+      varint(out, strs.size());
+      varint(out, blob.size());
+      varint(out, nOps);
+      out += blob;
+      u64 off = 0;
+      for (const auto& s : strs) {
+        off += s.size();
+        varint(out, off);
+      }
+      out += ops;
+      return out;
+    }
+  };
+
+  struct BlockRec {
+    u32 pid, s0, s1, state;
+    double h, gap;
+    Key128 key;
+    u32 off, len;
+  };
+  auto parseFrame = [](const std::string& f, std::string& head, std::vector<BlockRec>& bs, std::string& html) {
+    if (f.size() < 8 || f.compare(0, 4, "TSRR") != 0) return false;
+    u32 hl;
+    std::memcpy(&hl, f.data() + 4, 4);
+    head = f.substr(8, hl);
+    size_t at = 8 + hl;
+    u32 n;
+    std::memcpy(&n, f.data() + at, 4);
+    at += 4;
+    bs.resize(n);
+    for (BlockRec& b : bs) {
+      std::memcpy(&b.pid, f.data() + at, 4);
+      std::memcpy(&b.s0, f.data() + at + 4, 4);
+      std::memcpy(&b.s1, f.data() + at + 8, 4);
+      std::memcpy(&b.state, f.data() + at + 12, 4);
+      std::memcpy(&b.h, f.data() + at + 16, 8);
+      std::memcpy(&b.gap, f.data() + at + 24, 8);
+      std::memcpy(&b.key, f.data() + at + 32, 16);
+      std::memcpy(&b.off, f.data() + at + 48, 4);
+      std::memcpy(&b.len, f.data() + at + 52, 4);
+      at += 56;
+    }
+    html = f.substr(at);
+    return true;
+  };
+
+  // 1. PaintStyleSheet deduplication, @layer formatting, JSON output, CSS injection defense
+  {
+    PaintStyleSheet sheet;
+    CHECK(!cssSafe(""));
+    CHECK(!cssSafe("red; } body { color: blue"));
+    CHECK(!cssSafe("red /* comment */"));
+    CHECK(!cssSafe("red\nblue"));
+    CHECK(!cssSafe("</style><script>"));
+    CHECK(!cssSafe("\"unclosed"));
+    CHECK(cssSafe("#b91c1c"));
+    CHECK(cssSafe("\"Noto Serif\", serif"));
+
+    std::string_view p1 = sheet.internPaint("color:#b91c1c");
+    std::string_view p2 = sheet.internPaint("color:#b91c1c");
+    std::string_view pBad = sheet.internPaint("color:red}*{");
+    std::string_view m1 = sheet.internMetric("font-size:20px;font-weight:600");
+    CHECK(p1.starts_with("tsr-p-") && p1.size() == 22 && p1 == p2);
+    CHECK(pBad.empty());
+    CHECK(m1.starts_with("tsr-s-") && m1.size() == 22);
+
+    const std::string css = sheet.toCss();
+    CHECK(css.find("@layer tsr-theme, tsr-contract, tsr-metrics, tsr-behaviors;") == 0);
+    CHECK(css.find("@layer tsr-theme {\n:where(." + std::string(p1) + "){color:#b91c1c}") != std::string::npos);
+    CHECK(css.find("@layer tsr-metrics {\n." + std::string(m1) + "{font-size:20px;font-weight:600}") != std::string::npos);
+
+    JsonValue jv;
+    JsonReader jr;
+    CHECK(jr.parse(sheet.toJson(), jv) && jv.t == JsonValue::T::Obj);
+    CHECK(jv.get(p1) && jv.get(p1)->str == "color:#b91c1c");
+    CHECK(jv.get(m1) && jv.get(m1)->str == "font-size:20px;font-weight:600");
+  }
+
+  // 2. render.profile ("page" vs "feed") across semantic, screen, paged, paintcss, and math
+  {
+    OpBuilder B;
+    auto styT = B.node(Kind::styled,
+                       {OpBuilder::Arg::S(ArgK::color, "#b91c1c"), OpBuilder::Arg::N(ArgK::sizePx, 20.0),
+                        OpBuilder::Arg::N(ArgK::weight, 600.0), OpBuilder::Arg::S(ArgK::lang, "ja")},
+                       {B.text("Styled")});
+    auto mi = B.node(Kind::styled, {OpBuilder::Arg::S(ArgK::color, "#1d4ed8")},
+                     {B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {}, {B.text("x^2 + 1")})})});
+    auto p1 = B.node(Kind::para, {}, {styT, B.text(" and "), mi});
+    B.emit(p1);
+    auto mb = B.node(Kind::mathblock, {},
+                     {B.node(Kind::mathsrc, {}, {B.text("\\sum_{k=1}^n k^2 = \\frac{n(n+1)(2n+1)}{6}")})});
+    B.emit(mb);
+    auto grp = B.node(Kind::group,
+                      {OpBuilder::Arg::S(ArgK::boxBorder, "1px"), OpBuilder::Arg::S(ArgK::boxBorderColor, "#2563eb"),
+                       OpBuilder::Arg::S(ArgK::boxBackground, "#f3f4f6")},
+                      {B.node(Kind::para, {}, {B.text("Inside frame.")})});
+    B.emit(grp);
+    std::string ops = B.finish();
+
+    Doc doc;
+    doc.configure(R"({"render":{"profile":"page","math":"boxes"}})");
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    const std::string semPage = doc.product("semantic");
+    const std::string pageHtml = doc.render();
+    const std::string pageCss = doc.product("paintcss");
+    const std::string pagedHtml = doc.renderPaged(500);
+    const std::string pagedCss = doc.renderPagedCss(500);
+
+    CHECK(!pageCss.empty() && pageCss.find(":where(.tsr-p-") != std::string::npos);
+    CHECK(pageCss.find(".tsr-s-") != std::string::npos);
+    CHECK(pageCss.find("color:#b91c1c") != std::string::npos);
+    CHECK(pageCss.find("color:#1d4ed8") != std::string::npos);
+    CHECK(pageCss.find("font-size:20px") != std::string::npos);
+    CHECK(pageHtml.find("lang=\"ja\"") != std::string::npos);
+    CHECK(semPage.find("lang=\"ja\"") != std::string::npos);
+    CHECK(pageHtml.find("color:#b91c1c") == std::string::npos);
+    CHECK(semPage.find("color:#b91c1c") == std::string::npos);
+    CHECK(pagedHtml.find("color:#b91c1c") == std::string::npos);
+    CHECK(!pagedCss.empty() && pagedCss == pageCss);
+
+    CHECK(doc.configure(R"({"render":{"profile":"feed"}})") == Doc::kApplied);
+    const std::string feedSem = doc.product("semantic");
+    const std::string feedHtml = doc.render();
+    const std::string feedCss = doc.product("paintcss");
+    const std::string feedPaged = doc.renderPaged(500);
+    CHECK(feedCss.empty());
+    CHECK(doc.renderPagedCss(500).empty());
+    CHECK(feedHtml.find("color:#b91c1c") != std::string::npos);
+    CHECK(feedSem.find("color:#b91c1c") != std::string::npos);
+    CHECK(feedPaged.find("color:#b91c1c") != std::string::npos);
+
+    if (!root.empty()) {
+      std::string thmOps, profile;
+      if (readFile(root / "test" / "fixtures" / "style" / "theorem.ops", thmOps) &&
+          readFile(root / "test" / "profiles" / "golden.json", profile)) {
+        Doc thm;
+        thm.configure(profile);
+        CHECK(thm.ingest((const u8*)thmOps.data(), thmOps.size()) && typesetWithMock(thm));
+        const std::string thmHtml = thm.render();
+        const std::string thmCss = thm.product("paintcss");
+        CHECK(thmHtml.find("tsr-frame") != std::string::npos);
+        CHECK(thmHtml.find("border-width:") == std::string::npos);
+        CHECK(thmHtml.find("background:") == std::string::npos);
+        CHECK(thmCss.find("border-width:") != std::string::npos);
+        CHECK(thmCss.find("background:") != std::string::npos);
+      }
+    }
+  }
+
+  // 3. blockSignature offset invariance (inline + display math copy-group),
+  //    duplicate identical blocks, held-block styles parity, and scrollX flag
+  {
+    auto buildShiftDoc = [&](u32 shift, std::string_view headText) {
+      OpBuilder B;
+      auto h1 = B.node(Kind::heading, {OpBuilder::Arg::N(ArgK::level, 1.0)}, {B.text(headText)});
+      B.span(h1, 0, (u32)headText.size());
+      B.emit(h1);
+
+      auto ms1 = B.node(Kind::mathsrc, {}, {B.text("a + b")});
+      auto mi1 = B.node(Kind::mathinline, {}, {ms1});
+      B.span(mi1, 30 + shift, 37 + shift);
+      auto mi2 = B.node(Kind::styled, {OpBuilder::Arg::S(ArgK::color, "#0f766e")},
+                        {B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {}, {B.text("c^2")})})});
+      B.span(mi2, 42 + shift, 47 + shift);
+      auto p1 = B.node(Kind::para, {}, {B.text("Mid "), mi1, B.text(" and "), mi2});
+      B.span(p1, 20 + shift, 60 + shift);
+      B.emit(p1);
+
+      auto mb = B.node(Kind::mathblock, {}, {B.node(Kind::mathsrc, {}, {B.text("E = m c^2")})});
+      B.span(mb, 70 + shift, 85 + shift);
+      B.emit(mb);
+
+      auto d1 = B.node(Kind::para, {}, {B.text("Duplicate block")});
+      B.span(d1, 90 + shift, 105 + shift);
+      B.emit(d1);
+      auto d2 = B.node(Kind::para, {}, {B.text("Duplicate block")});
+      B.span(d2, 110 + shift, 125 + shift);
+      B.emit(d2);
+      return B.finish();
+    };
+
+    Doc doc1, doc2;
+    std::string ops1 = buildShiftDoc(0, "Short");
+    std::string ops2 = buildShiftDoc(45, "Much longer heading prefix shifting later bytes!");
+    CHECK(doc1.ingest((const u8*)ops1.data(), ops1.size()) && typesetWithMock(doc1));
+    CHECK(doc2.ingest((const u8*)ops2.data(), ops2.size()) && typesetWithMock(doc2));
+
+    std::string h1, body1, h2, body2, h2All, body2All;
+    std::vector<BlockRec> bs1, bs2, bs2All;
+    CHECK(parseFrame(doc1.renderResult(nullptr, 0), h1, bs1, body1) && bs1.size() == 5);
+    std::vector<Key128> heldKeys;
+    for (const BlockRec& b : bs1) heldKeys.push_back(b.key);
+    CHECK(parseFrame(doc2.renderResult(heldKeys.data(), heldKeys.size()), h2, bs2, body2) && bs2.size() == 5);
+    CHECK(parseFrame(doc2.renderResult(nullptr, 0), h2All, bs2All, body2All) && bs2All.size() == 5);
+
+    // Block 0 changed; blocks 1..4 MUST hit held cache despite +45 byte source shift!
+    CHECK(!(bs2[0].key == bs1[0].key) && bs2[0].len > 0 && (bs2[0].state & 512u) != 0);
+    for (size_t i = 1; i < 5; i++) {
+      CHECK(bs2[i].key == bs1[i].key);
+      CHECK(bs2[i].len == 0 && (bs2[i].state & 512u) == 0);
+      CHECK(bs2[i].s0 == bs1[i].s0 + 45 && bs2[i].s1 == bs1[i].s1 + 45);
+    }
+    // Duplicate identical blocks share key and keep distinct s0/pid
+    CHECK(bs1[3].key == bs1[4].key && bs1[3].s0 != bs1[4].s0 && bs1[3].pid != bs1[4].pid);
+    // Held fast-path frame MUST carry identical styles dictionary as unheld frame
+    JsonValue jHeld, jUnheld;
+    JsonReader jr1, jr2;
+    CHECK(jr1.parse(h2, jHeld) && jr2.parse(h2All, jUnheld));
+    CHECK(jHeld.get("styles") && jUnheld.get("styles"));
+    CHECK(jHeld.get("styles")->keys == jUnheld.get("styles")->keys);
+  }
+
+  // 4. Wide overflowing code/table sets scrollX bit (state & 256) in RenderResult v2
+  if (!root.empty()) {
+    std::string ops, profile;
+    if (readFile(root / "test" / "fixtures" / "region" / "table-overflow-diag.ops", ops) &&
+        readFile(root / "test" / "profiles" / "golden.json", profile)) {
+      Doc doc;
+      doc.configure(profile);
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      std::string hd, bd;
+      std::vector<BlockRec> bs;
+      CHECK(parseFrame(doc.renderResult(nullptr, 0), hd, bs, bd) && !bs.empty());
+      bool sawScroll = false;
+      for (const auto& b : bs) sawScroll = sawScroll || (b.state & 256u) != 0;
+      CHECK(sawScroll);
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -3613,6 +3926,7 @@ int main(int argc, char** argv) {
   unitMathComprehensive();
   unitPhase1AFixes(fs::path(root));
   unitPhase1B();
+  unitPhase1C(fs::path(root));
   unitGrid();
   unitFragment();
   unitImageSrc();

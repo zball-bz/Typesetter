@@ -42,9 +42,9 @@ doc @[97,448) [base]
   para @[365,448) [base]
     text @[365,412) [base] str="Broken markup is diagnosed where it was parsed: " raw=0:0,48:47
     text @[413,448) [base] str="an unclosed %-- comment"
-  group @[97,448) [base] role="notes"
-    rule @[97,448) [base]
-    list @[97,448) [base] ordered=true
+  group @[97,117) [base] role="notes"
+    rule @[97,117) [base]
+    list @[97,117) [base] ordered=true
       item @[97,103) [base]
         para @[97,103) [base] label="fn-1"
           styled @[97,103) [basex0.85] role="note-body"

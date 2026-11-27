@@ -69,9 +69,9 @@ doc @[0,593) [base]
     ref @[573,580) [base] target="a]b"
       text @[573,580) [base] str="§1.1"
     text @[581,593) [base] str=" in brackets." raw=0:0,1:0
-  group @[0,593) [base] role="notes"
-    rule @[0,593) [base]
-    list @[0,593) [base] ordered=true
+  group @[35,44) [base] role="notes"
+    rule @[35,44) [base]
+    list @[35,44) [base] ordered=true
       item @[35,44) [base]
         para @[35,44) [base] label="fn-1"
           styled @[35,44) [basex0.85] role="note-body"

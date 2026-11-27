@@ -22,7 +22,7 @@ try {
   execFileSync(process.execPath, [join(root, 'tools/tsm-project.mjs'), 'build', join(dir, 'tsm.project.json'), '--no-hydrate'],
                { stdio: ['ignore', 'ignore', 'inherit'] });
   const one = readFileSync(join(dir, 'site', 'one.html'), 'utf8');
-  const two = readFileSync(join(dir, 'site', 'two.html'), 'utf8');
+  const two = readFileSync(join(dir, 'site', 'second', 'index.html'), 'utf8');
   if (!one.includes('href="second/#tsr-sec-two"')) fail('one.html: no link to the other page\'s section');
   if (!/§\s*2\.1/.test(one.replace(/<[^>]+>/g, ''))) fail('one.html: the section is not numbered 2.1 (its start)');
   if (!one.replace(/<[^>]+>/g, '').includes('Eq. (2)')) fail('one.html: the other chapter\'s equation is not (2)');

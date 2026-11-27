@@ -19,9 +19,9 @@ doc @[0,313) [base]
     ref @[284,289) [base] target="fn-1"
       text @[284,289) [base] str="1"
     text @[289,313) [base] str="; the section ends here."
-  group @[0,313) [base] role="notes"
-    rule @[0,313) [base]
-    list @[0,313) [base] ordered=true
+  group @[42,174) [base] role="notes"
+    rule @[42,174) [base]
+    list @[42,174) [base] ordered=true
       item @[42,106) [base]
         para @[42,106) [base] label="fn-1"
           styled @[42,106) [basex0.85] role="note-body"

@@ -4,9 +4,9 @@
 <li>列表项里的脚注<a href="#tsr-fn-4" id="tsr-fnref-4" data-syn="fn-marker"><sup>4</sup></a>也进入同一个编号序列。</li>
 <li>English word<a href="#tsr-fn-5" id="tsr-fnref-5" data-syn="fn-marker"><sup>5</sup></a> before the marker.</li>
 </ul>
-<section data-role="notes" role="doc-endnotes" data-pid="2" data-s="0" data-e="420">
-<hr data-s="0" data-e="420">
-<ol data-s="0" data-e="420">
+<section data-role="notes" role="doc-endnotes" data-pid="2" data-s="24" data-e="401">
+<hr data-s="24" data-e="401">
+<ol data-s="24" data-e="401">
 <li id="tsr-fn-1">脚注正文。 <a href="#tsr-fnref-1" data-syn="backlink">↩</a></li>
 <li id="tsr-fn-2">句号之后的脚注。 <a href="#tsr-fnref-2" data-syn="backlink">↩</a></li>
 <li id="tsr-fn-3">行尾脚注。 <a href="#tsr-fnref-3" data-syn="backlink">↩</a></li>

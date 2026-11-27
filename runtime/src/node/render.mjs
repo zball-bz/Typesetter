@@ -92,8 +92,18 @@ const pageStyles = () => (pageCss ??= import('../main/shell.mjs').then((m) => ({
 
 export async function renderTsm(source, opts = {}) {
   const profile = opts.profile === 'feed' ? 'feed' : 'page';
-  if (profile === 'feed' && opts.settings?.render?.math === undefined)
-    opts = { ...opts, settings: { ...(opts.settings ?? {}), render: { ...(opts.settings?.render ?? {}), math: 'source' } } };
+  if (profile === 'feed') {
+    const r = opts.settings?.render ?? {};
+    if (r.math === undefined || r.profile === undefined) {
+      opts = {
+        ...opts,
+        settings: {
+          ...(opts.settings ?? {}),
+          render: { ...r, ...(r.math === undefined ? { math: 'source' } : {}), ...(r.profile === undefined ? { profile: 'feed' } : {}) },
+        },
+      };
+    }
+  }
   const M = await getMod();
   const doc = M._tsr_doc_new();
   // one Session per process (plan P1-21): code tokens answered once are reused
@@ -160,6 +170,20 @@ export async function renderTsm(source, opts = {}) {
       const diagnostics = M.UTF8ToString(M._tsr_diags(doc));
       return { html: '', css: '', diagnostics, diags: diagnostics, ok: false, manifest: job.manifest(), settings: {}, docinfo: {}, trust };
     }
+    const product = (name) => {
+      const p = M.stringToNewUTF8(name);
+      const out = M.UTF8ToString(M._tsr2_product(doc, p));
+      M._free(p);
+      return out;
+    };
+    if (opts.labelsOnly) {
+      const diagnostics = M.UTF8ToString(M._tsr_diags(doc));
+      const resolved = JSON.parse(product('settings'));
+      const docinfo = JSON.parse(product('docinfo'));
+      const labels = product('labels');
+      return { html: '', css: '', diagnostics, diags: diagnostics, ok: !/^error /m.test(diagnostics),
+               manifest: job.manifest(), settings: resolved, docinfo, labels, contents: [], profile, trust };
+    }
     const p = M._tsr2_requests(doc, 1 << RES_KINDS.codeTokens.id);
     const len = new DataView(M.HEAPU8.buffer).getUint32(p, true);
     const req = decodeRequest(M.HEAPU8.slice(p + 4, p + 4 + len));
@@ -174,12 +198,7 @@ export async function renderTsm(source, opts = {}) {
     }
     const html = M.UTF8ToString(M._tsr_render_semantic(doc));
     const css = M.UTF8ToString(M._tsr2_render_css(doc));
-    const product = (name) => {
-      const p = M.stringToNewUTF8(name);
-      const out = M.UTF8ToString(M._tsr2_product(doc, p));
-      M._free(p);
-      return out;
-    };
+    const paintCss = product('paintcss');
     // the manifest: the images the engine knows of, the loads, the fonts
     const manifest = [];
     for (const line of product('references').split('\n').filter(Boolean)) {
@@ -225,7 +244,7 @@ export async function renderTsm(source, opts = {}) {
     return { html, css, diagnostics, diags: diagnostics, ok: !/^error /m.test(diagnostics), manifest,
              settings: resolved, docinfo, labels, contents, profile, trust,
              result: { head: { lang: docinfo.lang ?? '', title: docinfo.title ?? '', idPrefix, profile }, html, anchors },
-             resources: manifest, styles: { contract, theme, rules: css },
+             resources: manifest, styles: { contract, theme, rules: css, paint: paintCss },
              // (plan P5-01) the host's math faces, for a page that paints formulas
              fonts: (opts.fonts ?? []).filter((f) => f?.role === 'math' && f.family && f.src)
                .map((f) => ({ family: String(f.family), src: String(f.src), role: 'math' })) };

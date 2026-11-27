@@ -29,9 +29,9 @@ top pid=5 leaves=3
           stack item x=1536su @[730,766)
             paragraph para unit=2 x=1536su anchor="en-3" marker="iii." @[730,766)
 top pid=6 leaves=2
-  stack root gap=1/1 @[553,780)
-    stack group @[553,780)
-      replaced rule rule unit=0 @[553,780)
-      stack list pad=1536su gap=1/3 @[553,780)
+  stack root gap=1/1 @[623,649)
+    stack group @[623,649)
+      replaced rule rule unit=0 @[623,649)
+      stack list pad=1536su gap=1/3 @[623,649)
         stack item x=1536su @[623,649)
           paragraph para unit=1 x=1536su anchor="fn-1" marker="1." @[623,649)

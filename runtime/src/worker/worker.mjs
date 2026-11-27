@@ -271,15 +271,21 @@ function mergeInputs(given, imported) {
   return out;
 }
 
-function productOf(M, doc, name) {
+function productOf(M, doc, name, opts) {
   const n = M.stringToNewUTF8(name);
-  if (!n) throw new Error('wasm allocation failed for product name');
+  const op = opts ? M.stringToNewUTF8(JSON.stringify(opts)) : 0;
+  if (!n || (opts && !op)) {
+    if (n) M._free(n);
+    if (op) M._free(op);
+    throw new Error('wasm allocation failed for product name');
+  }
   try {
-    const p = M._tsr2_get(doc, n, 0);
+    const p = M._tsr2_get(doc, n, op);
     const len = new DataView(M.HEAPU8.buffer).getUint32(p, true);
     return UTF8_DEC.decode(M.HEAPU8.subarray(p + 4, p + 4 + len));
   } finally {
     M._free(n);
+    if (op) M._free(op);
   }
 }
 
@@ -453,8 +459,9 @@ async function runTypeset(s, { ids, msg }, stale) {
 
     if (progressive !== false) {
       const html = M.UTF8ToString(M._tsr_render_semantic(doc));
+      const stylesCss = productOf(M, doc, 'paintcss');
       const lang = docLangOf(M, doc);
-      for (const id of ids) postMessage({ type: 'semantic', id, html, lang });
+      for (const id of ids) postMessage({ type: 'semantic', id, html, stylesCss, lang });
     }
 
     const tFonts0 = performance.now();
@@ -498,9 +505,12 @@ async function runPaginate(s, { ids, msg }) {
   try {
     await measureLoop(M, doc, { baseUrl, scope: s.key });
     const html = M.UTF8ToString(M._tsr_render_pages(doc, pageHeightPx));
+    const paintCss = productOf(M, doc, 'paintcss', { pageHeightPx });
+    let container = null;
+    try { container = JSON.parse(productOf(M, doc, 'container') || 'null'); } catch {}
     const diags = M.UTF8ToString(M._tsr_diags(doc));
     const diagnostics = diagnosticsOf(M, doc);
-    for (const id of ids) postMessage({ type: 'result', id, html, diags, diagnostics, heightPx: 0 });
+    for (const id of ids) postMessage({ type: 'result', id, html, paintCss, container, diags, diagnostics, heightPx: 0 });
   } finally {
     tryFreeDoc(M, doc);
   }

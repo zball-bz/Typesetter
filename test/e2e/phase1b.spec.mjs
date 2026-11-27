@@ -108,8 +108,9 @@ test.describe('Phase 1B Node Runtime & Security Tests', () => {
     expect(res.html).not.toContain('<em>x</em>');
     expect(res.diagnostics).toContain('raw HTML nodes are disabled');
     const exported = await exportStatic(res, { source: '#strong[hi]' });
-    expect(exported.html).toContain('"trust":"safe"');
-    expect(exported.html).toContain('"allowRawHtml":false');
+    expect(exported.hydrate).toBe(false);
+    expect(exported.html).not.toContain('type="module"');
+    expect(exported.html).not.toContain('<em>x</em>');
   });
 
   test('stdlib prototype hardening, async hooks, recursion & rollback', async () => {

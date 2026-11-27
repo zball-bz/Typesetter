@@ -68,6 +68,7 @@ The settings document of document-model §11 / docs/host-protocol-design.md, gen
 | `source.frontMatter` | bool | `false` | HostDefault | Compile |  |
 | `render.runWidths` | bool | `false` | HostDefault | Paint |  |
 | `render.math` | enum:boxes\|source | `"boxes"` | HostDefault | Paint |  |
+| `render.profile` | enum:page\|feed | `"page"` | HostDefault | Paint |  |
 | `a11y.mathLabel` | bool | `true` | HostDefault | Paint |  |
 | `a11y.textLayer` | bool | `false` | HostDefault | Paint |  |
 | `exec.trust` | enum:trusted\|safe | `"trusted"` | HostOnly | Compile | `trust` |
