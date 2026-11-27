@@ -101,8 +101,10 @@ class BreakMemo {
   static constexpr size_t kBudgetBytes = size_t(16) << 20;
   const BreakResult* find(const Key128& hash, const BreakSig& sig);
   void put(const Key128& hash, const BreakSig& sig, const BreakResult& r);
-  void setBudget(size_t bytes) { budget_ = bytes ? bytes : kBudgetBytes; }
-  size_t bytes() const { return bytes_ + map_.bucket_count() * sizeof(void*); }
+  void setBudget(size_t bytes);
+  size_t bytes() const {
+    return bytes_ + map_.bucket_count() * sizeof(void*) + scratchItems_.capacity() * sizeof(BItem);
+  }
 
  private:
   friend BreakResult breakLinesCached(const HList& h, const ParShape& shape, const BreakParams& params,

@@ -178,6 +178,8 @@ std::string lintHList(const HList& h) {
     while (j < n && !isBoxOrDisc(v[j])) j++;
     const int c = breaksIn(i, j);
     if (c > 1) appendf(out, "item %zu: %d breakpoints in one boundary\n", i, c);
+    bool hasForced = false;
+    for (size_t q = i; q < j; q++) hasForced = hasForced || (v[q].k == IK::Penalty && v[q].x <= -kPenInf);
     // kinsoku: no break after an opening glyph, none after indent, none before a non-starter
     const bool afterOpen = i > 0 && v[i - 1].k == IK::Box && h.runs[v[i - 1].run].rc == RealizeClass::BlankBearing &&
                            (kCCFlags[v[i - 1].cls] & kCC_open);
@@ -185,7 +187,7 @@ std::string lintHList(const HList& h) {
     // (plan P4-05) before any non-starter — a closer, a stop, a small kana,
     // an iteration mark (the rules' nostart column)
     const bool beforeClose = j < n && v[j].k == IK::Box && (kCCFlags[v[j].cls] & kCC_nostart);
-    if (c > 0 && (afterOpen || afterIndent || beforeClose))
+    if (c > 0 && !hasForced && (afterOpen || afterIndent || beforeClose))
       appendf(out, "item %zu: a breakpoint %s\n", i,
               afterOpen ? "after an opening glyph" : afterIndent ? "after indent" : "before a non-starter");
     i = j;

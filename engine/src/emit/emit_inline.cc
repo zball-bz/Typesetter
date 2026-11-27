@@ -323,8 +323,8 @@ class HlInline final : public InlineSink {
   }
 
   void forbidLast() {
-    if (!B_.pend.empty() && !(B_.pend.back() <= -kPenInf)) {
-      B_.pend.back() = kPenInf;
+    if (!B_.pend.empty()) {
+      if (!(B_.pend.back() <= -kPenInf)) B_.pend.back() = kPenInf;
       B_.forbidGlue.back() = 1;
     }
   }
@@ -925,7 +925,9 @@ class HlInline final : public InlineSink {
       wordBuf.clear();
     };
     auto boundary = [&](u32 p) { autospace(u, st, ctx, src(p, p)); };
-    auto lastIsCloseSp = [&] { return count(u) > 0 && isBlank(count(u) - 1, /*ownedByNext=*/false); };
+    auto lastIsCloseSp = [&] {
+      return count(u) > 0 && isBlank(count(u) - 1, /*ownedByNext=*/false) && !(B_.pend.back() <= -kPenInf);
+    };
     auto lastIsGlyph = [&] {
       return count(u) > 0 && B_.list.items[count(u) - 1].k == IK::Box &&
              runOf(count(u) - 1).rc == RealizeClass::BlankBearing;
@@ -1033,7 +1035,8 @@ class HlInline final : public InlineSink {
       if (ccl == CC::ZwSpace) {
         flushWord();
         const size_t c = count(u);
-        if (c > 0 && B_.list.items[c - 1].k == IK::Box && B_.pend[c - 1] >= kPenInf) B_.pend[c - 1] = 0.0f;
+        if (c > 0 && B_.list.items[c - 1].k == IK::Box && B_.pend[c - 1] >= kPenInf && !B_.forbidGlue[c - 1])
+          B_.pend[c - 1] = 0.0f;
         continue;
       }
       if (ccl == CC::WordJoiner) {
@@ -1060,9 +1063,14 @@ class HlInline final : public InlineSink {
         if (noStart(cp)) noBreakBefore(u);
         u32 end = 0;
         if (const DefinedAdvance* da = definedAdvanceAt(s, start, cp, end)) {
-          if (end < i) end = i;
+          u32 cur = start, consumed = 0;
+          while (cur < end) {
+            cur = clusterEnd(s, cur);
+            consumed++;
+          }
+          end = std::max(cur, i);
           pushCjkChar(s.substr(start, end - start), src(start, end), da->em);
-          e += da->len - 1;
+          if (consumed > 1) e += consumed - 1;
           i = end;
         } else {
           pushCjkChar(s.substr(start, i - start), src(start, i));
@@ -1119,7 +1127,7 @@ void HlInline::finish(Flow& u) {
   auto gapAfter = [&](size_t i) { return B_.gapKind[i] == 1 && i + 1 < n && B_.gapKind[i + 1] != 0; };
   auto trailingBlankBreak = [&](size_t i, float p) {
     return p == 0.0f && i + 1 < n && h.items[i + 1].k == IK::Glue && h.items[i + 1].cls == (u8)GC::Blank &&
-           !(h.items[i + 1].attrs & IA_OwnedByNext) && B_.pend[i + 1] == 0.0f;
+           !(h.items[i + 1].attrs & IA_OwnedByNext) && B_.pend[i + 1] <= 0.0f;
   };
   auto boxNeedsInfGlueGuard = [&](size_t i, float p) {
     return B_.forbidGlue[i] && p >= kPenInf && i + 1 < n && h.items[i + 1].k == IK::Glue && B_.pend[i + 1] == 0.0f;

@@ -75,16 +75,10 @@ void Doc::clearMeasureState() {
   metrics.invalidate();
   mathCache.clear();
   pendingMeasureValid_ = false;
-  for (TopBlock& tb : tops) {
-    for (FlowUnit& u : tb.units) {
-      if (auto* md = std::get_if<MathData>(&u.data)) {
-        md->box = nullptr;
-        md->rows.clear();
-        md->cells = nullptr;
-        md->grouped = false;
-      }
-    }
-  }
+  tops.clear();
+  emitted.clear();
+  mathArena.reset();
+  if (validThrough >= (int)Stage::Emit) validThrough = (int)Stage::BoxTree;
 }
 
 void Doc::dropThroughEmit() {
@@ -1254,10 +1248,15 @@ std::string Doc::contentsProduct() {
   std::unordered_set<std::string> want;
   for (const Instance& in : index.instances)
     if (registry->cls(in.cls).outline && in.anchored) want.insert(in.label);
+  Arena semMathArena, semIrScratch;
+  MathCacheCtx semMathCache{&semIrScratch, nullptr, &session().mathCache};
+  SemanticMath sm = semanticMath();
+  sm.arena = &semMathArena;
+  sm.cache = &semMathCache;
   std::unordered_map<std::string, std::string> titles;
   {
     AnchorScope ids(cfg.idPrefix, /*suppress=*/true);
-    titles = renderSemanticTitles(tree, strs, styles, &rt, registry, &cascade, &nodeProps, want, semanticMath());
+    titles = renderSemanticTitles(tree, strs, styles, &rt, registry, &cascade, &nodeProps, want, sm);
   }
   std::string out = "{\"v\":1,\"entries\":[";
   bool first = true;

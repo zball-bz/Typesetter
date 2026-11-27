@@ -132,6 +132,13 @@ test('math: variant slot preservation, always limits, unaliased macros, aligned 
     const mixM = maths[3];
     const mixTexts = mixM ? [...mixM.querySelectorAll('.tsr-mg')].map((g) => g.textContent) : [];
     const casesRows = maths[5] ? [...maths[5].querySelectorAll('.tsr-mg')].filter((g) => g.textContent.trim() === '𝐱').map((g) => parseFloat(g.style.left)) : [];
+    const lastM = maths[maths.length - 1];
+    const alignRowGlyphs = lastM
+      ? [...lastM.querySelectorAll('.tsr-mg')].map((g) => {
+          const rect = g.getBoundingClientRect();
+          return { text: g.textContent.trim(), left: parseFloat(g.style.left), w: rect.width };
+        })
+      : [];
     return {
       count: maths.length,
       hasNul: html.includes('\0'),
@@ -140,6 +147,7 @@ test('math: variant slot preservation, always limits, unaliased macros, aligned 
       opGlyphs,
       mixTexts,
       casesRows,
+      alignRowGlyphs,
     };
   });
 
@@ -163,4 +171,13 @@ test('math: variant slot preservation, always limits, unaliased macros, aligned 
   // mix(x) has bold mathematical x (U+1D431 = 𝐱) and plain x distinct
   expect(check.mixTexts.length).toBeGreaterThanOrEqual(3);
   expect(check.mixTexts[0]).not.toBe(check.mixTexts[check.mixTexts.length - 1]);
+  // aligned display row z &- y &= c places binary minus cleanly between z and y (non-unary binary gap)
+  const gZ = check.alignRowGlyphs.find((g) => g.text === 'z');
+  const gMinus = check.alignRowGlyphs.find((g) => g.text === '−');
+  const gY = check.alignRowGlyphs.find((g) => g.text === 'y');
+  expect(gZ).toBeDefined();
+  expect(gMinus).toBeDefined();
+  expect(gY).toBeDefined();
+  expect(gMinus.left).toBeGreaterThan(gZ.left + gZ.w + 1);
+  expect(gY.left).toBeGreaterThan(gMinus.left + gMinus.w + 1);
 });

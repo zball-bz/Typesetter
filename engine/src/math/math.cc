@@ -88,20 +88,23 @@ struct Layouter {
   int depth = 0;
   bool usedTextMetrics = false;
   std::vector<u32> uncovered;          // the code points warned about
+  MNode emptyRun_{};
   // the primary font: every MATH constant, every em-based measure
   const MathFont& F;
 
-  Layouter(Arena& arena, Interner& strs, DiagSink& diags, Span span, double basePx,
+  Layouter(Arena& arena, Interner& strs, DiagSink& diags, Span span, double px,
            const MeasureNeeds* text, StyleId textBase, const MathEnv* env)
       : arena(arena),
         strs(strs),
         diags(diags),
         span(span),
-        basePx(basePx),
+        basePx(std::isfinite(px) && px > 0.0 ? std::clamp(px, 1.0, 4096.0) : 16.0),
         text(text),
         textBase(textBase),
         env(env),
-        F(env && !env->fonts.empty() ? *env->fonts[0] : embeddedFont()) {}
+        F(env && !env->fonts.empty() ? *env->fonts[0] : embeddedFont()) {
+    emptyRun_.k = MNode::Run;
+  }
 
   double styleScale(u8 st) const {
     if (st >= SS) return F.constant(C::ScriptScriptPercentScaleDown) / 100.0;
@@ -327,6 +330,7 @@ struct Layouter {
     const int minOv = G->minConnectorOverlap;
     double targetU = (double)target * G->upem /
                      (64.0 * basePx * styleScale(st));  // su → design units
+    if (!std::isfinite(targetU)) return best;
     std::vector<const AsmPart*> list;
     for (int r = 0; r <= kMathPolicy.maxAssemblyRepeats; r++) {
       list.clear();
@@ -336,10 +340,15 @@ struct Layouter {
       }
       if (list.size() < 2) continue;
       double full = 0;
-      for (const AsmPart* pp : list) full += pp->fullAdv;
-      double maxH = full - (double)minOv * (double)(list.size() - 1);
+      double minFullAdv = 1e18;
+      for (const AsmPart* pp : list) {
+        full += pp->fullAdv;
+        minFullAdv = std::min<double>(minFullAdv, pp->fullAdv);
+      }
+      const double safeMinOv = std::max(0.0, std::min<double>(minOv, minFullAdv));
+      double maxH = full - safeMinOv * (double)(list.size() - 1);
       if (maxH >= targetU || r == kMathPolicy.maxAssemblyRepeats) {
-        // uniform overlap, clamped to every joint's connector capacity
+        // uniform overlap, clamped to every joint's connector capacity and part advance
         int maxOv = INT32_MAX;
         for (size_t k = 0; k + 1 < list.size(); k++) {
           int cap = list[k]->endOverlap < list[k + 1]->startOverlap
@@ -347,11 +356,11 @@ struct Layouter {
                         : list[k + 1]->startOverlap;
           if (cap < maxOv) maxOv = cap;
         }
-        if (maxOv < minOv) maxOv = minOv;
-        double o = (full - targetU) / (double)(list.size() - 1);
-        if (o < minOv) o = minOv;
-        if (o > maxOv) o = maxOv;
-        double H = full - o * (double)(list.size() - 1);
+        const double safeCap = std::max(0.0, std::min<double>(maxOv, minFullAdv));
+        const double minOvEff = std::min<double>(minOv, safeCap);
+        double o = std::clamp((full - targetU) / (double)(list.size() - 1), minOvEff, safeCap);
+        if (!std::isfinite(o) || o < 0.0) o = 0.0;
+        double H = std::max(0.0, full - o * (double)(list.size() - 1));
         MathBox* out = mkBox(MathKind::HBox);
         out->cls = out->firstCls = out->lastCls = cls;
         out->asc = toSuIn(*G, H, st);
@@ -363,7 +372,7 @@ struct Layouter {
           Su dy = toSuIn(*G, cursor, st) + g->desc;
           out->kids.push_back({0, dy, g});
           if (g->w > out->w) out->w = g->w;
-          cursor += pp->fullAdv - o;
+          cursor += std::max(0.0, pp->fullAdv - o);
         }
         return out;
       }
@@ -393,6 +402,7 @@ struct Layouter {
     const AsmPart* parts = &G->parts[ch->asmOff];
     const int minOv = G->minConnectorOverlap;
     const double targetU = (double)target * G->upem / (64.0 * basePx * styleScale(st));
+    if (!std::isfinite(targetU)) return best;
     std::vector<const AsmPart*> list;
     for (int r = 0; r <= kMathPolicy.maxAssemblyRepeats; r++) {
       list.clear();
@@ -400,13 +410,20 @@ struct Layouter {
         for (int c = 0, copies = parts[k].isExtender ? r : 1; c < copies; c++) list.push_back(&parts[k]);
       if (list.size() < 2) continue;
       double full = 0;
-      for (const AsmPart* pp : list) full += pp->fullAdv;
-      if (full - (double)minOv * (double)(list.size() - 1) < targetU && r < kMathPolicy.maxAssemblyRepeats) continue;
+      double minFullAdv = 1e18;
+      for (const AsmPart* pp : list) {
+        full += pp->fullAdv;
+        minFullAdv = std::min<double>(minFullAdv, pp->fullAdv);
+      }
+      const double safeMinOv = std::max(0.0, std::min<double>(minOv, minFullAdv));
+      if (full - safeMinOv * (double)(list.size() - 1) < targetU && r < kMathPolicy.maxAssemblyRepeats) continue;
       int maxOv = INT32_MAX;
       for (size_t k = 0; k + 1 < list.size(); k++)
         maxOv = std::min(maxOv, std::min<int>(list[k]->endOverlap, list[k + 1]->startOverlap));
-      if (maxOv < minOv) maxOv = minOv;
-      double o = std::clamp((full - targetU) / (double)(list.size() - 1), (double)minOv, (double)maxOv);
+      const double safeCap = std::max(0.0, std::min<double>(maxOv, minFullAdv));
+      const double minOvEff = std::min<double>(minOv, safeCap);
+      double o = std::clamp((full - targetU) / (double)(list.size() - 1), minOvEff, safeCap);
+      if (!std::isfinite(o) || o < 0.0) o = 0.0;
       MathBox* out = mkBox(MathKind::HBox);
       out->cls = out->firstCls = out->lastCls = cls;
       double cursor = 0;
@@ -416,9 +433,9 @@ struct Layouter {
         out->asc = out->kids.empty() ? g->asc : std::max(out->asc, g->asc);
         out->desc = out->kids.empty() ? g->desc : std::max(out->desc, g->desc);
         out->kids.push_back({toSuIn(*G, cursor, st), 0, g});
-        cursor += pp->fullAdv - o;
+        cursor += std::max(0.0, pp->fullAdv - o);
       }
-      out->w = toSuIn(*G, cursor + o, st);
+      out->w = std::max<Su>(0, toSuIn(*G, cursor + o, st));
       out->topAccent = out->w / 2;
       return out;
     }
@@ -1144,9 +1161,7 @@ struct Layouter {
     };
     auto content = [&](size_t i) -> MNode* {
       if (MNode* a = arg(i)) return a;
-      static MNode empty;
-      empty.k = MNode::Run;
-      return &empty;
+      return &emptyRun_;
     };
     switch (n->prim) {
       case Prim::Frac: {
@@ -1295,7 +1310,7 @@ MathBox* layoutMathFormula(std::string_view src, bool display, double sizePx,
       }
     }
     if (cache->session) {
-      if (MathBox* hit = cache->session->findFormula(baseKey, chain, nChain, arena, strs, saved)) {
+      if (MathBox* hit = cache->session->findFormula(baseKey, display, chain, nChain, arena, strs, saved)) {
         if (cache->doc) cache->doc->putFormula(baseKey, display, hit, false, textStyle, metricGen, saved);
         replayMathDiags(saved, diags, span);
         return hit;
@@ -1324,7 +1339,8 @@ MathBox* layoutMathFormula(std::string_view src, bool display, double sizePx,
   if (canCache) {
     std::vector<CachedMathDiag> saved = toCachedDiags(localDiags);
     if (cache->doc) cache->doc->putFormula(baseKey, display, box, L.usedTextMetrics, textStyle, metricGen, saved);
-    if (!L.usedTextMetrics && cache->session) cache->session->putFormula(baseKey, box, strs, chain, nChain, saved);
+    if (!L.usedTextMetrics && cache->session)
+      cache->session->putFormula(baseKey, display, box, strs, chain, nChain, saved);
   }
   return box;
 }

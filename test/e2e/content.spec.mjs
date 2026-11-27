@@ -127,6 +127,8 @@ test('content: dir attributes, list + numbered wrapping code, emoji clusters, an
     'English quote with café and e\u0301.',
     '#quote!',
     '',
+    '- ```js(lineNo: 1, wrap: true)\n  const sameRow = true;\n  ```\n',
+    '',
     '- List item with numbered wrapping code:',
     '  ```js(lineNo: 1, wrap: true)',
     '  const family = "👨\u200D👩\u200D👧 🇯🇵 e\u0301";',
@@ -149,14 +151,19 @@ test('content: dir attributes, list + numbered wrapping code, emoji clusters, an
     const semAuto = sem.querySelector('[dir="auto"]');
     const semQuote = sem.querySelector('blockquote[dir="ltr"]');
     const html = out.innerHTML;
+    const markers = [...out.querySelectorAll('.tsr-marker')].map((m) => m.textContent.trim());
+    const firstCodeLine = [...out.querySelectorAll('.tsr-line')].find((l) => l.textContent.includes('sameRow'));
+    const codeLineMarkers = firstCodeLine
+      ? [...firstCodeLine.querySelectorAll('.tsr-marker')].map((m) => m.textContent.trim())
+      : [];
     return {
       docDir: doc?.getAttribute('dir'),
       docLang: doc?.getAttribute('lang'),
       hasAutoSpan: !!autoSpan,
       hasSemAuto: !!semAuto,
       hasSemQuote: !!semQuote,
-      hasBullet: html.includes('•') || !!out.querySelector('.tsr-marker'),
-      hasLineNo1: html.includes('>1<') || html.includes('1'),
+      hasBullet: markers.some((m) => m.includes('•')),
+      hasLineNo1: codeLineMarkers.includes('1') && codeLineMarkers.some((m) => m.includes('•')),
       hasEmoji: html.includes('👩') && html.includes('🇯🇵'),
     };
   });

@@ -6,6 +6,21 @@
 
 namespace tsr {
 
+namespace {
+// Code grids treat spaces as fixed cells rather than word glues, so combining
+// Extend / SpacingMark / ZWJ codepoints attach to a preceding space (UAX #29 GB9).
+u32 gridClusterEnd(std::string_view s, u32 pos) {
+  u32 nx = clusterEnd(s, pos);
+  while (pos < s.size() && s[pos] == ' ' && nx < s.size()) {
+    u32 probe = nx;
+    const GCB gcb = cpInfo(utf8Next(s, probe)).gcb;
+    if (gcb != GCB::Extend && gcb != GCB::SpacingMark && gcb != GCB::ZWJ) break;
+    nx = clusterEnd(s, nx);
+  }
+  return nx;
+}
+}  // namespace
+
 std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std::pair<u32, u32>>& hang, i32 cols,
                                   i32 latinAtoms, i32 cjkCols, const GridParams& gp) {
   std::vector<GridRow> rows;
@@ -32,7 +47,7 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
       i32 col = 0;  // the column of the comment start
       u32 pb = 0;
       while (pb < cs) {
-        const u32 npb = clusterEnd(joined, pb);
+        const u32 npb = gridClusterEnd(joined, pb);
         col += isClusterGridWide(joined.substr(pb, npb - pb)) ? cjkCols : latinAtoms;
         pb = npb;
       }
@@ -44,7 +59,7 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
         u32 cpIter = q2;
         const u32 cp2 = utf8Next(joined, cpIter);
         if (cp2 == ' ' || isWordChar(cp2) || isIdeo(cp2)) break;
-        const u32 nx = clusterEnd(joined, q2);
+        const u32 nx = gridClusterEnd(joined, q2);
         lead += isClusterGridWide(joined.substr(q2, nx - q2)) ? cjkCols / latinAtoms : 1;
         q2 = nx;
       }
@@ -66,7 +81,7 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
     i32 col = 0;
     u32 lastBrk = 0;
     while (p < joined.size()) {
-      const u32 q = clusterEnd(joined, p);
+      const u32 q = gridClusterEnd(joined, p);
       u32 cpIter = p;
       const u32 cp = utf8Next(joined, cpIter);
       const i32 w = isClusterGridWide(joined.substr(p, q - p)) ? cjkCols : latinAtoms;
@@ -87,12 +102,16 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
       break;
     }
     u32 cut = lastBrk > lo ? lastBrk : p;
-    if (cut <= lo) cut = clusterEnd(joined, lo);  // guarantee full-cluster progress on pathological input
+    if (cut <= lo) cut = gridClusterEnd(joined, lo);  // guarantee full-cluster progress on pathological input
     // trailing spaces stay in the ROW (not swallowed between slices): the
     // copy rebuild must be byte-lossless, and pre whitespace at a ragged
     // row's end is invisible anyway
     u32 ext = cut;
-    while (ext < joined.size() && joined[ext] == ' ') ext++;
+    while (ext < joined.size() && joined[ext] == ' ') {
+      const u32 nx = gridClusterEnd(joined, ext);
+      if (nx != ext + 1) break;
+      ext = nx;
+    }
     rows.push_back({lo, ext, nextCont});
     nextCont = contColsAt(cut);  // the NEXT row's indent
     lo = ext;

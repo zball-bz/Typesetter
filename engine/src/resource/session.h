@@ -77,6 +77,7 @@ class Session {
            mathCache.bytes();
   }
   u64 mkEpoch() const { return mkEpoch_; }
+  size_t budget() const { return budget_; }
 
  private:
   struct SvHash {

@@ -1,6 +1,7 @@
 #include "hyphen.h"
 
 #include <algorithm>
+#include <unordered_map>
 
 #include "../../gen/hyphen_en_us.h"
 #include "../shape/textrules.h"
@@ -89,21 +90,23 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
   out.tag = std::string(tag);
   out.leftmin = leftmin;
   out.rightmin = rightmin;
-  if (!hyphenChar.empty()) out.hyphenChar = std::string(hyphenChar);
+  if (!hyphenChar.empty() && hyphenChar.find('\0') == std::string_view::npos) out.hyphenChar = std::string(hyphenChar);
   // the trie under construction, flat (no allocation per node): a node's
-  // edges are a list through `next` from first[node]; the alphabet below
-  // U+0080 as bits, the rest a short list (plan P5-02: the resident
-  // dictionary is compiled on the first typeset's critical path)
+  // edges are a list through `next` from first[node]; high-degree nodes
+  // spill into `wideEdges` so adversarial alphabets stay O(P log P).
   struct Edge {
     u32 cp, child, next;
   };
   std::vector<Edge> edges;
   std::vector<u32> first(1, ~0u);
+  std::vector<u32> deg(1, 0);
   std::vector<i32> row(1, -1);
+  std::unordered_map<u64, u32> wideEdges;
   std::vector<u32> letters, wide;
   std::vector<u8> lv;
   edges.reserve(patterns.size() / 2);
   first.reserve(patterns.size() / 2);
+  deg.reserve(patterns.size() / 2);
   row.reserve(patterns.size() / 2);
   for (size_t i = 0; i < patterns.size();) {
     while (i < patterns.size() && space(patterns[i])) i++;
@@ -114,6 +117,10 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
     u32 j = (u32)i;
     while (j < patterns.size() && !space(patterns[j])) {
       const u32 cp = utf8Next(patterns, j);
+      if (cp == 0) {
+        err = "NUL in pattern";
+        return false;
+      }
       if (cp >= '0' && cp <= '9') {
         lv.back() = (u8)(cp - '0');
       } else {
@@ -130,21 +137,32 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
     for (u32 cp : letters) {
       if (cp < 128) {
         if (cp != '.') out.asciiAlpha_[cp >> 6] |= 1ull << (cp & 63);
-      } else if (std::find(wide.begin(), wide.end(), cp) == wide.end()) {
+      } else {
         wide.push_back(cp);
       }
       u32 next = ~0u;
-      for (u32 e = first[node]; e != ~0u; e = edges[e].next)
-        if (edges[e].cp == cp) {
-          next = edges[e].child;
-          break;
-        }
+      if (deg[node] > 16) {
+        if (auto it = wideEdges.find(((u64)node << 32) | cp); it != wideEdges.end()) next = it->second;
+      } else {
+        for (u32 e = first[node]; e != ~0u; e = edges[e].next)
+          if (edges[e].cp == cp) {
+            next = edges[e].child;
+            break;
+          }
+      }
       if (next == ~0u) {
         next = (u32)first.size();
         edges.push_back({cp, next, first[node]});
         first[node] = (u32)edges.size() - 1;
         first.push_back(~0u);
         row.push_back(-1);
+        deg.push_back(0);
+        if (++deg[node] == 17) {
+          for (u32 e = first[node]; e != ~0u; e = edges[e].next)
+            wideEdges.emplace(((u64)node << 32) | edges[e].cp, edges[e].child);
+        } else if (deg[node] > 17) {
+          wideEdges.emplace(((u64)node << 32) | cp, next);
+        }
       }
       node = next;
     }
@@ -158,23 +176,35 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
     return false;
   }
   out.rowStart_.push_back((u32)out.levels_.size());
-  // rows by the order they were written; nodes keep their ids; a node's
-  // edges by codepoint (few: an insertion sort)
+  // rows by the order they were written; nodes keep their ids; sorted edges per node
   out.nodeRow_ = std::move(row);
   const u32 nodes = (u32)first.size();
   out.edgeStart_.reserve(nodes + 1);
   out.edgeCp_.reserve(edges.size());
   out.edgeChild_.reserve(edges.size());
+  std::vector<std::pair<u32, u32>> tmpEdges;
   for (u32 k = 0; k < nodes; k++) {
     const u32 at = (u32)out.edgeCp_.size();
     out.edgeStart_.push_back(at);
-    for (u32 e = first[k]; e != ~0u; e = edges[e].next) {
-      u32 i = (u32)out.edgeCp_.size();
-      out.edgeCp_.push_back(edges[e].cp);
-      out.edgeChild_.push_back(edges[e].child);
-      for (; i > at && out.edgeCp_[i - 1] > out.edgeCp_[i]; i--) {
-        std::swap(out.edgeCp_[i - 1], out.edgeCp_[i]);
-        std::swap(out.edgeChild_[i - 1], out.edgeChild_[i]);
+    if (deg[k] <= 16) {
+      for (u32 e = first[k]; e != ~0u; e = edges[e].next) {
+        u32 i = (u32)out.edgeCp_.size();
+        out.edgeCp_.push_back(edges[e].cp);
+        out.edgeChild_.push_back(edges[e].child);
+        for (; i > at && out.edgeCp_[i - 1] > out.edgeCp_[i]; i--) {
+          std::swap(out.edgeCp_[i - 1], out.edgeCp_[i]);
+          std::swap(out.edgeChild_[i - 1], out.edgeChild_[i]);
+        }
+      }
+    } else {
+      tmpEdges.clear();
+      tmpEdges.reserve(deg[k]);
+      for (u32 e = first[k]; e != ~0u; e = edges[e].next) tmpEdges.emplace_back(edges[e].cp, edges[e].child);
+      std::sort(tmpEdges.begin(), tmpEdges.end(),
+                [](const std::pair<u32, u32>& a, const std::pair<u32, u32>& b) { return a.first < b.first; });
+      for (const auto& [ecp, echild] : tmpEdges) {
+        out.edgeCp_.push_back(ecp);
+        out.edgeChild_.push_back(echild);
       }
     }
   }
@@ -186,6 +216,7 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
     u32 j = (u32)i;
     while (j < exceptions.size() && !space(exceptions[j])) {
       const u32 cp = utf8Next(exceptions, j);
+      if (cp == 0) continue;
       if (cp == '-') {
         if (!word.empty()) pts.push_back((u32)word.size());
       } else {
@@ -199,7 +230,7 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
     pts.erase(std::unique(pts.begin(), pts.end()), pts.end());
     for (u32 cp : word)
       if (cp < 128) out.asciiAlpha_[cp >> 6] |= 1ull << (cp & 63);
-      else if (std::find(wide.begin(), wide.end(), cp) == wide.end()) wide.push_back(cp);
+      else wide.push_back(cp);
     out.exceptions_.push_back({std::move(word), std::move(pts)});
   }
   std::stable_sort(out.exceptions_.begin(), out.exceptions_.end(),
@@ -218,6 +249,7 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
   for (u32 cp = 0; cp < 128; cp++)
     if ((out.asciiAlpha_[cp >> 6] >> (cp & 63)) & 1) out.alphabet_.push_back(cp);
   std::sort(wide.begin(), wide.end());
+  wide.erase(std::unique(wide.begin(), wide.end()), wide.end());
   out.alphabet_.insert(out.alphabet_.end(), wide.begin(), wide.end());
   std::fill(std::begin(out.rootAscii_), std::end(out.rootAscii_), -1);
   for (u32 e = out.edgeStart_[0]; e < out.edgeStart_[1]; e++)

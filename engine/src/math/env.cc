@@ -228,8 +228,9 @@ bool isFormula(const ContentNode* n) { return n->kind == Kind::mathinline || n->
 
 void build(const ContentNode* n, const Interner& strs, DiagSink* diags, MathSource& m, int depth) {
   if (const StrRef src = attrStr(n, ArgK::src)) {  // the old form: its source
-    appendClean(m.text, strs.get(src));
-    m.copy += strs.get(src);
+    const std::string_view sv = strs.get(src);
+    appendClean(m.text, sv);
+    appendClean(m.copy, sv);
     return;
   }
   bool prevFragment = false;
@@ -243,7 +244,7 @@ void build(const ContentNode* n, const Interner& strs, DiagSink* diags, MathSour
       m.map.insert(m.map.end(), {(u32)m.text.size(), k->span.start, k->span.end});
       const std::string_view s = strs.get(attrStr(k, ArgK::src));
       appendClean(m.text, s);
-      m.copy += s;
+      appendClean(m.copy, s);
       prevFragment = true;
       continue;
     }
@@ -280,7 +281,9 @@ void build(const ContentNode* n, const Interner& strs, DiagSink* diags, MathSour
       m.text += '\x03';
       appendClean(m.text, t);
       m.text += '\x04';
-      m.copy += "\"" + t + "\"";
+      m.copy += '"';
+      appendClean(m.copy, t);
+      m.copy += '"';
     }
   }
 }

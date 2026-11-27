@@ -56,7 +56,14 @@ struct MathFont {
 
   int constant(C c) const { return constants[(int)c]; }
   // design units → su at a size (rounded once, at use)
-  Su su(double units, double sizePx) const { return (Su)std::llround(units * sizePx * 64.0 / (double)upem); }
+  Su su(double units, double sizePx) const {
+    if (upem <= 0 || !std::isfinite(units) || !std::isfinite(sizePx)) return 0;
+    double v = units * sizePx * 64.0 / (double)upem;
+    if (!std::isfinite(v)) return 0;
+    if (v > 1e9) v = 1e9;
+    else if (v < -1e9) v = -1e9;
+    return (Su)std::llround(v);
+  }
   const GlyphRec* glyph(u32 cp) const {
     int lo = 0, hi = glyphCount;
     while (lo < hi) {
@@ -93,9 +100,9 @@ struct OwnedMathFont {
     blob = {};
   }
   size_t bytes() const {
-    return sizeof(*this) + name.capacity() + family.capacity() + constants.size() * sizeof(int16_t) +
-           glyphs.size() * sizeof(GlyphRec) + (vert.size() + horiz.size()) * sizeof(VarChain) +
-           variantCps.size() * sizeof(u32) + parts.size() * sizeof(AsmPart);
+    return sizeof(*this) + name.capacity() + family.capacity() + constants.capacity() * sizeof(int16_t) +
+           glyphs.capacity() * sizeof(GlyphRec) + (vert.capacity() + horiz.capacity()) * sizeof(VarChain) +
+           variantCps.capacity() * sizeof(u32) + parts.capacity() * sizeof(AsmPart);
   }
   MathFont font;
   std::string name, family;
@@ -143,7 +150,7 @@ class MathFontCache {
     budgetBytes_ = bytes;
     evict();
   }
-  size_t bytes() const { return bytes_; }
+  size_t bytes() const { return bytes_ + index_.bucket_count() * sizeof(void*); }
   size_t size() const { return lru_.size(); }
   void clear();
   std::shared_ptr<const OwnedMathFont> load(std::string_view tsmf, std::string& err);
@@ -152,6 +159,7 @@ class MathFontCache {
  private:
   struct Entry {
     Key128 key;
+    size_t blobSize = 0;
     size_t bytes = 0;
     std::shared_ptr<const OwnedMathFont> font;
   };

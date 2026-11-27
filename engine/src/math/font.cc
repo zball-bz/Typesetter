@@ -103,7 +103,10 @@ bool MathFontRegistry::decode(std::string_view tsmf, OwnedMathFont& o, std::stri
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return bad("bad font name");
   if (o.family.empty() || o.family.size() > 128) return bad("bad family");
   for (char c : o.family)
-    if ((u8)c < 0x20 || c == '"' || c == '\\' || c == '<' || c == '>' || c == ';' || (u8)c == 0x7F) return bad("bad family");
+    if ((u8)c < 0x20 || c == '"' || c == '\'' || c == '\\' || c == '<' || c == '>' || c == ';' || c == '{' ||
+        c == '}' || c == '@' || c == '!' || (u8)c == 0x7F)
+      return bad("bad family");
+  if (o.family.find("/*") != std::string::npos || o.family.find("*/") != std::string::npos) return bad("bad family");
   const u32 nc = r.count(2, 1024);
   if (nc != (u32)C::RadicalDegreeBottomRaisePercent + 1) return bad("wrong number of MATH constants");
   o.constants.resize(nc);
@@ -273,7 +276,7 @@ void MathFontCache::clear() {
 }
 
 void MathFontCache::evict() {
-  while (!lru_.empty() && (lru_.size() > maxEntries_ || (lru_.size() > 1 && bytes_ > budgetBytes_))) {
+  while (!lru_.empty() && (lru_.size() > maxEntries_ || bytes() > budgetBytes_)) {
     const Entry& tail = lru_.back();
     bytes_ = bytes_ >= tail.bytes ? bytes_ - tail.bytes : 0;
     index_.erase(tail.key);
@@ -283,7 +286,7 @@ void MathFontCache::evict() {
 
 std::shared_ptr<const OwnedMathFont> MathFontCache::load(std::string_view tsmf, std::string& err) {
   const Key128 key = hash128(tsmf);
-  if (auto it = index_.find(key); it != index_.end()) {
+  if (auto it = index_.find(key); it != index_.end() && it->second->blobSize == tsmf.size()) {
     lru_.splice(lru_.begin(), lru_, it->second);
     return it->second->font;
   }
@@ -293,10 +296,12 @@ std::shared_ptr<const OwnedMathFont> MathFontCache::load(std::string_view tsmf, 
   o->font.blobHash = key;
   o->font.id = 1;  // non-embedded marker for custom font CSS emission
   const size_t entryBytes = o->bytes() + 96;
-  lru_.push_front(Entry{key, entryBytes, o});
-  index_.emplace(key, lru_.begin());
-  bytes_ += entryBytes;
-  evict();
+  if (entryBytes <= budgetBytes_) {
+    lru_.push_front(Entry{key, tsmf.size(), entryBytes, o});
+    index_[key] = lru_.begin();
+    bytes_ += entryBytes;
+    evict();
+  }
   return o;
 }
 

@@ -96,14 +96,14 @@ class SessionMathCache {
     budgetBytes_ = bytes;
     evict();
   }
-  size_t bytes() const { return bytes_; }
+  size_t bytes() const { return bytes_ + index_.bucket_count() * sizeof(void*); }
   size_t size() const { return lru_.size(); }
   void clear();
 
-  MathBox* findFormula(const Key128& baseKey, const MathFont* const* chain, size_t nChain, Arena& arena,
+  MathBox* findFormula(const Key128& baseKey, bool display, const MathFont* const* chain, size_t nChain, Arena& arena,
                        Interner& strs, std::vector<CachedMathDiag>& diags);
-  void putFormula(const Key128& baseKey, const MathBox* box, const Interner& strs, const MathFont* const* chain,
-                  size_t nChain, const std::vector<CachedMathDiag>& diags);
+  void putFormula(const Key128& baseKey, bool display, const MathBox* box, const Interner& strs,
+                  const MathFont* const* chain, size_t nChain, const std::vector<CachedMathDiag>& diags);
 
   bool findSegments(const Key128& baseKey, const MathFont* const* chain, size_t nChain, Arena& arena,
                     Interner& strs, std::vector<MathSeg>& out, std::vector<CachedMathDiag>& diags);

@@ -221,13 +221,35 @@ struct Parser {
   int depth = 0;
   int nodeCount = 0;
   bool limitWarned = false;
+  MNode* limitErr = nullptr;
 
   bool budgetExceeded() const { return nodeCount >= kMaxMathNodes; }
+  bool takeNode(u32 lo, u32 hi) {
+    if (++nodeCount >= kMaxMathNodes) {
+      noteLimit(lo, hi);
+      return false;
+    }
+    return true;
+  }
   void noteLimit(u32 lo, u32 hi) {
     if (!limitWarned) {
-      limitWarned = true;
       err(lo, hi, "formula exceeds expansion or node limit");
+      limitWarned = true;
     }
+    while (tok.k != Tok::End) advance();
+  }
+  MNode* limitLeaf(u32 lo, u32 hi) {
+    noteLimit(lo, hi);
+    if (!limitErr) {
+      limitErr = arena.make<MNode>();
+      limitErr->k = MNode::Error;
+      limitErr->lo = lo;
+      limitErr->hi = hi;
+      limitErr->cls = kOrd;
+      limitErr->txt = "formula too complex";
+      limitErr->textFont = true;
+    }
+    return limitErr;
   }
 
   // a declared row of a name in force (std.-qualified names skip them)
@@ -248,7 +270,8 @@ struct Parser {
     return nullptr;
   }
   // a symbol name: a declared symbol, else the dictionary's
-  bool symbolOf(std::string_view name, u32& cp, u8& cls) const {
+  bool symbolOf(std::string_view name, u32& cp, u8& cls, u8* flags = nullptr) const {
+    if (flags) *flags = 0;
     if (const MathDeclRow* d = declared(name)) {
       if (d->k != MathDeclRow::Symbol) return false;
       cp = d->cp;
@@ -258,6 +281,7 @@ struct Parser {
     if (const SymbolInfo* e = MathDict::byName(builtin(name))) {
       cp = e->cp;
       cls = e->cls;
+      if (flags) *flags = e->flags;
       return true;
     }
     return false;
@@ -272,16 +296,17 @@ struct Parser {
     sub.limitWarned = limitWarned;
     sub.advance();
     MNode* run = sub.parseRun();
-    while (sub.tok.k != Tok::End) {
+    while (sub.tok.k != Tok::End && !sub.budgetExceeded()) {
       const u32 at = sub.tok.pos;
       sub.err(at, at + 1, "unexpected closing bracket");
       run->kids.push_back(sub.error(at, at + 1));
       sub.advance();
       MNode* more = sub.parseRun();
-      for (MNode* k : more->kids) run->kids.push_back(k);
+      if (more != sub.limitErr)
+        for (MNode* k : more->kids) run->kids.push_back(k);
     }
     nodeCount = sub.nodeCount;
-    limitWarned = sub.limitWarned;
+    if (sub.limitWarned) noteLimit(a, b);
     run->lo = a;
     run->hi = b;
     return run;
@@ -289,10 +314,31 @@ struct Parser {
 
   void advance() { tok = lex.next(); }
   void err(u32 lo, u32 hi, std::string msg, Sev sev = Sev::Error, const char* code = "math-parse") {
-    if (diags) diags->push_back({sev, code, lo, hi, std::move(msg)});
+    if (diags && !limitWarned) diags->push_back({sev, code, lo, hi, std::move(msg)});
   }
   MNode* mk(MNode::K k, u32 lo = 0, u32 hi = 0) {
-    if (nodeCount++ >= kMaxMathNodes) noteLimit(lo, hi);
+    if (budgetExceeded()) return limitLeaf(lo, hi);
+    if (++nodeCount >= kMaxMathNodes) {
+      noteLimit(lo, hi);
+      if (!limitErr) {
+        limitErr = arena.make<MNode>();
+        limitErr->k = MNode::Error;
+        limitErr->lo = lo;
+        limitErr->hi = hi;
+        limitErr->cls = kOrd;
+        limitErr->txt = "formula too complex";
+        limitErr->textFont = true;
+      }
+      if (k == MNode::Run || k == MNode::Rows || k == MNode::Call || k == MNode::Frac || k == MNode::Group ||
+          k == MNode::Attach) {
+        MNode* n = arena.make<MNode>();
+        n->k = k;
+        n->lo = lo;
+        n->hi = hi;
+        return n;
+      }
+      return limitErr;
+    }
     MNode* n = arena.make<MNode>();
     n->k = k;
     n->lo = lo;
@@ -387,8 +433,9 @@ struct Parser {
   // Factors nest at most 256 deep: deeper source is one error leaf (the
   // fuzzers' stack bound)
   MNode* parseRun() {
+    if (budgetExceeded()) return limitLeaf(tok.pos, tok.pos);
     MNode* run = mk(MNode::Run, tok.pos);
-    while (!runEnds()) parseMolecule(run->kids);
+    while (!runEnds() && !budgetExceeded()) parseMolecule(run->kids);
     run->hi = tok.pos;
     scopes(run);
     return run;
@@ -412,10 +459,19 @@ struct Parser {
   // factor + postfix scripts/primes + fraction chaining; visible unscripted
   // groups splice their atoms into the run (TeX: '(' is an Open atom)
   void parseMolecule(std::vector<MNode*>& items) {
+    if (budgetExceeded()) {
+      items.push_back(limitLeaf(tok.pos, tok.pos));
+      return;
+    }
     MNode* f = parseFactor(&items);
     if (!f) return;
     f = attachPostfix(f);
-    while (tok.k == Tok::Slash) {
+    int chain = 0;
+    while (tok.k == Tok::Slash && !budgetExceeded()) {
+      if (++chain > kMaxMathDepth) {
+        f = limitLeaf(f->lo, tok.end);
+        break;
+      }
       const u32 slash = tok.pos;
       advance();
       MNode* rhs = parseFactor(nullptr);
@@ -424,6 +480,10 @@ struct Parser {
         rhs = error(slash, slash + 1);
       }
       rhs = attachPostfix(rhs);
+      if (budgetExceeded()) {
+        f = limitLeaf(f->lo, tok.pos);
+        break;
+      }
       MNode* fr = mk(MNode::Frac, f->lo, rhs->hi);
       fr->a = shed(f);
       fr->b = shed(rhs);
@@ -438,8 +498,11 @@ struct Parser {
   MNode* shed(MNode* f) { return f->k == MNode::Group && f->openCp == '(' && f->closeCp == ')' ? f->a : f; }
 
   MNode* attachPostfix(MNode* f) {
+    int chain = 0;
     for (;;) {
+      if (budgetExceeded()) break;
       if (tok.k == Tok::Sup || tok.k == Tok::Sub) {
+        if (++chain > kMaxMathDepth) return limitLeaf(f->lo, tok.end);
         const bool isSup = tok.k == Tok::Sup;
         const u32 at = tok.pos;
         advance();
@@ -449,6 +512,7 @@ struct Parser {
           arg = error(at, at + 1);
         }
         arg = shed(arg);
+        if (budgetExceeded()) return limitLeaf(f->lo, tok.pos);
         if (f->k != MNode::Attach) {
           MNode* sc = mk(MNode::Attach, f->lo);
           sc->a = f;
@@ -477,10 +541,12 @@ struct Parser {
         continue;
       }
       if (tok.k == Tok::Chr && tok.cp == '!' && !negates()) {
+        if (++chain > kMaxMathDepth) return limitLeaf(f->lo, tok.end);
         // postfix factorial: fold into the base so fractions/scripts see n!
         // as one atom (a `!` touching a relation negates it instead: !=)
         MNode* bang = atom('!', kOrd, 0, tok.pos, tok.end);
         advance();
+        if (budgetExceeded()) return limitLeaf(f->lo, tok.pos);
         MNode* r = mk(MNode::Run, f->lo, bang->hi);
         r->kids.push_back(f);
         r->kids.push_back(bang);
@@ -489,8 +555,10 @@ struct Parser {
         continue;
       }
       if (tok.k == Tok::Prime) {
+        if (++chain > kMaxMathDepth) return limitLeaf(f->lo, tok.end);
         MNode* prime = atom(0x2032, kOrd, 0, tok.pos, tok.end);
         advance();
+        if (budgetExceeded()) return limitLeaf(f->lo, tok.pos);
         if (f->k != MNode::Attach) {
           MNode* sc = mk(MNode::Attach, f->lo);
           sc->a = f;
@@ -638,6 +706,7 @@ struct Parser {
     int fences = 0;
     for (MNode* k : run->kids)
       if (k->k == MNode::Sym && (k->flags & kFlagFence)) {
+        k->mid = false;
         fences++;
         lone = k;
       }
@@ -724,6 +793,7 @@ struct Parser {
   // row, `&` a cell — `,` too when the slot takes cells (mat). A template's
   // #r standing alone is the rows it will be given.
   MNode* parseRows(bool cells) {
+    if (budgetExceeded()) return limitLeaf(tok.pos, tok.pos);
     if (tok.k == Tok::Param) {
       Lexer la = lex;
       const Tok nt = la.next();
@@ -737,6 +807,8 @@ struct Parser {
     MNode* rows = mk(MNode::Rows, tok.pos);
     MNode* row = mk(MNode::Run, tok.pos);
     MNode* cell = mk(MNode::Run, tok.pos);
+    if (rows->k != MNode::Rows || row->k != MNode::Run || cell->k != MNode::Run)
+      return limitLeaf(tok.pos, tok.pos);
     auto endCell = [&] {
       cell->hi = tok.pos;
       scopes(cell);
@@ -749,21 +821,22 @@ struct Parser {
       rows->kids.push_back(row);
       row = mk(MNode::Run, tok.pos);
     };
-    while (!runEnds()) {
+    while (!runEnds() && !budgetExceeded()) {
       if (atSemicolon()) {
         endRow();
+        if (row->k != MNode::Run || cell->k != MNode::Run) break;
         advance();
         cell->lo = row->lo = tok.pos;
       } else if (tok.k == Tok::Amp || (cells && atComma())) {
         endCell();
+        if (cell->k != MNode::Run) break;
         advance();
         cell->lo = tok.pos;
       } else {
         parseMolecule(cell->kids);
       }
     }
-    // a last row with nothing in it (a trailing `;`) is no row
-    if (!cell->kids.empty() || !row->kids.empty() || rows->kids.empty()) endRow();
+    if (!budgetExceeded() && (!cell->kids.empty() || !row->kids.empty() || rows->kids.empty())) endRow();
     rows->hi = tok.pos;
     return rows;
   }
@@ -771,6 +844,7 @@ struct Parser {
   // one argument of a slot kind
   MNode* parseArg(SlotKind kind, bool cells = false) {
     if (kind == SlotKind::Rows) return parseRows(cells);
+    if (budgetExceeded()) return limitLeaf(tok.pos, tok.pos);
     if (kind == SlotKind::Sym) {  // exactly one symbol token
       const u32 lo = tok.pos, hi = tok.end;
       MNode* n = nullptr;
@@ -780,12 +854,15 @@ struct Parser {
         advance();
         return n;
       }
-      if (tok.k == Tok::Open || tok.k == Tok::Close || tok.k == Tok::Chr) n = atom(tok.cp, kOrd, 0, lo, hi);
-      else if (tok.k == Tok::Op) n = atom(tok.op->cp, tok.op->cls, 0, lo, hi);
-      else if (tok.k == Tok::Word) {
+      if (tok.k == Tok::Open || tok.k == Tok::Close || tok.k == Tok::Chr) {
+        const SymbolInfo* e = MathDict::byCp(tok.cp);
+        n = atom(tok.cp, kOrd, e ? e->flags : 0, lo, hi);
+      } else if (tok.k == Tok::Op) {
+        n = atom(tok.op->cp, tok.op->cls, tok.op->flags, lo, hi);
+      } else if (tok.k == Tok::Word) {
         u32 cp;
-        u8 cls;
-        if (symbolOf(tok.text, cp, cls)) n = atom(cp, cls, 0, lo, hi);
+        u8 cls, flags = 0;
+        if (symbolOf(tok.text, cp, cls, &flags) && cp != 0) n = atom(cp, cls, flags, lo, hi);
       }
       if (n) advance();
       return n;
@@ -829,7 +906,7 @@ struct Parser {
       }
     }
     MNode* arg = mk(MNode::Run, tok.pos);
-    while (!runEnds() && !atComma()) parseMolecule(arg->kids);
+    while (!runEnds() && !atComma() && !budgetExceeded()) parseMolecule(arg->kids);
     arg->hi = tok.pos;
     return arg;
   }
@@ -852,6 +929,7 @@ struct Parser {
   // optional one not given: null).
   MNode* parseCall(const MathRow& row, u32 lo) {
     advance();  // '('
+    if (budgetExceeded()) return limitLeaf(lo, tok.pos);
     MNode* call = mk(MNode::Call, lo);
     call->txt = row.name;
     call->prim = row.prim;
@@ -860,7 +938,7 @@ struct Parser {
     size_t extraLo = 0;
     bool extra = false;
     bool first = true;
-    for (;;) {
+    for (; !budgetExceeded();) {
       if (first && tok.k == Tok::Close && tok.cp == ')') {
         if (row.params.empty() || row.params[0].kind != SlotKind::Sym) break;
         Lexer la = lex;
@@ -911,8 +989,6 @@ struct Parser {
       }
     while (!args.empty() && !args.back()) args.pop_back();
     call->kids = args;
-    if (row.prim == Prim::Lr && call->kids.size() > 1 && call->kids[1] && call->kids[1]->k == MNode::Run)
-      midOf(call->kids[1]);
     MNode* bound = expand(row, call);
     if (!lex.templ) bound = bind(bound);  // (a template's prims bind when it is called)
     if (!extra) return bound;
@@ -927,11 +1003,7 @@ struct Parser {
 
   MNode* cloneSubtree(const MNode* src, int d, u32 errLo, u32 errHi) {
     if (!src) return nullptr;
-    if (d > kMaxMathDepth || budgetExceeded()) {
-      noteLimit(errLo, errHi);
-      return error(errLo, errHi);
-    }
-    nodeCount++;
+    if (d > kMaxMathDepth || !takeNode(errLo, errHi)) return limitLeaf(errLo, errHi);
     MNode* n = arena.make<MNode>();
     *n = *src;
     n->a = cloneSubtree(src->a, d + 1, errLo, errHi);
@@ -942,7 +1014,10 @@ struct Parser {
     n->bl = cloneSubtree(src->bl, d + 1, errLo, errHi);
     n->kids.clear();
     n->kids.reserve(src->kids.size());
-    for (const MNode* k : src->kids) n->kids.push_back(cloneSubtree(k, d + 1, errLo, errHi));
+    for (const MNode* k : src->kids) {
+      n->kids.push_back(cloneSubtree(k, d + 1, errLo, errHi));
+      if (budgetExceeded()) break;
+    }
     return n;
   }
 
@@ -958,15 +1033,12 @@ struct Parser {
     };
     std::function<MNode*(const MNode*, int)> copy = [&](const MNode* t, int d) -> MNode* {
       if (!t) return nullptr;
-      if (d > kMaxMathDepth || budgetExceeded()) {
-        noteLimit(call->lo, call->hi);
-        return error(call->lo, call->hi);
-      }
+      if (d > kMaxMathDepth || budgetExceeded()) return limitLeaf(call->lo, call->hi);
       if (t->k == MNode::Param) return cloneSubtree(argOf(t->txt), d, call->lo, call->hi);
       // an argument slot holding just #x is the argument itself
       if (t->k == MNode::Run && t->kids.size() == 1 && t->kids[0]->k == MNode::Param)
         return cloneSubtree(argOf(t->kids[0]->txt), d, call->lo, call->hi);
-      nodeCount++;
+      if (!takeNode(call->lo, call->hi)) return limitLeaf(call->lo, call->hi);
       MNode* n = arena.make<MNode>();
       *n = *t;
       n->lo = call->lo;
@@ -981,6 +1053,7 @@ struct Parser {
       for (const MNode* k : t->kids) {
         MNode* c = copy(k, d + 1);
         if (c || t->k == MNode::Call) n->kids.push_back(c);  // (a call's slots keep their places)
+        if (budgetExceeded()) break;
       }
       if (n->k == MNode::Call)
         while (!n->kids.empty() && !n->kids.back()) n->kids.pop_back();
@@ -1003,8 +1076,8 @@ struct Parser {
     if (n && n->k == MNode::Run && n->kids.size() == 1 && n->kids[0]->k == MNode::Text) return n->kids[0]->txt;
     return {};
   }
-  static void mapLetters(MNode* n, int alphabet, Arena& arena, int d = 0) {
-    if (!n || d > kMaxMathDepth) return;
+  void mapLetters(MNode* n, int alphabet, int d = 0) {
+    if (!n || d > kMaxMathDepth || budgetExceeded()) return;
     switch (n->k) {
       case MNode::Sym: n->cp = MathDict::variant(alphabet, n->cp); return;
       case MNode::Num:
@@ -1012,13 +1085,16 @@ struct Parser {
         if (n->k == MNode::Text && (n->flags & kFlagTextOp)) return;  // sin, lim: operators keep their face
         std::vector<MNode*> kids;
         for (u32 i = 0; i < n->txt.size();) {
+          if (budgetExceeded()) {
+            kids.push_back(limitLeaf(n->lo, n->hi));
+            break;
+          }
           const u32 cp = utf8Next(n->txt, i);
-          MNode* k = arena.make<MNode>();
-          k->k = MNode::Sym;
-          k->cp = MathDict::variant(alphabet, cp);
-          k->cls = MathDict::classOfCp(cp);
-          k->lo = n->lo;
-          k->hi = n->hi;
+          MNode* k = mk(MNode::Sym, n->lo, n->hi);
+          if (k->k == MNode::Sym) {
+            k->cp = MathDict::variant(alphabet, cp);
+            k->cls = MathDict::classOfCp(cp);
+          }
           kids.push_back(k);
         }
         n->k = MNode::Run;
@@ -1032,20 +1108,20 @@ struct Parser {
         // slots retain their typed AST meaning across enclosing variant() calls.
         for (size_t i = 0; i < n->kids.size(); i++) {
           const SlotKind sk = primSlotKind(n->prim, i);
-          if (sk == SlotKind::Content || sk == SlotKind::Rows) mapLetters(n->kids[i], alphabet, arena, d + 1);
+          if (sk == SlotKind::Content || sk == SlotKind::Rows) mapLetters(n->kids[i], alphabet, d + 1);
         }
         return;
       case MNode::Error:
         return;
       case MNode::Run: case MNode::Attach: case MNode::Frac: case MNode::Group:
       case MNode::Param: case MNode::Align: case MNode::Rows: case MNode::Break:
-        for (MNode* k : {n->a, n->b, n->sub, n->sup, n->tl, n->bl}) mapLetters(k, alphabet, arena, d + 1);
-        for (MNode* k : n->kids) mapLetters(k, alphabet, arena, d + 1);
+        for (MNode* k : {n->a, n->b, n->sub, n->sup, n->tl, n->bl}) mapLetters(k, alphabet, d + 1);
+        for (MNode* k : n->kids) mapLetters(k, alphabet, d + 1);
         return;
     }
   }
   MNode* bind(MNode* n, int d = 0) {
-    if (!n || d > kMaxMathDepth) return n;
+    if (!n || d > kMaxMathDepth || budgetExceeded()) return n;
     for (MNode** k : {&n->a, &n->b, &n->sub, &n->sup, &n->tl, &n->bl}) *k = bind(*k, d + 1);
     for (MNode*& k : n->kids) k = bind(k, d + 1);
     if (n->k != MNode::Call) return n;
@@ -1058,7 +1134,7 @@ struct Parser {
         const std::string_view a = n->kids.size() > 1 ? identOf(n->kids[1]) : std::string_view{};
         const int alphabet = MathDict::alphabet(a);
         if (alphabet < 0) bad("alphabet", a);
-        else mapLetters(body, alphabet, arena);
+        else mapLetters(body, alphabet);
         return body ? body : n;
       }
       case Prim::Limits: {
@@ -1255,6 +1331,11 @@ const Registry& registry() {
 
 void dumpNode(std::string& out, const MNode* n, int depth, const char* role = nullptr) {
   if (!n) return;
+  if (depth > Parser::kMaxMathDepth) {
+    out.append(2 + 2 * (size_t)depth, ' ');
+    out += "...\n";
+    return;
+  }
   out.append(2 + 2 * (size_t)depth, ' ');
   if (role) appendf(out, "%s: ", role);
   static const char* const kCls[] = {"ord", "op", "bin", "rel", "open", "close", "punct", "inner"};
@@ -1350,8 +1431,12 @@ bool checkRow(const MathRow& row, std::string& why) {
   }
   // the body: every parameter leaf is declared, every call is a known row
   // with its arity, nothing is an error leaf
-  std::function<bool(const MNode*)> ok = [&](const MNode* n) -> bool {
+  std::function<bool(const MNode*, int)> ok = [&](const MNode* n, int d) -> bool {
     if (!n) return true;
+    if (d > Parser::kMaxMathDepth) {
+      why = row.name + ": template body too deeply nested";
+      return false;
+    }
     if (n->k == MNode::Error) {
       why = row.name + ": the body does not parse at \"" + n->txt + "\"";
       return false;
@@ -1364,10 +1449,11 @@ bool checkRow(const MathRow& row, std::string& why) {
         return false;
       }
     }
-    return ok(n->a) && ok(n->sub) && ok(n->sup) && ok(n->b) && ok(n->tl) && ok(n->bl) &&
-           std::all_of(n->kids.begin(), n->kids.end(), [&](const MNode* k) { return ok(k); });
+    return ok(n->a, d + 1) && ok(n->sub, d + 1) && ok(n->sup, d + 1) && ok(n->b, d + 1) && ok(n->tl, d + 1) &&
+           ok(n->bl, d + 1) &&
+           std::all_of(n->kids.begin(), n->kids.end(), [&](const MNode* k) { return ok(k, d + 1); });
   };
-  return ok(row.body);
+  return ok(row.body, 0);
 }
 
 MNode* parseTemplateBody(std::string_view body, const std::vector<SlotSpec>& params, Arena& arena,
@@ -1383,13 +1469,14 @@ MathIR parseMath(std::string_view src, Arena& arena, const MathScope* scope) {
   p.advance();
   ir.root = p.parseRun();
   // a stray closing bracket at the top: an error leaf, then go on
-  while (p.tok.k != Tok::End) {
+  while (p.tok.k != Tok::End && !p.budgetExceeded()) {
     const u32 at = p.tok.pos;
     p.err(at, at + 1, "unexpected closing bracket");
     ir.root->kids.push_back(p.error(at, at + 1));
     p.advance();
     MNode* more = p.parseRun();
-    for (MNode* k : more->kids) ir.root->kids.push_back(k);
+    if (more != p.limitErr)
+      for (MNode* k : more->kids) ir.root->kids.push_back(k);
   }
   ir.root->lo = 0;
   ir.root->hi = (u32)src.size();

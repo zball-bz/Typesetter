@@ -306,8 +306,10 @@ Key128 breakKeyAndSig(const std::vector<BItem>& items, u32 nItems, const ParShap
   ph.word(((u64)(u32)shape.rest.width << 32) | (u32)shape.lines.size());
   for (const LineSlot& l : shape.lines) ph.word((u32)l.width);
   const LineEnds& le = params.ends;
-  for (const EndGlue* g : {&le.start, &le.end, &le.lastStart, &le.lastEnd})
-    ph.word(((u64)(u32)g->w << 32) ^ ((u64)(u32)g->stretch << 8) ^ g->order);
+  for (const EndGlue* g : {&le.start, &le.end, &le.lastStart, &le.lastEnd}) {
+    ph.word(((u64)(u32)g->w << 32) | (u32)g->stretch);
+    ph.word(g->order);
+  }
   ph.word(le.rigidInterior);
   ph.word(params.cost.exponent);
   ph.dbl(params.cost.shrinkThreshold);
@@ -328,6 +330,10 @@ Key128 breakKeyAndSig(const std::vector<BItem>& items, u32 nItems, const ParShap
 
 }  // namespace
 
+void BreakMemo::setBudget(size_t limit) {
+  budget_ = limit ? limit : kBudgetBytes;
+  while (bytes() > budget_ && !lru_.empty()) erase(map_.find(lru_.back()));
+}
 const BreakResult* BreakMemo::find(const Key128& hash, const BreakSig& sig) {
   auto it = map_.find(hash);
   if (it == map_.end() || !(it->second.sig == sig)) return nullptr;
@@ -337,13 +343,15 @@ const BreakResult* BreakMemo::find(const Key128& hash, const BreakSig& sig) {
 void BreakMemo::put(const Key128& hash, const BreakSig& sig, const BreakResult& r) {
   auto it = map_.find(hash);
   if (it != map_.end()) erase(it);
+  const size_t est = sizeof(Entry) + 48 + sizeof(u32) * (r.breakpoints.capacity() + r.overfullLines.capacity());
+  if (est > budget_) return;
   lru_.push_front(hash);
   Entry& e = map_[hash];
   e.sig = sig;
   e.result = r;
   e.lru = lru_.begin();
   bytes_ += cost(e);
-  while (bytes() > budget_ && lru_.size() > 1) erase(map_.find(lru_.back()));
+  while (bytes() > budget_ && !lru_.empty()) erase(map_.find(lru_.back()));
 }
 size_t BreakMemo::cost(const Entry& e) {
   return sizeof(Entry) + 48 + sizeof(u32) * (e.result.breakpoints.capacity() + e.result.overfullLines.capacity());

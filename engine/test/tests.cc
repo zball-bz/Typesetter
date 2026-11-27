@@ -5408,7 +5408,7 @@ static void unitPhase3AContent(const fs::path& root) {
     const std::string ko = dumpForLang("ko", "\xED\x95\x9C\xEA\xB8\x80.");
     CHECK(ko.find("pen 0") == std::string::npos);
 
-    // Fullwidth close+open under punct: "full" emits pen 0 between ColonW and OpenW
+    // Fullwidth close+open under punct: "full" emits pen 0 between ColonW/CloseW and OpenW
     {
       OpBuilder2A B;
       B.emit(B.node(Kind::para, {}, {B.text("\xE7\x94\xB2\xEF\xBC\x9A\xEF\xBC\x88\xE4\xB9\x99\xEF\xBC\x89")}));
@@ -5416,7 +5416,125 @@ static void unitPhase3AContent(const fs::path& root) {
       Doc doc;
       doc.configure(R"({"cjk":{"punctCompress":"full"}})");
       CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
-      CHECK(doc.product("hlist").find("pen 0") != std::string::npos);
+      const std::string hl = doc.product("hlist");
+      const size_t pColon = hl.find("\"\xEF\xBC\x9A\"");
+      const size_t pOpen = hl.find("\"\xEF\xBC\x88\"");
+      const size_t pPen0 = pColon != std::string::npos ? hl.find("pen 0", pColon) : std::string::npos;
+      CHECK(pColon != std::string::npos && pOpen != std::string::npos && pPen0 != std::string::npos && pPen0 < pOpen);
+    }
+
+    // Precedence: forced break (\n / hardbreak) survives punct: "full" & ZWSP preserves opening punct ban
+    for (std::string_view nextCh : {std::string_view{"\xEF\xBC\x88\xE4\xB9\x99\xEF\xBC\x89"}, std::string_view{"\xE4\xB9\x99"}}) {
+      OpBuilder2A B;
+      B.emit(B.node(Kind::para, {},
+                    {B.text("\xE7\x94\xB2\xE3\x80\x82"), B.node(Kind::hardbreak, {}, {}), B.text(nextCh)}));
+      std::string ops = B.finish();
+      Doc doc;
+      doc.configure(R"({"cjk":{"punctCompress":"full"}})");
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      std::string lint;
+      for (const TopBlock& tb : doc.tops)
+        for (const FlowUnit& u : tb.units) lint += lintHList(u.hl);
+      CHECK(lint.empty());
+      const std::string hl = doc.product("hlist");
+      const size_t pStop = hl.find("\"\xE3\x80\x82\"");
+      const size_t pNext = hl.find(nextCh == "\xE4\xB9\x99" ? "\"\xE4\xB9\x99\"" : "\"\xEF\xBC\x88\"");
+      const size_t pForced = pStop != std::string::npos ? hl.find("pen -INF", pStop) : std::string::npos;
+      CHECK(pForced != std::string::npos && pForced < pNext);
+    }
+
+    // ZWSP after opening punct must not erase kinsoku ban; combining mark after —— stays synced
+    {
+      OpBuilder2A B;
+      B.emit(B.node(Kind::para, {}, {B.text("\xEF\xBC\x88\xE2\x80\x8B" "cat\xEF\xBC\x89")}));
+      B.emit(B.node(Kind::para, {}, {B.text("\xEF\xBC\x88\xE2\x80\x8B hello\xEF\xBC\x89")}));
+      B.emit(B.node(Kind::para, {}, {B.text("\xE2\x80\x94\xE2\x80\x94\xCC\x81\xE4\xB8\xAD")}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      std::string lint;
+      for (const TopBlock& tb : doc.tops)
+        for (const FlowUnit& u : tb.units) lint += lintHList(u.hl);
+      CHECK(lint.empty());
+      const std::string hl = doc.product("hlist");
+      const size_t pOpen = hl.find("\"\xEF\xBC\x88\"");
+      const size_t pCat = hl.find("\"cat\"");
+      const size_t pPen0 = pOpen != std::string::npos ? hl.find("pen 0", pOpen) : std::string::npos;
+      CHECK(pOpen != std::string::npos && pCat != std::string::npos &&
+            (pPen0 == std::string::npos || pPen0 > pCat));
+    }
+
+    // Code wrapping: trailing space does not consume space + combining mark (grapheme cluster safe)
+    {
+      GridParams gp;
+      gp.minCols = 1;
+      std::vector<GridRow> rows = wrapGridLine("abcdef \xCC\x81" "f", {}, 6, 1, 2, gp);
+      CHECK(rows.size() >= 2);
+      CHECK(rows[0].lo == 0 && rows[0].hi == 6);  // stops before " \xCC\x81"
+      CHECK(rows[1].lo == 6);
+      std::vector<GridRow> rows7 = wrapGridLine("abcdef \xCC\x81" "f", {}, 7, 1, 2, gp);
+      CHECK(rows7.size() == 2);
+      CHECK(rows7[0].lo == 0 && rows7[0].hi == 9);  // keeps " \xCC\x81" together on row 0
+      CHECK(rows7[1].lo == 9);
+    }
+
+    // BreakMemo: EndGlue w vs stretch does not alias; setBudget evicts below limit
+    {
+      BreakMemo memo;
+      HList h;
+      RunRec rk;
+      rk.face = 1;
+      rk.rc = RealizeClass::Plain;
+      h.runs.push_back(rk);
+      h.cold.push_back({0, 1, 0, 0.0f});
+      AdvanceSpec sp;
+      HItem bx;
+      bx.k = IK::Box;
+      bx.w = 640;
+      h.specs.push_back(sp);
+      h.items.push_back(bx);
+      ParShape shape;
+      shape.rest.width = 6400;
+      BreakParams p1, p2;
+      p1.ends.start.w = 1;
+      p1.ends.start.stretch = 0;
+      p2.ends.start.w = 0;
+      p2.ends.start.stretch = 1 << 24;
+      BreakResult r1 = breakLinesCached(h, shape, p1, &memo);
+      BreakResult r2 = breakLinesCached(h, shape, p2, &memo);
+      CHECK(!r1.breakpoints.empty() && !r2.breakpoints.empty());
+      const size_t beforeEvict = memo.bytes();
+      memo.setBudget(64);
+      CHECK(memo.bytes() < beforeEvict);  // cached entries evicted
+    }
+
+    // Partial Measure invalidation (host.loadedFaces) resets resolved inline math & mathArena;
+    // contentsProduct() does not leak into Doc::arena
+    {
+      Doc mdoc;
+      OpBuilder2A B;
+      B.emit(B.node(Kind::heading, {Arg::N(ArgK::level, 1), Arg::S(ArgK::label, "h1")},
+                    {B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, "x^2")}, {})})}));
+      B.emit(B.node(Kind::para, {},
+                    {B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, "sin x")}, {})}),
+                     B.text(" unresolved_token_xyz")}));
+      const std::string ops = B.finish();
+      CHECK(mdoc.ingest((const u8*)ops.data(), ops.size()));
+      const std::string c1 = mdoc.contentsProduct();
+      const size_t arenaAfterC1 = mdoc.arena.bytes();
+      const std::string c2 = mdoc.contentsProduct();
+      CHECK(!c1.empty() && c1 == c2 && mdoc.arena.bytes() == arenaAfterC1);
+
+      CHECK(mdoc.configure(R"({"host":{"width":360}})") == Doc::kApplied);
+      CHECK(mdoc.typeset() == Doc::Status::NeedMeasure);
+      CHECK(!mdoc.tops.empty());
+      CHECK(mdoc.configure(R"({"host":{"loadedFaces":"Crimson Text|400|normal|mock.woff2"}})") == Doc::kApplied);
+      CHECK(mdoc.tops.empty() && mdoc.validThrough == (int)Stage::BoxTree && mdoc.mathArena.bytes() < 128 * 1024);
+      const size_t arenaCycle1 = mdoc.mathArena.bytes();
+      CHECK(mdoc.typeset() == Doc::Status::NeedMeasure);
+      CHECK(mdoc.configure(R"({"host":{"loadedFaces":"Crimson Text|400|italic|mock2.woff2"}})") == Doc::kApplied);
+      CHECK(mdoc.tops.empty() && mdoc.mathArena.bytes() == arenaCycle1);
+      CHECK(typesetWithMock(mdoc) && !mdoc.product("html").empty());
     }
 
     // Consecutive hardbreaks and list item containing numbered code block
@@ -5449,10 +5567,22 @@ static void unitPhase3AContent(const fs::path& root) {
     std::string err;
     CHECK(!HyphenDict::compile("xx", ".hy1p", "", 0, 2, "-", dict, err));
     CHECK(!HyphenDict::compile("xx", ".hy1p", "", 2, 0, "-", dict, err));
-    CHECK(HyphenDict::compile("xx", ".zz1y", "ab-cd\na-bcd", 1, 1, "-", dict, err));
+    CHECK(!HyphenDict::compile("xx", std::string_view("a\0b", 3), "", 1, 1, "-", dict, err));
+    CHECK(HyphenDict::compile("xx", ".zz1y", "ab-cd\na-bcd", 1, 1, std::string_view("-\0x", 3), dict, err));
+    CHECK(dict.hyphenChar == "-");
     std::vector<u32> w = {'a', 'b', 'c', 'd'}, pts;
     dict.points(w.data(), (u32)w.size(), pts);
     CHECK(pts == std::vector<u32>{1});  // last exception definition wins
+  }
+
+  // 5. Session::configure budget clamp & eviction below budget
+  {
+    Session s;
+    CHECK(s.configure(R"({"budgetBytes":1e20})"));
+    CHECK(s.budget() > 0 && s.budget() <= (1ull << 30));
+    CHECK(s.configure(R"({"budgetBytes":32768})"));
+    CHECK(s.budget() == 32768);
+    CHECK(s.mathCache.bytes() <= 32768);
   }
 }
 
@@ -5813,6 +5943,127 @@ static void unitPhase3AMath(const fs::path& root) {
       const size_t arenaBefore = eqDoc.arena.bytes();
       const std::string f2 = eqDoc.renderFallback();
       CHECK(f1 == f2 && eqDoc.arena.bytes() == arenaBefore);
+    }
+
+    // 6. Phase 3A Dual-Audit Math Hardening: budgets, deep chains, slots, midOf, NULs, assembly overlaps
+    {
+      Arena a;
+      Interner strs{a};
+      DiagSink d;
+
+      // mapLetters node budget hard stop on bold("aaaa...")
+      std::string bigText = "bold(\"" + std::string(20000, 'a') + "\")";
+      MathIR bigIr = parseMath(bigText, a);
+      CHECK(!bigIr.diags.empty());
+
+      // Chained / and ! loops stop cleanly at kMaxMathDepth without deep recursion
+      std::string slashChain = "a";
+      for (int i = 0; i < 120; i++) slashChain += "/b";
+      CHECK(!parseMath(slashChain, a).diags.empty());
+      std::string bangChain = "x" + std::string(120, '!');
+      CHECK(!parseMath(bangChain, a).diags.empty());
+
+      // big(sin) rejected as invalid symbol slot
+      MathIR badSym = parseMath("big(sin)", a);
+      CHECK(!badSym.diags.empty());
+
+      // Deep $.math.fn body rejected by checkRow() without stack overflow
+      std::vector<Decl> decls;
+      Decl deepFn;
+      deepFn.type = declId("math.fn");
+      deepFn.name = strs.intern("deepfn");
+      deepFn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("x"), strs.intern("params")});
+      deepFn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern(slashChain), strs.intern("body")});
+      decls.push_back(std::move(deepFn));
+      Decl symFn;
+      symFn.type = declId("math.fn");
+      symFn.flowIndex = 1;
+      symFn.name = strs.intern("myf");
+      symFn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("d: sym"), strs.intern("params")});
+      symFn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("lr((, #d | y, ))"), strs.intern("body")});
+      decls.push_back(std::move(symFn));
+      DiagSink ed;
+      MathEnv env;
+      env.build(decls, strs, ed);
+      CHECK(!ed.items.empty());  // deepfn rejected cleanly
+
+      // myf(|) has two vertical fences -> neither should become rel mid
+      const MathScope sc{&env, 5, 0};
+      MathIR twoBars = parseMath("myf(|)", a, &sc);
+      CHECK(dumpMathIR(twoBars, "myf(|)").find("rel mid") == std::string::npos);
+
+      // NUL sanitization in mathSource copy & escapeHtml / declEsc
+      ContentNode nmb, nms;
+      nmb.kind = Kind::mathblock;
+      nms.kind = Kind::mathsrc;
+      nms.args.push_back({ArgK::src, ArgTag::Str, 0.0, strs.intern(std::string_view("a\0b", 3)), 0});
+      nmb.kids.push_back(&nms);
+      MathSource nsrc = mathSource(&nmb, strs);
+      CHECK(nsrc.copy.find('\0') == std::string::npos);
+
+      std::string escOut;
+      Tag tg(escOut, "span");
+      tg.attr("data-copy", std::string_view("x\0y", 3)).declEsc("font-family", std::string_view("\"f\0g\"", 5)).open();
+      escOut += "</span>";
+      CHECK(escOut.find('\0') == std::string::npos);
+
+      // CSS-unsafe font family rejected by decode, and malformed small-fullAdv assembly non-negative
+      std::string badFam = euler;
+      const size_t famPos = badFam.find("Euler Math");
+      CHECK(famPos != std::string::npos);
+      std::memcpy(badFam.data() + famPos, "Bad}div{xy", 10);
+      OwnedMathFont tmpFont;
+      std::string ferr2;
+      CHECK(!MathFontRegistry::decode(badFam, tmpFont, ferr2));
+
+      // Construct minimal valid .tsmf with 1 assembly whose fullAdv (10) < minConnectorOverlap (800)
+      std::string malAsm;
+      auto w32 = [&](u32 v) { malAsm.append((const char*)&v, 4); };
+      auto w16 = [&](u16 v) { malAsm.append((const char*)&v, 2); };
+      auto wi16 = [&](int16_t v) { malAsm.append((const char*)&v, 2); };
+      malAsm += "TSMF";
+      w32(1);
+      w32(0);  // total patched below
+      w32(1000); w32(900); w32(200); w32(800);  // upem=1000, hhea, minOverlap=800
+      malAsm.append(8, '\0');  // contentHash
+      std::string nm = "tinyadv", fam = "TinyAdv";
+      w16((u16)nm.size()); malAsm += nm;
+      w16((u16)fam.size()); malAsm += fam;
+      w32((u32)std::size(mathfont::kConstants));  // constants
+      for (int16_t v : mathfont::kConstants) wi16(v);
+      w32(2);  // glyphs: '(' and U+23DE (overbrace)
+      auto writeGlyph = [&](u32 cp) {
+        w32(cp);
+        wi16(500); wi16(700); wi16(200); wi16(0); wi16(250);
+      };
+      writeGlyph('(');
+      writeGlyph(0x23DE);
+      w32(1);  // 1 vert chain
+      w32('('); w16(0); w16(1); w16(0); w16(2);
+      w32(1);  // 1 horiz chain
+      w32(0x23DE); w16(1); w16(1); w16(2); w16(2);
+      w32(2);  // nv = 2
+      w32('('); w32(0x23DE);
+      w32(4);  // np = 4 (cp, startOverlap, endOverlap, fullAdv=10, isExtender)
+      w32('('); w16(10); w16(10); w16(10); malAsm.push_back(0);
+      w32('('); w16(10); w16(10); w16(10); malAsm.push_back(1);
+      w32(0x23DE); w16(10); w16(10); w16(10); malAsm.push_back(0);
+      w32(0x23DE); w16(10); w16(10); w16(10); malAsm.push_back(1);
+      const u32 totLen = (u32)malAsm.size();
+      std::memcpy(malAsm.data() + 8, &totLen, 4);
+      OwnedMathFont malOwned;
+      ferr2.clear();
+      const bool decOk = MathFontRegistry::decode(malAsm, malOwned, ferr2);
+      CHECK(decOk);
+      if (decOk) {
+        MathEnv malEnv;
+        malEnv.fonts = {&malOwned.font};
+        MathScope malScope{&malEnv, 0, 0};
+        MathBox* mbVert = layoutMathFormula("delim((, 10)", false, 16, a, strs, d, Span{0, 12}, nullptr, false, &malScope);
+        MathBox* mbHoriz = layoutMathFormula("overbrace(xxxxxxxxxxxx, y)", false, 16, a, strs, d, Span{0, 24}, nullptr, false, &malScope);
+        CHECK(mbVert && mbVert->w >= 0 && mbVert->asc >= 0);
+        CHECK(mbHoriz && mbHoriz->w >= 0 && mbHoriz->asc >= 0);
+      }
     }
   }
 }

@@ -35,6 +35,7 @@ inline void escapeHtml(std::string& out, std::string_view s) {
   for (size_t i = 0; i < s.size(); i++) {
     const char* rep;
     switch (s[i]) {
+      case '\0': rep = "\xEF\xBF\xBD"; break;
       case '&': rep = "&amp;"; break;
       case '<': rep = "&lt;"; break;
       case '>': rep = "&gt;"; break;
@@ -290,7 +291,7 @@ class Tag {
   }
   // one declaration whose value carries text (font names): attribute-escaped
   Tag& declEsc(std::string_view prop, std::string_view value) {
-    if (value.find_first_of("&<>\"'") == std::string_view::npos) return decl(prop, value);
+    if (value.find_first_of(std::string_view("&<>\"'\0", 6)) == std::string_view::npos) return decl(prop, value);
     std::string v;
     escapeHtml(v, value);
     return decl(prop, v);

@@ -152,7 +152,7 @@ void SessionMathCache::clear() {
 }
 
 void SessionMathCache::evict() {
-  while (!lru_.empty() && (lru_.size() > kMaxEntries || (lru_.size() > 1 && bytes_ > budgetBytes_))) {
+  while (!lru_.empty() && (lru_.size() > kMaxEntries || bytes() > budgetBytes_)) {
     const Entry& tail = lru_.back();
     bytes_ = bytes_ >= tail.bytes ? bytes_ - tail.bytes : 0;
     index_.erase(tail.key);
@@ -269,10 +269,11 @@ MathBox* SessionMathCache::materializeBoxes(const Entry& e, const MathFont* cons
 }
 
 void SessionMathCache::putEntry(Entry&& e) {
-  size_t b = sizeof(Entry) + e.boxes.size() * sizeof(FlatBox) + e.kids.size() * sizeof(FlatKid) + e.textPool.size() +
-             e.segs.size() * sizeof(FlatSeg) + e.cells.size() * sizeof(FlatCell) + e.rowStarts.size() * sizeof(u32) +
-             96;
+  size_t b = sizeof(Entry) + e.boxes.capacity() * sizeof(FlatBox) + e.kids.capacity() * sizeof(FlatKid) +
+             e.textPool.capacity() + e.segs.capacity() * sizeof(FlatSeg) + e.cells.capacity() * sizeof(FlatCell) +
+             e.rowStarts.capacity() * sizeof(u32) + 96;
   for (const CachedMathDiag& d : e.diags) b += sizeof(CachedMathDiag) + d.msg.capacity();
+  if (b > budgetBytes_) return;
   e.bytes = b;
   if (auto it = index_.find(e.key); it != index_.end()) {
     bytes_ = bytes_ >= it->second->bytes ? bytes_ - it->second->bytes : 0;
@@ -287,10 +288,12 @@ void SessionMathCache::putEntry(Entry&& e) {
   evict();
 }
 
-MathBox* SessionMathCache::findFormula(const Key128& baseKey, const MathFont* const* chain, size_t nChain,
-                                       Arena& arena, Interner& strs, std::vector<CachedMathDiag>& diags) {
+MathBox* SessionMathCache::findFormula(const Key128& baseKey, bool display, const MathFont* const* chain,
+                                       size_t nChain, Arena& arena, Interner& strs,
+                                       std::vector<CachedMathDiag>& diags) {
+  const MathCacheMode want = display ? MathCacheMode::FormulaDisplay : MathCacheMode::FormulaInline;
   auto it = index_.find(baseKey);
-  if (it == index_.end()) {
+  if (it == index_.end() || it->second->mode != want || it->second->rootBox >= it->second->boxes.size()) {
     ++stats.misses;
     return nullptr;
   }
@@ -303,11 +306,12 @@ MathBox* SessionMathCache::findFormula(const Key128& baseKey, const MathFont* co
   return e.rootBox < nodes.size() ? nodes[e.rootBox] : nullptr;
 }
 
-void SessionMathCache::putFormula(const Key128& baseKey, const MathBox* box, const Interner& strs,
+void SessionMathCache::putFormula(const Key128& baseKey, bool display, const MathBox* box, const Interner& strs,
                                   const MathFont* const* chain, size_t nChain,
                                   const std::vector<CachedMathDiag>& diags) {
   Entry e;
   e.key = baseKey;
+  e.mode = display ? MathCacheMode::FormulaDisplay : MathCacheMode::FormulaInline;
   e.diags = diags;
   if (!serializeBox(box, strs, chain, nChain, e, e.rootBox)) return;
   putEntry(std::move(e));
@@ -320,6 +324,13 @@ bool SessionMathCache::findSegments(const Key128& baseKey, const MathFont* const
     ++stats.misses;
     return false;
   }
+  const Entry& ce = *it->second;
+  for (const FlatSeg& fs : ce.segs) {
+    if (fs.rootBox >= ce.boxes.size()) {
+      ++stats.misses;
+      return false;
+    }
+  }
   lru_.splice(lru_.begin(), lru_, it->second);
   ++stats.hits;
   const Entry& e = *it->second;
@@ -328,10 +339,7 @@ bool SessionMathCache::findSegments(const Key128& baseKey, const MathFont* const
   (void)materializeBoxes(e, chain, nChain, arena, strs, nodes);
   out.clear();
   out.reserve(e.segs.size());
-  for (const FlatSeg& fs : e.segs) {
-    if (fs.rootBox >= nodes.size()) return false;
-    out.push_back({nodes[fs.rootBox], fs.glueBefore, fs.penalty});
-  }
+  for (const FlatSeg& fs : e.segs) out.push_back({nodes[fs.rootBox], fs.glueBefore, fs.penalty});
   return true;
 }
 
@@ -358,6 +366,24 @@ bool SessionMathCache::findRows(const Key128& baseKey, const MathFont* const* ch
     ++stats.misses;
     return false;
   }
+  const Entry& ce = *it->second;
+  if (ce.rowStarts.empty()) {
+    ++stats.misses;
+    return false;
+  }
+  for (size_t r = 0; r + 1 < ce.rowStarts.size(); r++) {
+    const u32 lo = ce.rowStarts[r], hi = ce.rowStarts[r + 1];
+    if (hi < lo || hi > ce.cells.size()) {
+      ++stats.misses;
+      return false;
+    }
+    for (u32 c = lo; c < hi; c++) {
+      if (ce.cells[c].rootBox >= ce.boxes.size()) {
+        ++stats.misses;
+        return false;
+      }
+    }
+  }
   lru_.splice(lru_.begin(), lru_, it->second);
   ++stats.hits;
   const Entry& e = *it->second;
@@ -372,7 +398,6 @@ bool SessionMathCache::findRows(const Key128& baseKey, const MathFont* const* ch
     row.reserve(hi - lo);
     for (u32 c = lo; c < hi; c++) {
       const FlatCell& fc = e.cells[c];
-      if (fc.rootBox >= nodes.size()) return false;
       row.push_back({nodes[fc.rootBox], fc.lead});
     }
   }
