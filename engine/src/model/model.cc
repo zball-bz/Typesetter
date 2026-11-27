@@ -192,7 +192,7 @@ struct Inst {
       if (p.parent && !p.parent->span.empty() &&
           (sp.empty() || sp.start < p.parent->span.start || sp.end > p.parent->span.end))
         sp = p.parent->span;
-      if (rn.kind == Kind::decl_mark) {
+      if (rn.kind == Kind::decl_mark && !p.overBudget) {
         if (trackDeclMarks && declById && assignedEpoch) {
           u32 markEpoch = 0;
           for (const ArgVal& a : rn.args)
@@ -448,6 +448,7 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
   Styling cur{};
   NodeProps curProps{};
   RuleEnvId env = 0;
+  AmbientMap topAmbient;
   for (const SchedItem& s : raw.sched) {
     switch (s.op) {
       case Op::STYLE_PUSH: {
@@ -476,8 +477,11 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
           assignedEpoch[nonDeferred[posCursor++]] = ++inst.epoch;
         if (inst.budget > 0 || (!inst.limitReported && !inst.cutQueued)) {
           const PropsId curPropsId = props.idOf(curProps);
-          if (ContentNode* emitted = inst.copy(s.a, cur, env, true, curPropsId, true))
+          const StyleId curStyleId = styles.idOf(cur);
+          if (ContentNode* emitted = inst.copy(s.a, cur, env, true, curPropsId, true)) {
             root->kids.push_back(emitted);
+            if (curStyleId != 0 || curPropsId != 0) topAmbient.emplace(emitted, std::pair{curStyleId, curPropsId});
+          }
         }
         emits++;
         break;
@@ -539,7 +543,8 @@ ContentTree instantiate(const RawOps& raw, Arena& arena, Interner& strs, StyleTa
                    : Span{root->kids.front()->span.start, root->kids.back()->span.end};
   // after the root span: an unwrapped block keeps its span; its wrappers
   // take the cascade at their place (plan P3-01)
-  if (normalize(root, arena, strs, diags)) settleMade(root, cascade, props, styles, true);
+  if (normalize(root, arena, strs, diags, &reg, &topAmbient))
+    settleMade(root, cascade, props, styles, true, &topAmbient);
   return t;
 }
 

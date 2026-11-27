@@ -1458,6 +1458,7 @@ std::string Doc::referencesJson() const {
 std::string Doc::docinfoJson() const {
   std::string title;
   std::function<bool(const ContentNode*)> first = [&](const ContentNode* n) {
+    if (n->synthetic) return false;
     if (n->kind == Kind::heading) {
       excerptInto(n, strs, title, /*skipSynthetic=*/true);
       return true;

@@ -203,6 +203,7 @@ struct Mat {
     ContentNode* clonedRoot = nullptr;
     std::vector<Frame> work{{root, nullptr, 0}};
     while (!work.empty()) {
+      if (budgetExhausted()) break;
       Frame f = work.back();
       work.pop_back();
       ContentNode* c = clone1(f.src);
@@ -1043,6 +1044,7 @@ struct Mat {
     Slots ws;
     ws.each = [&](const TItem&, const Ctx&, ContentNode* container, std::vector<ContentNode*>& o) {
       for (const Instance* in : items) {
+        if (budgetExhausted()) break;
         Slots s;  // (its title content, not its excerpt: titleSlot)
         s.set("number", in->number);
         s.set("supplement", supplementText(in->supplement));
@@ -1072,8 +1074,10 @@ struct Mat {
     }
     s.dropText("title");
     std::vector<ContentNode*> nodes;
-    for (const ContentNode* k : in.titleNode->kids)
+    for (const ContentNode* k : in.titleNode->kids) {
+      if (budgetExhausted()) break;
       cloneTitle(k, dest, in.titleNode->scope, in.titleNode->env, nodes);
+    }
     s.nodes.push_back({"title", nodes});
   }
   // cloneTitle (design T3 B3): a title's content copied into a collector —
@@ -1084,7 +1088,7 @@ struct Mat {
   // raw map) and is never walked again
   void cloneTitle(const ContentNode* k, const Ctx& dest, StyleId oldParentScope, RuleEnvId env,
                   std::vector<ContentNode*>& out, int depth = 0) {
-    if (depth >= 64) return;
+    if (depth >= 64 || budgetExhausted()) return;
     if (k->synthetic || k->kind == Kind::comment || k->kind == Kind::collect || k->kind == Kind::event ||
         k->kind == Kind::entry)
       return;
@@ -1125,7 +1129,10 @@ struct Mat {
     under.style = d->style;
     {
       ScopedKind sk(kindStack, k->kind);
-      for (const ContentNode* x : k->kids) cloneTitle(x, under, k->scope, k->env, d->kids, depth + 1);
+      for (const ContentNode* x : k->kids) {
+        if (budgetExhausted()) break;
+        cloneTitle(x, under, k->scope, k->env, d->kids, depth + 1);
+      }
     }
     out.push_back(d);
   }
@@ -1156,6 +1163,7 @@ struct Mat {
     ws.each = [&](const TItem&, const Ctx& c, ContentNode* container, std::vector<ContentNode*>& o) {
       if (!container) {
         for (const Instance* in : items) {
+          if (budgetExhausted()) break;
           Slots s;
           s.set("number", in->number);
           titleSlot(*in, cc, s);
@@ -1166,6 +1174,7 @@ struct Mat {
       }
       std::vector<ContentNode*> stack{container};
       for (const Instance* in : items) {
+        if (budgetExhausted()) break;
         size_t depth = C.nestByDepth ? (size_t)(in->level - minLevel) : 0;
         while (stack.size() > depth + 1) stack.pop_back();
         while (stack.size() < depth + 1) {
@@ -1221,6 +1230,7 @@ struct Mat {
       };
       ws.each = [&](const TItem&, const Ctx&, ContentNode* container, std::vector<ContentNode*>& o) {
         for (const std::vector<const Row*>& g : groups) {
+          if (budgetExhausted()) break;
           const Row& r = *g[0];
           Slots s;
           s.set("title", r.title);
@@ -1286,6 +1296,7 @@ struct Mat {
     if (anchors) anchorsRendered.push_back(scoped);
     ws.each = [&](const TItem&, const Ctx&, ContentNode* container, std::vector<ContentNode*>& o) {
       for (const std::string& key : keys) {
+        if (budgetExhausted()) break;
         const Row* r = e.ix.row(C.table, key);
         if (!r || !r->node) continue;  // a cited key without a row
         Slots s;
@@ -1329,6 +1340,7 @@ struct Mat {
     Slots ws;
     ws.each = [&](const TItem&, const Ctx&, ContentNode* container, std::vector<ContentNode*>& o) {
       for (u32 id : items) {
+        if (budgetExhausted()) break;
         const Instance& in = e.ix.instances[id];
         // its body, walked as where it stands (its instances around it)
         std::vector<const Instance*> outer = std::move(scope);

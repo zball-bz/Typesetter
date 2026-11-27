@@ -257,10 +257,13 @@ inline bool isInlineLevel(Kind k) {
   return l == Level::Inline || l == Level::Transparent || l == Level::Trivia;
 }
 
+using AmbientMap = std::unordered_map<const ContentNode*, std::pair<StyleId, u32>>;
+
 // Normal form (plans P0-07, P2-11; normalize.cc has the rules N1–N6): run on
 // the instantiated tree — positions, fallbacks, anonymous paragraphs, model
 // checks; diagnoses block-in-inline without splitting it. Returns how many
 // nodes it made (unfolded: model/cascade.h settleMade)
-size_t normalize(ContentNode* n, Arena& arena, Interner& strs, DiagSink& diags);
+size_t normalize(ContentNode* n, Arena& arena, Interner& strs, DiagSink& diags,
+                 const Registry* reg = nullptr, AmbientMap* topAmbient = nullptr);
 
 }  // namespace tsr

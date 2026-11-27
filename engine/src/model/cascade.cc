@@ -151,8 +151,22 @@ struct ClassAccum {
     else extra.push_back(r);
   }
   void flush(Interner& strs, StrRef& target) const {
-    for (size_t i = extra.size(); i-- > 0;) target = mergeClasses(strs, target, strs.get(extra[i]));
-    for (size_t i = n; i-- > 0;) target = mergeClasses(strs, target, strs.get(buf[i]));
+    const size_t total = n + extra.size();
+    if (total == 0) return;
+    if (total == 1) {
+      target = mergeClasses(strs, target, strs.get(buf[0]));
+      return;
+    }
+    std::string joined;
+    for (size_t i = extra.size(); i-- > 0;) {
+      if (!joined.empty()) joined += ' ';
+      joined += strs.get(extra[i]);
+    }
+    for (size_t i = n; i-- > 0;) {
+      if (!joined.empty()) joined += ' ';
+      joined += strs.get(buf[i]);
+    }
+    target = mergeClasses(strs, target, joined);
   }
 };
 }  // namespace
@@ -319,7 +333,8 @@ void Cascade::fold(Styling& st, NodeProps& props, const NodeView& n, RuleEnvId e
   foldImpl(st, &props, n, env, own, base, base && hasForced_);
 }
 
-size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, StyleTable& styles, bool foldStyle) {
+size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, StyleTable& styles,
+                  bool foldStyle, const AmbientMap* topAmbient) {
   if (!root) return 0;
   size_t settled = 0;
   // (node, its parent) in preorder; `up`: the ancestors' kinds when a
@@ -338,7 +353,16 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
     ContentNode* n = a.n;
     if (depth) up.resize(a.depth);
     if (n->props == kPropsUnset) {
-      const PropsId parentProps = a.parent && a.parent->props != kPropsUnset ? a.parent->props : 0;
+      PropsId parentProps = a.parent && a.parent->props != kPropsUnset ? a.parent->props : 0;
+      StyleId parentStyle = a.parent ? a.parent->style : 0;
+      StyleId parentScope = a.parent ? a.parent->scope : 0;
+      if (a.parent == root && topAmbient) {
+        if (auto it = topAmbient->find(n); it != topAmbient->end()) {
+          parentStyle = it->second.first;
+          parentScope = it->second.first;
+          parentProps = it->second.second;
+        }
+      }
       NodeProps np = inheritProps(props.get(parentProps));
       const StyleId oldStyle = n->style;
       const StyleId oldScope = n->scope;
@@ -357,8 +381,6 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
         n->env = env;
         settled++;
       } else {
-        const StyleId parentStyle = a.parent ? a.parent->style : 0;
-        const StyleId parentScope = a.parent ? a.parent->scope : 0;
         Styling st = styles.get(parentStyle);
         const Styling& sc = styles.get(oldScope);
         const Styling& psc = styles.get(parentScope);
@@ -369,8 +391,8 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
         n->props = props.idOf(np);
         n->env = env;
         settled++;
-        // If settling this normalized wrapper changed its style (e.g., para{cont} or N4 wrapper),
-        // re-enter existing inline descendants so their computed styles reflect it.
+        // If settling this normalized/unwrapped node changed its style (e.g. para{cont} or N2 role transfer),
+        // re-enter existing content descendants so their computed styles reflect it.
         if (newStyle != oldStyle && !n->kids.empty()) {
           struct Re {
             ContentNode* c;
@@ -388,9 +410,12 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
           const u32 childBase = depth ? (u32)reUp.size() : 0;
           std::vector<Re> reWork;
           reWork.reserve(n->kids.size());
-          for (size_t k = n->kids.size(); k-- > 0;)
-            if (isInlineLevel(n->kids[k]->kind))
-              reWork.push_back({n->kids[k], newStyle, oldScope, n->props, env, childBase});
+          for (size_t k = n->kids.size(); k-- > 0;) {
+            ContentNode* kid = n->kids[k];
+            if (isInlineLevel(kid->kind) ||
+                (kid->props != kPropsUnset && !(n->kind == Kind::codeblock && slotOf(kid, cascade.interner()) == SlotId::Margin)))
+              reWork.push_back({kid, newStyle, oldScope, n->props, env, childBase});
+          }
           while (!reWork.empty()) {
             Re r = reWork.back();
             reWork.pop_back();
@@ -409,20 +434,22 @@ size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& pro
             if (depth)
               for (u16 k : reUp) cv.depth += k == (u16)c->kind;
             const bool needProps = c->props == kPropsUnset;
-            NodeProps cnp;
-            if (needProps) cnp = inheritProps(props.get(r.parentProps));
-            cascade.reenter(childSt, cv, cEnv, csc, cpsc, needProps ? &cnp : nullptr);
+            NodeProps cnp = inheritProps(props.get(r.parentProps));
+            cascade.reenter(childSt, cv, cEnv, csc, cpsc, &cnp);
             c->style = styles.idOf(childSt);
             if (needProps) {
-              c->props = props.idOf(cnp);
               c->env = cEnv;
               settled++;
             }
+            c->props = props.idOf(cnp);
             if (depth) reUp.push_back((u16)c->kind);
             const PropsId nextProps = c->props != kPropsUnset ? c->props : r.parentProps;
-            for (size_t k = c->kids.size(); k-- > 0;)
-              if (isInlineLevel(c->kids[k]->kind))
-                reWork.push_back({c->kids[k], c->style, cOldScope, nextProps, cEnv, r.upDepth + 1});
+            for (size_t k = c->kids.size(); k-- > 0;) {
+              ContentNode* gk = c->kids[k];
+              if (isInlineLevel(gk->kind) ||
+                  (gk->props != kPropsUnset && !(c->kind == Kind::codeblock && slotOf(gk, cascade.interner()) == SlotId::Margin)))
+                reWork.push_back({gk, c->style, cOldScope, nextProps, cEnv, r.upDepth + 1});
+            }
           }
         }
       }
@@ -503,7 +530,7 @@ void Cascade::reenter(Styling& st, const NodeView& n, RuleEnvId env, const Styli
     st.sizePx = parent.sizePx;
     st.sizeMul = b.sizeMul > 0.0f ? parent.sizeMul * (a.sizeMul / b.sizeMul) : a.sizeMul;
   }
-  applyForced(st, nullptr, n, &parent);
+  applyForced(st, props, n, &parent);
 }
 
 // ---- rules in JSON ------------------------------------------------------------

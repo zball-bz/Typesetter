@@ -81,6 +81,7 @@ class Cascade {
     std::reverse(out.begin(), out.end());
   }
   bool usesDepth() const { return depthRules_; }
+  const Interner& interner() const { return strs_; }
 
   // what the fold reads of a node
   struct NodeView {
@@ -148,7 +149,7 @@ constexpr u32 kPropsUnset = ~0u;
 // rules declared before the site are in force)
 constexpr u32 kEnvUnset = ~0u;
 size_t settleMade(ContentNode* root, const Cascade& cascade, NodePropsTable& props, StyleTable& styles,
-                  bool foldStyle = false);
+                  bool foldStyle = false, const AmbientMap* topAmbient = nullptr);
 
 // a host setting's value as patch text: the defaults name some
 // ({"setting": "code.scale", "unit": "em"} → "0.85em"); false: no such

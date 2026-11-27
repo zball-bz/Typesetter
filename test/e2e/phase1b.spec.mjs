@@ -201,12 +201,13 @@ test.describe('Phase 1B Node Runtime & Security Tests', () => {
     void badDepthBody;
   });
 
-  test('OpBuf growable buffer parity with long unicode strings', () => {
+  test('OpBuf growable buffer parity with long unicode strings', async () => {
+    const { KIND } = await import('../../runtime/src/shared/ops.gen.mjs');
     const ob = new OpBuf();
     const longText = '你好世界🚀'.repeat(400);
     const t = ob.makeText(longText);
-    const n = ob.makeNode(2 /* heading */, { label: 'sec-1', level: 2, scale: 1.5, ext: 'not-object' }, [t]);
-    const nArrExt = ob.makeNode(0 /* para */, { ext: ['ignored'] }, [ob.makeText('ok')]);
+    const n = ob.makeNode(KIND.heading, { label: 'sec-1', level: 2, ext: 'not-object' }, [t]);
+    const nPara = ob.makeNode(KIND.para, { ext: ['ignored'] }, [ob.makeText('ok')]);
     ob.span(t, 0, Buffer.byteLength(longText));
     ob.diag(1, 'w-code', 'neg span msg', -5, -1);
     ob.setting(1, undefined, -10, -2);
@@ -219,13 +220,26 @@ test.describe('Phase 1B Node Runtime & Security Tests', () => {
     vob.vint(Number.MAX_SAFE_INTEGER);
     expect(vob.len).toBe(8);
     ob.emitNode(n);
-    ob.emitNode(nArrExt);
+    ob.emitNode(nPara);
     const bytes = ob.finalize();
     expect(bytes[0]).toBe(0x54);
     expect(bytes[1]).toBe(0x53);
     expect(bytes[2]).toBe(0x4f);
     expect(bytes[3]).toBe(0x50);
     expect(Buffer.from(bytes).toString('utf8')).toContain('你好世界🚀');
+    const dir = mkdtempSync(join(tmpdir(), 'tsr-opbuf-'));
+    try {
+      const opsFile = join(dir, 'test.ops');
+      const docFile = join(dir, 'doc.tsm');
+      writeFileSync(opsFile, bytes);
+      writeFileSync(docFile, 'x\n');
+      const sem = execFileSync(tsrc, ['--stage=semantic', `--ops=${opsFile}`, docFile], { encoding: 'utf8' });
+      expect(sem).toContain('你好世界🚀');
+      expect(sem).toContain('<h2');
+      expect(sem).toContain('<p');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('ResourceLocator hardening, hyph failure eviction & htmlBoxProvider batching', async () => {

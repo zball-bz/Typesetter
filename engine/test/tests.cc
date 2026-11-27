@@ -4856,15 +4856,40 @@ static void unitPhase2A() {
       Doc doc;
       doc.registryBase =
           R"({"counters":{"heading":{"shape":"by-level","depth":6}},"unresolved":[{"term":"unresolved"}],"unnumbered":[{"slot":"label"}],"classes":{"heading":{"select":[{"node":"heading"}],"counter":"heading","numbering":"always","title":"text","sites":[{"where":"prepend","template":[{"slot":"number"}," "]}]},"callout":{"select":[{"role":"callout"}],"display":true}},"collectors":{}})";
-      doc.configure(R"({"doc":{"lang":"en"}})");
+      doc.configure(R"({"doc":{"lang":"fr"}})");
       CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
       CHECK(hasDiag(doc.diags, "decl-invalid", "lang"));
-      CHECK(doc.cfg.lang == "en");
+      CHECK(doc.cfg.lang == "fr" && doc.langSource == "host");  // invalid $.doc(lang) leaves host lang intact
+      {
+        OpBuilder2A B2;
+        B2.decl(declType("doc"), 0, 5, {Arg::S(ArgK::name, "doc"), Arg::ExtS("lang", "fr")});
+        B2.emit(B2.node(Kind::para, {}, {B2.text("Bonjour le monde")}));
+        std::string ops2 = B2.finish();
+        Doc d2;
+        d2.configure(R"({"doc":{"lang":"en"}})");
+        CHECK(d2.ingest((const u8*)ops2.data(), ops2.size()) && typesetWithMock(d2));
+        CHECK(d2.cfg.lang == "fr");
+        d2.setWidth(240.0);
+        CHECK(d2.cfg.lang == "fr" && d2.langSource == "document");
+      }
+      // Synthetic heading before authored heading skips synthetic subtree for docinfoJson title
+      {
+        OpBuilder2A Bs;
+        Bs.emit(Bs.node(Kind::group, {Arg::S(ArgK::role, "note")}, {Bs.node(Kind::para, {}, {Bs.text("Before")})}));
+        Bs.emit(Bs.node(Kind::heading, {Arg::N(ArgK::level, 1.0)}, {Bs.text("RealTitle")}));
+        std::string opsS = Bs.finish();
+        Doc ds;
+        ds.registryBase =
+            R"({"counters":{"heading":{"shape":"by-level","depth":6}},"unresolved":[{"term":"unresolved"}],"unnumbered":[{"slot":"label"}],"classes":{"heading":{"select":[{"node":"heading"}],"counter":"heading","numbering":"always","title":"text"},"synwrap":{"select":[{"role":"note"}],"sites":[{"where":"prepend","template":[{"node":"heading","args":{"level":2},"kids":["SynthHead"]}]}]}},"collectors":{}})";
+        CHECK(ds.ingest((const u8*)opsS.data(), opsS.size()) && typesetWithMock(ds));
+        const std::string infoS = ds.docinfoJson();
+        CHECK(infoS.find("\"title\":\"RealTitle\"") != std::string::npos);
+      }
       Doc forked;
       CHECK(doc.forkInto(forked, "{}") && typesetWithMock(forked));
       CHECK(forked.registry->classNamed("callout") != 0);
       forked.setWidth(240.0);
-      CHECK(forked.cfg.lang == "en" && forked.langSource == doc.langSource);
+      CHECK(forked.cfg.lang == "fr" && forked.langSource == doc.langSource);
       // Synthetic heading number prefix is skipped in docinfoJson title
       const std::string info = doc.docinfoJson();
       CHECK(info.find("\"title\":\"DocTitle\"") != std::string::npos);
@@ -4924,6 +4949,67 @@ static void unitPhase2A() {
       const ContentNode* qn = doc.tree.root->kids[3];
       CHECK(qn->kind == Kind::quote && qn->kids.size() == 1 && qn->kids[0]->kind == Kind::para);
       CHECK(qn->kids[0]->span.start == 10 && qn->kids[0]->span.end == 60);
+    }
+
+    // 7.8b: N2 role rule re-fold, N3+N4 inline label retention, splitPara parity, decl_mark inst-limit
+    {
+      {
+        OpBuilder2A B;
+        u64 roleRule = B.node(Kind::styled, {Arg::S(ArgK::matchRole, "callout"), Arg::S(ArgK::color, "#00aa00")}, {});
+        B.stylePush(roleRule);
+        // N2: para{role: "callout"} unwrapping onto group must apply roleRule & callout class
+        B.emit(B.node(Kind::para, {Arg::S(ArgK::role, "callout")},
+                      {B.node(Kind::group, {}, {B.node(Kind::para, {}, {B.text("Callout")})})}));
+        B.stylePop(0);
+        // N3+N4: para{label: "mix1"}[seq[text("lead"), rule]] must keep label on leading para
+        B.emit(B.node(Kind::para, {Arg::S(ArgK::label, "mix1")},
+                      {B.node(Kind::seq, {}, {B.text("lead"), B.node(Kind::rule, {}, {})})}));
+        // splitPara under scheduled 2em + para 0.9em + forced par.align: center + role rule
+        B.stylePush(B.node(Kind::styled, {Arg::S(ArgK::size, "2em")}, {}));
+        B.stylePush(B.node(Kind::styled, {Arg::S(ArgK::matchKind, "para"), Arg::S(ArgK::size, "0.9em")}, {}));
+        B.stylePush(roleRule);
+        B.emit(B.node(Kind::para, {Arg::S(ArgK::role, "callout")},
+                      {B.text("First "), B.node(Kind::rule, {}, {}), B.text("Second")}));
+        B.stylePop(0);
+        std::string ops = B.finish();
+        Doc doc;
+        doc.registryBase =
+            R"({"counters":{},"unresolved":[{"term":"unresolved"}],"unnumbered":[{"slot":"label"}],"classes":{"callout":{"select":[{"role":"callout"}],"display":true}},"collectors":{}})";
+        doc.configure(R"({"style":{"rules":[{"select":{"kind":"para"},"patch":{"parAlign":"center"},"force":true}]}})");
+        CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+        // N2 unwrapped group has callout class & green color on its inner text
+        const ContentNode* g = doc.tree.root->kids[0];
+        CHECK(g->kind == Kind::group && g->cls != 0);
+        CHECK(doc.strs.get(doc.styles.get(g->kids[0]->style).color) == "#00aa00");
+        // N3+N4 label stays on leading para
+        const ContentNode* mixPara = doc.tree.root->kids[1];
+        CHECK(mixPara->kind == Kind::para && doc.strs.get(attrStr(mixPara, ArgK::label)) == "mix1");
+        CHECK(doc.tree.root->kids[2]->kind == Kind::rule);
+        // splitPara continuation: 2 * 0.9 = 1.8em, color #00aa00, forced parAlign Center
+        const ContentNode* p1 = doc.tree.root->kids[3];
+        const ContentNode* p2 = doc.tree.root->kids[5];
+        CHECK(p1->kind == Kind::para && p2->kind == Kind::para);
+        CHECK(std::abs(doc.styles.get(p1->style).sizeMul - 1.8f) < 1e-4f);
+        CHECK(std::abs(doc.styles.get(p2->style).sizeMul - 1.8f) < 1e-4f);
+        CHECK(doc.strs.get(doc.styles.get(p2->style).color) == "#00aa00");
+        CHECK(doc.nodeProps.get(p1->props).parAlign == PARALIGN_CENTER);
+        CHECK(doc.nodeProps.get(p2->props).parAlign == PARALIGN_CENTER);
+      }
+
+      // decl_mark cannot swallow inst-limit cutoff
+      {
+        OpBuilder2A B;
+        // Build a DAG exponential tree exceeding kInstMinBudget where a trailing child is decl_mark
+        u64 leaf = B.text("x");
+        u64 pair = B.node(Kind::seq, {}, {leaf, leaf});
+        for (int i = 0; i < 19; i++) pair = B.node(Kind::seq, {}, {pair, pair});
+        B.emit(B.node(Kind::para, {}, {pair, B.node(Kind::decl_mark, {Arg::N(ArgK::epoch, 1.0)}, {})}));
+        B.emit(B.node(Kind::para, {}, {B.text("AfterCutoff")}));
+        std::string ops = B.finish();
+        Doc doc;
+        CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+        CHECK(hasDiag(doc.diags, "inst-limit"));
+      }
     }
 
     // 7.9: softbreak per-line Margin isolation

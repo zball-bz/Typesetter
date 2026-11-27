@@ -38,6 +38,8 @@
 // slot's model.
 #include "model.h"
 
+#include "../elements/registry.h"
+
 #include <unordered_map>
 
 namespace tsr {
@@ -90,6 +92,8 @@ struct Norm {
   Arena& arena;
   Interner& strs;
   DiagSink& diags;
+  const Registry* reg = nullptr;
+  AmbientMap* topAmbient = nullptr;
   std::unordered_map<const ContentNode*, Level> effCache = {};
 
   // cached effective level: Transparent kinds take their kids' (block if any)
@@ -176,20 +180,60 @@ struct Norm {
     return any ? sp : fallback;
   }
 
-  void transferFirstAttrs(const ContentNode* p, ContentNode* blk) {
+  void propagateAmbient(const ContentNode* from, ContentNode* to) {
+    if (!topAmbient || topAmbient->empty() || from == to) return;
+    if (auto it = topAmbient->find(from); it != topAmbient->end() && !topAmbient->count(to))
+      topAmbient->emplace(to, it->second);
+  }
+
+  bool hasInlineContent(const ContentNode* s, int depth = 0) {
+    if (depth >= 256) return false;
+    if (s->kind == Kind::seq) {
+      for (const ContentNode* c : s->kids)
+        if (hasInlineContent(c, depth + 1)) return true;
+      return false;
+    }
+    const Level l = effLevel(s);
+    return l == Level::Inline && !emptyContent(s, strs) &&
+           (s->kind != Kind::text || !blankText(strs.get(s->str)));
+  }
+
+  void transferFirstAttrs(const ContentNode* p, ContentNode* blk, ClassId insideCls) {
+    bool dirtyClass = false;
     for (const ArgVal& a : p->args) {
-      if (a.key == ArgK::label || a.key == ArgK::role) {
-        if (!attr(blk, a.key)) blk->args.push_back(a);
+      if (a.key == ArgK::label) {
+        if (!attr(blk, ArgK::label)) blk->args.push_back(a);
+      } else if (a.key == ArgK::role) {
+        if (!attr(blk, ArgK::role)) {
+          blk->args.push_back(a);
+          dirtyClass = true;
+        }
       } else if (a.key == ArgK::class_ && a.tag == ArgTag::Str) {
         ArgVal* curCls = nullptr;
         for (ArgVal& b : blk->args)
           if (b.key == ArgK::class_) { curCls = &b; break; }
-        if (!curCls) blk->args.push_back(a);
-        else if (curCls->tag == ArgTag::Str)
-          curCls->ref = mergeClasses(strs, curCls->ref, strs.get(a.ref));
+        if (!curCls) {
+          blk->args.push_back(a);
+          dirtyClass = true;
+        } else if (curCls->tag == ArgTag::Str) {
+          StrRef next = mergeClasses(strs, curCls->ref, strs.get(a.ref));
+          if (next != curCls->ref) {
+            curCls->ref = next;
+            dirtyClass = true;
+          }
+        }
       } else if (a.key == ArgK::ext) {
-        if (!extAttr(blk, a.name)) blk->args.push_back(a);
+        if (!extAttr(blk, a.name)) {
+          blk->args.push_back(a);
+          dirtyClass = true;
+        }
       }
+    }
+    propagateAmbient(p, blk);
+    if (dirtyClass) {
+      if (reg) blk->cls = reg->classify(blk, insideCls, strs);
+      blk->props = ~0u;  // kPropsUnset: settleMade re-folds style & props with transferred role/class
+      made++;
     }
   }
 
@@ -207,7 +251,7 @@ struct Norm {
   // paragraph itself (its label, its props), the runs after a block its
   // continuations (cont: no indent, no space before); a run of only empty
   // text is no paragraph. false: no block in it
-  bool splitPara(ContentNode* p, std::vector<ContentNode*>& out) {
+  bool splitPara(ContentNode* p, std::vector<ContentNode*>& out, ClassId insideCls) {
     bool any = false;
     for (const ContentNode* k : p->kids) any = any || (effLevel(k) == Level::Block && !part(k, p));
     if (!any) return false;
@@ -232,6 +276,10 @@ struct Norm {
           q->props = ~0u;
           q->declEpoch = p->declEpoch;
           q->args.push_back({ArgK::cont, ArgTag::Bool, 1, 0});
+          for (const ArgVal& a : p->args)
+            if (a.key == ArgK::role || a.key == ArgK::class_) q->args.push_back(a);
+          if (reg) q->cls = reg->classify(q, insideCls, strs);
+          propagateAmbient(p, q);
         }
         q->kids = run;
         out.push_back(q);
@@ -248,7 +296,7 @@ struct Norm {
       if (effLevel(k) == Level::Block && !part(k, p)) {
         flush();
         if (!firstSent && levelOf(k->kind) != Level::Trivia) {
-          transferFirstAttrs(p, k);
+          transferFirstAttrs(p, k, insideCls);
           firstSent = true;
         }
         out.push_back(k);
@@ -278,6 +326,7 @@ struct Norm {
         e->scope = p->scope;
         e->env = p->env;
         e->declEpoch = p->declEpoch;
+        propagateAmbient(p, e);
         e->kids.assign(out.begin() + (long)i, out.begin() + (long)j);
         out.erase(out.begin() + (long)i, out.begin() + (long)j);
         out.insert(out.begin() + (long)i, e);
@@ -288,7 +337,8 @@ struct Norm {
   // a part of its parent: a child in a slot the parent takes
   bool part(const ContentNode* k, const ContentNode* parent) const { return slotOn(slotOf(k, strs), parent->kind); }
 
-  void processChild(ContentNode* cur, Pos kp, ContentNode* k, std::vector<ContentNode*>& out, int depth = 0) {
+  void processChild(ContentNode* cur, Pos kp, ClassId insideCls, ContentNode* k, std::vector<ContentNode*>& out,
+                    int depth = 0) {
     if (part(k, cur)) {
       out.push_back(k);
       return;
@@ -298,15 +348,16 @@ struct Norm {
       // N3: a sequence of blocks takes its place among its siblings; a
       // paragraph that is only such a sequence is those blocks
       if (blockSeq(k)) {
-        for (ContentNode* c : k->kids) processChild(cur, kp, c, out, depth + 1);
+        for (ContentNode* c : k->kids) processChild(cur, kp, insideCls, c, out, depth + 1);
         return;
       }
-      if (k->kind == Kind::para && k->kids.size() == 1 && blockSeq(k->kids[0])) {
+      if (k->kind == Kind::para && k->kids.size() == 1 && blockSeq(k->kids[0]) &&
+          (kp != Pos::Blocks || !hasInlineContent(k->kids[0]))) {
         const size_t before = out.size();
-        for (ContentNode* c : k->kids[0]->kids) processChild(cur, kp, c, out, depth + 1);
+        for (ContentNode* c : k->kids[0]->kids) processChild(cur, kp, insideCls, c, out, depth + 1);
         for (size_t i = before; i < out.size(); i++) {
           if (levelOf(out[i]->kind) != Level::Trivia) {
-            transferFirstAttrs(k, out[i]);
+            transferFirstAttrs(k, out[i], insideCls);
             break;
           }
         }
@@ -315,33 +366,40 @@ struct Norm {
     }
     if (k->kind == Kind::para && k->kids.size() == 1 && !isInlineLevel(k->kids[0]->kind) &&
         k->kids[0]->kind != Kind::para) {
-      transferFirstAttrs(k, k->kids[0]);
+      transferFirstAttrs(k, k->kids[0], insideCls);
       k = k->kids[0];  // N2
     }
-    if (kp == Pos::Blocks && k->kind == Kind::para && splitPara(k, out)) return;  // N5
+    if (kp == Pos::Blocks && k->kind == Kind::para && splitPara(k, out, insideCls)) return;  // N5
     out.push_back(k);
   }
 
-  void kids(ContentNode* cur, Pos pos, std::vector<std::pair<ContentNode*, Pos>>& work) {
+  struct Work {
+    ContentNode* node;
+    Pos pos;
+    ClassId inside;
+  };
+
+  void kids(ContentNode* cur, Pos pos, ClassId insideCls, std::vector<Work>& work) {
     const Pos kp = kidsPos(cur, pos);
+    const ClassId childInside = cur->cls ? cur->cls : insideCls;
     if (kp == Pos::Opaque) {
       for (ContentNode* k : cur->kids) {
         if (!part(k, cur)) continue;
         const SlotId sl = slotOf(k, strs);
         if (sl == SlotId::Margin) {
-          for (ContentNode* mk : k->kids) work.push_back({mk, Pos::Inline});
+          for (ContentNode* mk : k->kids) work.push_back({mk, Pos::Inline, childInside});
         } else {
           const Pos sp = posOf(kKinds[(u16)k->kind].body == Body::Position ? kSlots[(u8)sl].model
                                                                            : kKinds[(u16)k->kind].body,
                                kp);
-          if (sp != Pos::Opaque) work.push_back({k, sp == Pos::Blocks ? Pos::Blocks : Pos::Inline});
+          if (sp != Pos::Opaque) work.push_back({k, sp == Pos::Blocks ? Pos::Blocks : Pos::Inline, childInside});
         }
       }
       return;
     }
     std::vector<ContentNode*> kids;
     kids.reserve(cur->kids.size());
-    for (ContentNode* k : cur->kids) processChild(cur, kp, k, kids);
+    for (ContentNode* k : cur->kids) processChild(cur, kp, childInside, k, kids);
     // (plan P3-34) between a checked model's parts, blanks are no text:
     // #list[#item[a] #item[b]]
     if (checked(cur->kind))
@@ -386,6 +444,12 @@ struct Norm {
         ContentNode* p = mk(Kind::para, cur->span);
         p->style = cur->style;
         p->scope = cur->scope;
+        if (topAmbient) {
+          if (auto it = topAmbient->find(kids[i]); it != topAmbient->end()) {
+            p->style = p->scope = it->second.first;
+            topAmbient->emplace(p, it->second);
+          }
+        }
         p->env = cur->env;
         p->declEpoch = cur->declEpoch;
         p->kids.assign(kids.begin() + (long)i, kids.begin() + (long)j);
@@ -414,22 +478,23 @@ struct Norm {
       if (part(k, cur)) {  // a part's kids sit at its slot's model
         const Pos sp = posOf(kKinds[(u16)k->kind].body == Body::Position ? kSlots[(u8)slotOf(k, strs)].model
                                                                          : kKinds[(u16)k->kind].body, kp);
-        if (sp != Pos::Opaque) work.push_back({k, sp == Pos::Blocks ? Pos::Blocks : Pos::Inline});
+        if (sp != Pos::Opaque) work.push_back({k, sp == Pos::Blocks ? Pos::Blocks : Pos::Inline, childInside});
         continue;
       }
-      work.push_back({k, kp});
+      work.push_back({k, kp, childInside});
     }
   }
 };
 }  // namespace
 
-size_t normalize(ContentNode* n, Arena& arena, Interner& strs, DiagSink& diags) {
-  Norm N{arena, strs, diags};
-  std::vector<std::pair<ContentNode*, Pos>> work{{n, Pos::Blocks}};
+size_t normalize(ContentNode* n, Arena& arena, Interner& strs, DiagSink& diags,
+                 const Registry* reg, AmbientMap* topAmbient) {
+  Norm N{arena, strs, diags, reg, topAmbient};
+  std::vector<Norm::Work> work{{n, Pos::Blocks, 0}};
   while (!work.empty()) {
-    auto [cur, pos] = work.back();
+    auto [cur, pos, inside] = work.back();
     work.pop_back();
-    N.kids(cur, pos, work);
+    N.kids(cur, pos, inside, work);
   }
   return N.made;
 }
