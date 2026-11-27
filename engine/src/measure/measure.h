@@ -47,19 +47,29 @@ class MetricStore {
     if (!px) std::abort();  // precondition: hasWord
     return {suCeilPx(*px) + epsilon_, *px};
   }
-  void setEpsilon(Su eps) { epsilon_ = eps; }
+  void setEpsilon(Su eps) {
+    if (eps != epsilon_) {
+      epsilon_ = eps;
+      ++metricGen_;
+    }
+  }
+  u64 metricGen() const { return metricGen_; }
   // host metrics are clamped to a finite, representable range (plan P0-11):
   // NaN or 1e300 would overflow the su conversion
   static double hostPx(double px) { return std::isfinite(px) ? std::clamp(px, 0.0, 1e6) : 0.0; }
   void provideWord(StrRef s, FaceId f, double px) {
     px = hostPx(px);
     if (double* w = const_cast<double*>(findLocal(s, f))) {
-      *w = px;
+      if (*w != px) {
+        *w = px;
+        ++metricGen_;
+      }
       return;
     }
     if (s >= head_.size()) head_.resize((size_t)s + 1, 0);
     slots_.push_back({f, head_[s], px});
     head_[s] = (u32)slots_.size();
+    ++metricGen_;
   }
   bool hasFaceVmet(FaceId f) const {
     if (f < vmets_.size() && vmets_[f].have) return true;
@@ -72,7 +82,11 @@ class MetricStore {
   const VMet& vmet(StyleId st) const { return vmets_[faceOf(st)]; }
   void provideVmet(FaceId f, double ascentPx, double descentPx) {
     if (vmets_.size() <= f) vmets_.resize(f + 1);
-    vmets_[f] = {suRoundPx(hostPx(ascentPx)), suRoundPx(hostPx(descentPx)), true};
+    const Su a = suRoundPx(hostPx(ascentPx)), d = suRoundPx(hostPx(descentPx));
+    if (!vmets_[f].have || vmets_[f].ascent != a || vmets_[f].descent != d) {
+      vmets_[f] = {a, d, true};
+      ++metricGen_;
+    }
   }
   // (plan P5-01; D-M03) a face's reference ink (fontInk): kept like vmet
   bool hasFaceInk(FaceId f) const {
@@ -86,13 +100,18 @@ class MetricStore {
   const VMet& ink(StyleId st) const { return inks_[faceOf(st)]; }
   void provideInk(FaceId f, double ascentPx, double descentPx) {
     if (inks_.size() <= f) inks_.resize(f + 1);
-    inks_[f] = {suRoundPx(hostPx(ascentPx)), suRoundPx(hostPx(descentPx)), true};
+    const Su a = suRoundPx(hostPx(ascentPx)), d = suRoundPx(hostPx(descentPx));
+    if (!inks_[f].have || inks_[f].ascent != a || inks_[f].descent != d) {
+      inks_[f] = {a, d, true};
+      ++metricGen_;
+    }
   }
   void invalidate() {
     head_.clear();
     slots_.clear();
     vmets_.clear();
     inks_.clear();
+    ++metricGen_;
   }
 
  private:
@@ -124,6 +143,7 @@ class MetricStore {
   std::vector<Slot> slots_;
   std::vector<VMet> vmets_, inks_;
   Su epsilon_ = 1;
+  u64 metricGen_ = 0;
 };
 
 struct MeasureItem {

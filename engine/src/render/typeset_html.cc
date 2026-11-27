@@ -241,8 +241,8 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
     t.open();
   }
   anchor2();
-  if (n.marker) {
-    const Styling& mst = styles.get(n.markerStyle);
+  auto emitMarker = [&](StrRef mRef, StyleId mStyle, double gapPx) {
+    const Styling& mst = styles.get(mStyle);
     RunClasses rc(mst, strs, "tsr-marker");
     if (css) css->internRun(mst, basePx, 0.0f, false, false, strs, rc.buf);
     Tag t(out, "span");
@@ -250,13 +250,17 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
     t.attrSafe("data-syn", "marker");
     if (css) {
       if (mst.lang) t.attr("lang", strs.get(mst.lang));
+      if (const char* dr = dirName(mst.dir)) t.attrSafe("dir", dr);
     } else {
       runCss(t, mst, basePx, strs);
     }
+    if (gapPx > 0) t.px("margin-right", gapPx);
     t.open();
-    escapeHtml(out, strs.get(n.marker));
+    escapeHtml(out, strs.get(mRef));
     out += "</span>";
-  }
+  };
+  if (n.marker) emitMarker(n.marker, n.markerStyle, 0.0);
+  if (n.marker2) emitMarker(n.marker2, n.marker2Style, n.marker2GapPx);
   for (u32 ri = n.runBegin; ri < n.runEnd; ri++) {
     const DLRun& d = blk.runs[ri];
     switch (d.k) {
@@ -319,6 +323,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
         if (d.syn) t.attrSafe("data-syn", d.syn);
         if (css) {
           if (cst.lang) t.attr("lang", strs.get(cst.lang));
+          if (const char* dr = dirName(cst.dir)) t.attrSafe("dir", dr);
         } else {
           runCss(t, cst, basePx, strs);
         }
@@ -366,6 +371,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       }
       if (css) {
         if (sty.lang) t.attr("lang", strs.get(sty.lang));
+        if (const char* dr = dirName(sty.dir)) t.attrSafe("dir", dr);
       } else {
         runCss(t, sty, basePx, strs);
         if (d.lh > 0) {  // (plan P3-19) a user family's content height
@@ -414,6 +420,7 @@ void writeRoot(std::string& out, const char* cls, const DLRoot& r) {
   Tag t(out, "div");
   t.attrSafe("class", cls);
   t.attr("lang", r.lang);
+  if (!r.dir.empty()) t.attrSafe("dir", r.dir);
   if (r.tokens)
     for (const auto& [k, v] : *r.tokens) t.declEsc(k, v);
   t.declEsc("--tsr-font-body", r.fontBody);
@@ -431,6 +438,7 @@ void writeBlockOpen(std::string& out, const DLBlock& b, bool positional) {
   Tag t(out, "div");
   t.attrSafe("class", "tsr-para");
   if (!b.role.empty()) t.attr("data-role", b.role);  // (plan P3-23; D-R02) the theme's hook
+  if (const char* dr = dirName(b.dir)) t.attrSafe("dir", dr);
   if (positional) {
     t.num("data-pid", b.pid);
     t.num("data-s0", b.srcBase);

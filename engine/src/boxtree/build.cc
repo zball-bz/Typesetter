@@ -700,6 +700,7 @@ BoxTree buildBoxTree(const ContentTree& tree, Interner& strs, StyleTable& styles
   for (const ContentNode* child : tree.root->kids) {
     TopTree t;
     t.pid = pid++;
+    t.dir = styles.get(child->style).dir;
     if (const StrRef role = attrStr(child, ArgK::role))
       if (const HtmlShape* sh = reg.shapeOf(child, strs); sh && sh->dataRole) t.role = role;
     std::vector<LeafSource> src;

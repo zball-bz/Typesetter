@@ -1,0 +1,287 @@
+inline pid=0 "bold(underline(x))"
+hbox Ord w=563 asc=503 desc=217
+  hbox Ord w=563 asc=503 desc=217
+    hbox Ord w=563 asc=503 desc=217
+      hbox Ord w=563 asc=503 desc=12
+        glyph "𝐱" Ord w=563 asc=503 desc=12 px=16
+      rule w=563 h=41 @(0,-176)
+inline pid=0 "bold(overline(y))"
+hbox Ord w=686 asc=708 desc=238
+  hbox Ord w=686 asc=708 desc=238
+    hbox Ord w=686 asc=708 desc=238
+      hbox Ord w=686 asc=503 desc=238
+        glyph "𝐲" Ord w=686 asc=503 desc=238 px=16
+      rule w=686 h=41 @(0,626)
+inline pid=0 "bold(quad()) a"
+hbox Ord w=1648 asc=477 desc=12
+  hbox Ord w=1024 asc=0 desc=0
+    glue w=1024
+  glyph "a" Ord w=624 asc=477 desc=12 px=16 @(1024,0)
+inline pid=0 "bold(thin()) b"
+hbox Ord w=773 asc=700 desc=10
+  hbox Ord w=171 asc=0 desc=0
+    glue w=171
+  glyph "b" Ord w=602 asc=700 desc=10 px=16 @(171,0)
+inline pid=0 "bold(inline(frac(a, b)))"
+hbox Ord w=686 asc=760 desc=363
+  hbox Ord w=686 asc=760 desc=363
+    hbox Ord w=686 asc=760 desc=363
+      hbox Ord w=686 asc=760 desc=363
+        hbox Ord w=476 asc=357 desc=11 @(105,403)
+          glyph "𝐚" Ord w=476 asc=357 desc=11 px=11.2
+        rule w=482 h=41 @(102,236)
+        hbox Ord w=482 asc=505 desc=10 @(102,-353)
+          glyph "𝐛" Ord w=482 asc=505 desc=10 px=11.2
+inline pid=0 "bold(smash(x^2)) + 1"
+hbox Ord w=2009 asc=600 desc=76
+  hbox Ord w=1008 asc=0 desc=0
+    hbox Ord w=1008 asc=0 desc=0
+      hbox Ord w=1008 asc=974 desc=12
+        hbox Ord w=1008 asc=974 desc=12
+          glyph "𝐱" Ord w=563 asc=503 desc=12 px=16
+          hbox Ord w=394 asc=513 desc=0 @(563,461)
+            glyph "𝟐" Ord w=394 asc=513 desc=-4 px=11.2
+  glue w=228 @(1008,0)
+  glyph "+" Bin w=773 asc=600 desc=76 px=16 @(1236,0)
+inline pid=0 ""
+hbox Ord w=511 asc=727 desc=7
+  glyph "1" Ord w=511 asc=727 desc=7 px=16
+inline pid=0 "bold(hphantom(x y)) + z"
+hbox Ord w=2250 asc=600 desc=76
+  hbox Ord w=1249 asc=0 desc=0
+    hbox Ord w=1249 asc=0 desc=0
+  glue w=228 @(1249,0)
+  glyph "+" Bin w=773 asc=600 desc=76 px=16 @(1477,0)
+inline pid=0 ""
+hbox Ord w=481 asc=473 desc=28
+  glyph "z" Ord w=481 asc=473 desc=28 px=16
+inline pid=0 "bold(Big(|)) x big()) + 1"
+hbox Ord w=2300 asc=1178 desc=666
+  hbox Ord w=256 asc=1178 desc=666
+    hbox Ord w=256 asc=1178 desc=666
+      glyph "" Ord w=256 asc=1178 desc=666 px=16
+  glyph "x" Ord w=539 asc=475 desc=12 px=16 @(256,0)
+  hbox Ord w=504 asc=1178 desc=666 @(795,0)
+    glyph "" Ord w=504 asc=1178 desc=666 px=16
+  glue w=228 @(1299,0)
+  glyph "+" Bin w=773 asc=600 desc=76 px=16 @(1527,0)
+inline pid=0 ""
+hbox Ord w=511 asc=727 desc=7
+  glyph "1" Ord w=511 asc=727 desc=7 px=16
+display pid=1
+hbox Ord w=8927 asc=1485 desc=973
+  hbox Ord w=8927 asc=1485 desc=973
+    hbox Ord w=8927 asc=1485 desc=973
+      hbox Ord w=8927 asc=1485 desc=973
+        hbox Open w=568 asc=1485 desc=973
+          glyph "" Open w=568 asc=1485 desc=973 px=16
+        hbox Ord w=8236 asc=1484 desc=972 @(568,0)
+          hbox Ord w=563 asc=503 desc=12 @(0,614)
+            glyph "𝐱" Ord w=563 asc=503 desc=12 px=16
+          hbox Ord w=3329 asc=733 desc=153 @(2830,614)
+            hbox Ord w=816 asc=703 desc=13
+              glyph "𝐢" Ord w=376 asc=703 desc=13 px=16
+              glyph "𝐟" Ord w=440 asc=702 desc=10 px=16 @(376,0)
+            glyph "𝐱" Ord w=563 asc=503 desc=12 px=16 @(816,0)
+            glue w=284 @(1379,0)
+            glyph "≥" Rel w=819 asc=665 desc=153 px=16 @(1663,0)
+            glue w=284 @(2482,0)
+            hbox Ord w=563 asc=733 desc=15 @(2766,0)
+              glyph "𝟎" Ord w=563 asc=733 desc=15 px=16
+          hbox Ord w=1806 asc=504 desc=238 @(0,-614)
+            glyph "𝐱" Ord w=563 asc=503 desc=12 px=16
+            glyph "𝐲" Ord w=686 asc=503 desc=238 px=16 @(563,0)
+            glyph "𝐳" Ord w=557 asc=504 desc=14 px=16 @(1249,0)
+          hbox Ord w=5406 asc=713 desc=16 @(2830,-614)
+            hbox Ord w=5406 asc=713 desc=16
+              glyph "𝐨" Ord w=688 asc=498 desc=11 px=16
+              glyph "𝐭" Ord w=447 asc=639 desc=11 px=16 @(688,0)
+              glyph "𝐡" Ord w=680 asc=713 desc=8 px=16 @(1135,0)
+              glyph "𝐞" Ord w=628 asc=507 desc=16 px=16 @(1815,0)
+              glyph "𝐫" Ord w=508 asc=501 desc=6 px=16 @(2443,0)
+              glyph "𝐰" Ord w=941 asc=508 desc=13 px=16 @(2951,0)
+              glyph "𝐢" Ord w=376 asc=703 desc=13 px=16 @(3892,0)
+              glyph "𝐬" Ord w=510 asc=506 desc=15 px=16 @(4268,0)
+              glyph "𝐞" Ord w=628 asc=507 desc=16 px=16 @(4778,0)
+        glue w=123 @(8804,0)
+inline pid=2 "thin() med() thick() quad() wide() + esssup_(x in X) f(x)"
+hbox Ord w=4756 asc=600 desc=76
+  glue w=171
+  glue w=228 @(171,0)
+  glue w=284 @(399,0)
+  glue w=1024 @(683,0)
+  glue w=2048 @(1707,0)
+  glue w=228 @(3755,0)
+  glyph "+" Bin w=773 asc=600 desc=76 px=16 @(3983,0)
+inline pid=2 ""
+hbox Ord w=4883 asc=721 desc=847
+  hbox Op w=3072 asc=717 desc=847
+    glyph "esssup" Op w=3072 asc=717 desc=154 line=819/205 px=16
+    hbox Ord w=1331 asc=493 desc=29 @(871,-818)
+      glyph "x" Ord w=377 asc=333 desc=9 px=11.2
+      glyph "∈" Rel w=477 asc=388 desc=29 px=11.2 @(377,0)
+      glyph "X" Ord w=477 asc=493 desc=8 px=11.2 @(854,0)
+  glue w=171 @(3072,0)
+  glyph "f" Ord w=429 asc=685 desc=12 px=16 @(3243,0)
+  hbox Ord w=1211 asc=721 desc=209 @(3672,0)
+    glyph "(" Open w=336 asc=721 desc=209 px=16
+    glyph "x" Ord w=539 asc=475 desc=12 px=16 @(336,0)
+    glyph ")" Close w=336 asc=721 desc=209 px=16 @(875,0)
+inline pid=3 "mix(a + b)"
+hbox Ord w=6282 asc=722 desc=76
+  hbox Ord w=6282 asc=722 desc=76
+    hbox Ord w=2598 asc=722 desc=76
+      glyph "𝐚" Ord w=680 asc=510 desc=15 px=16
+      glue w=228 @(680,0)
+      glyph "+" Bin w=773 asc=600 desc=76 px=16 @(908,0)
+      glue w=228 @(1681,0)
+      glyph "𝐛" Ord w=689 asc=722 desc=14 px=16 @(1909,0)
+    glue w=228 @(2598,0)
+    glyph "+" Bin w=773 asc=600 desc=76 px=16 @(2826,0)
+    glue w=228 @(3599,0)
+    hbox Ord w=2455 asc=700 desc=76 @(3827,0)
+      glyph "a" Ord w=624 asc=477 desc=12 px=16
+      glue w=228 @(624,0)
+      glyph "+" Bin w=773 asc=600 desc=76 px=16 @(852,0)
+      glue w=228 @(1625,0)
+      glyph "b" Ord w=602 asc=700 desc=10 px=16 @(1853,0)
+inline pid=3 "symlr(A | B)"
+hbox Ord w=2839 asc=721 desc=209
+  hbox Ord w=2839 asc=721 desc=209
+    glyph "⌊" Open w=297 asc=721 desc=209 px=16
+    glyph "A" Ord w=788 asc=696 desc=10 px=16 @(297,0)
+    glue w=284 @(1085,0)
+    glyph "|" Rel w=218 asc=721 desc=209 px=16 @(1369,0)
+    glue w=284 @(1587,0)
+    glyph "B" Ord w=671 asc=702 desc=1 px=16 @(1871,0)
+    glyph "⌋" Close w=297 asc=721 desc=209 px=16 @(2542,0)
+display pid=4
+hbox Ord w=6916 asc=1637 desc=1126
+  hbox Ord w=6916 asc=1637 desc=1126
+    hbox Ord w=539 asc=475 desc=12 @(0,767)
+      glyph "x" Ord w=539 asc=475 desc=12 px=16
+    hbox Ord w=3513 asc=700 desc=76 @(823,767)
+      glyph "=" Rel w=774 asc=377 desc=-135 px=16
+      glue w=284 @(774,0)
+      glyph "a" Ord w=624 asc=477 desc=12 px=16 @(1058,0)
+      glue w=228 @(1682,0)
+      glyph "+" Bin w=773 asc=600 desc=76 px=16 @(1910,0)
+      glue w=228 @(2683,0)
+      glyph "b" Ord w=602 asc=700 desc=10 px=16 @(2911,0)
+    hbox Ord w=481 asc=473 desc=28 @(58,-768)
+      glyph "z" Ord w=481 asc=473 desc=28 px=16
+    hbox Ord w=1609 asc=479 desc=239 @(767,-768)
+      glyph "−" Bin w=774 asc=276 desc=-236 px=16
+      glue w=228 @(774,0)
+      glyph "y" Ord w=607 asc=479 desc=239 px=16 @(1002,0)
+    hbox Ord w=1556 asc=486 desc=19 @(5360,-768)
+      glyph "=" Rel w=774 asc=377 desc=-135 px=16
+      glue w=284 @(774,0)
+      glyph "c" Ord w=498 asc=486 desc=19 px=16 @(1058,0)
+display pid=5
+row 0
+hbox Ord w=6916 asc=700 desc=76
+  hbox Ord w=539 asc=475 desc=12
+    glyph "x" Ord w=539 asc=475 desc=12 px=16
+  hbox Ord w=3513 asc=700 desc=76 @(823,0)
+    glyph "=" Rel w=774 asc=377 desc=-135 px=16
+    glue w=284 @(774,0)
+    glyph "a" Ord w=624 asc=477 desc=12 px=16 @(1058,0)
+    glue w=228 @(1682,0)
+    glyph "+" Bin w=773 asc=600 desc=76 px=16 @(1910,0)
+    glue w=228 @(2683,0)
+    glyph "b" Ord w=602 asc=700 desc=10 px=16 @(2911,0)
+row 1
+hbox Ord w=6916 asc=486 desc=239
+  hbox Ord w=481 asc=473 desc=28 @(58,0)
+    glyph "z" Ord w=481 asc=473 desc=28 px=16
+  hbox Ord w=1609 asc=479 desc=239 @(767,0)
+    glyph "−" Bin w=774 asc=276 desc=-236 px=16
+    glue w=228 @(774,0)
+    glyph "y" Ord w=607 asc=479 desc=239 px=16 @(1002,0)
+  hbox Ord w=1556 asc=486 desc=19 @(5360,0)
+    glyph "=" Rel w=774 asc=377 desc=-135 px=16
+    glue w=284 @(774,0)
+    glyph "c" Ord w=498 asc=486 desc=19 px=16 @(1058,0)
+display pid=6
+hbox Ord w=13092 asc=1865 desc=1309
+  hbox Op w=1479 asc=1516 desc=1146
+    hbox Op w=1479 asc=973 desc=461
+      glyph "" Op w=1479 asc=973 desc=461 px=16
+    hbox Ord w=476 asc=338 desc=7 @(501,1178)
+      glyph "n" Ord w=476 asc=338 desc=7 px=11.2
+    hbox Ord w=1298 asc=509 desc=5 @(90,-1141)
+      glyph "k" Ord w=398 asc=492 desc=5 px=11.2
+      glyph "=" Rel w=542 asc=264 desc=-95 px=11.2 @(398,0)
+      glyph "1" Ord w=358 asc=509 desc=5 px=11.2 @(940,0)
+  glue w=171 @(1479,0)
+  glyph "+" Ord w=773 asc=600 desc=76 px=16 @(1650,0)
+  hbox Ord w=4182 asc=1865 desc=76 @(2423,0)
+    hbox Ord w=4182 asc=1168 desc=76
+      hbox Ord w=4182 asc=700 desc=76
+        glyph "a" Ord w=624 asc=477 desc=12 px=16
+        glue w=228 @(624,0)
+        glyph "+" Bin w=773 asc=600 desc=76 px=16 @(852,0)
+        glue w=228 @(1625,0)
+        glyph "b" Ord w=602 asc=700 desc=10 px=16 @(1853,0)
+        glue w=228 @(2455,0)
+        glyph "+" Bin w=773 asc=600 desc=76 px=16 @(2683,0)
+        glue w=228 @(3456,0)
+        glyph "c" Ord w=498 asc=486 desc=19 px=16 @(3684,0)
+      hbox Ord w=4182 asc=895 desc=-541 @(0,273)
+        glyph "" Ord w=633 asc=739 desc=-541 px=16
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(589,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(750,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(910,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(1071,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(1232,0)
+        glyph "" Ord w=1397 asc=895 desc=-678 px=16 @(1393,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(2745,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(2906,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(3067,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(3228,0)
+        glyph "" Ord w=205 asc=739 desc=-678 px=16 @(3388,0)
+        glyph "" Ord w=633 asc=739 desc=-541 px=16 @(3549,0)
+    hbox Ord w=398 asc=492 desc=5 @(1892,1373)
+      glyph "k" Ord w=398 asc=492 desc=5 px=11.2
+  glue w=228 @(6605,0)
+  glyph "+" Bin w=773 asc=600 desc=76 px=16 @(6833,0)
+  glue w=228 @(7606,0)
+  hbox Ord w=5258 asc=600 desc=1309 @(7834,0)
+    hbox Ord w=5258 asc=600 desc=688
+      hbox Ord w=5258 asc=600 desc=162
+        hbox Ord w=948 asc=475 desc=162
+          glyph "x" Ord w=539 asc=475 desc=12 px=16
+          glyph "1" Ord w=358 asc=509 desc=5 px=11.2 @(539,-157)
+        glue w=228 @(948,0)
+        glyph "+" Bin w=773 asc=600 desc=76 px=16 @(1176,0)
+        glue w=228 @(1949,0)
+        glyph "…" Ord w=786 asc=122 desc=15 px=16 @(2177,0)
+        glue w=228 @(2963,0)
+        glyph "+" Bin w=773 asc=600 desc=76 px=16 @(3191,0)
+        glue w=228 @(3964,0)
+        hbox Ord w=1066 asc=475 desc=161 @(4192,0)
+          glyph "x" Ord w=539 asc=475 desc=12 px=16
+          glyph "n" Ord w=476 asc=338 desc=7 px=11.2 @(539,-154)
+      hbox Ord w=5258 asc=-98 desc=453 @(0,-235)
+        glyph "" Ord w=633 asc=-98 desc=297 px=16
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(595,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(762,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(929,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(1096,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(1263,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(1430,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(1597,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(1764,0)
+        glyph "" Ord w=1397 asc=-236 desc=453 px=16 @(1931,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(3290,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(3456,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(3623,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(3790,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(3957,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(4124,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(4291,0)
+        glyph "" Ord w=205 asc=-236 desc=297 px=16 @(4458,0)
+        glyph "" Ord w=633 asc=-98 desc=297 px=16 @(4625,0)
+    hbox Ord w=476 asc=338 desc=7 @(2391,-1302)
+      glyph "n" Ord w=476 asc=338 desc=7 px=11.2

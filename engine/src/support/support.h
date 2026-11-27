@@ -81,12 +81,38 @@ class Arena {
     return p;
   }
 
+  void reset() {
+    for (size_t i = fins_.size(); i > 0; i--) fins_[i - 1].fn(fins_[i - 1].p);
+    fins_.clear();
+    if (blocks_.empty()) {
+      cur_ = nullptr;
+      cap_ = pos_ = firstCap_ = totalBytes_ = 0;
+      return;
+    }
+    if (firstCap_ > 256 * 1024) {
+      for (char* b : blocks_) std::free(b);
+      blocks_.clear();
+      cur_ = nullptr;
+      cap_ = pos_ = firstCap_ = totalBytes_ = 0;
+      return;
+    }
+    for (size_t i = 1; i < blocks_.size(); i++) std::free(blocks_[i]);
+    blocks_.resize(1);
+    cur_ = blocks_[0];
+    cap_ = firstCap_;
+    pos_ = 0;
+    totalBytes_ = firstCap_;
+  }
+  size_t bytes() const { return totalBytes_ + fins_.capacity() * sizeof(Fin); }
+
  private:
   void grow(size_t min) {
     size_t sz = min > 64 * 1024 ? min : 64 * 1024;
     cur_ = (char*)std::malloc(sz);
     cap_ = sz;
     pos_ = 0;
+    if (blocks_.empty()) firstCap_ = sz;
+    totalBytes_ += sz;
     blocks_.push_back(cur_);
   }
   struct Fin {
@@ -96,7 +122,7 @@ class Arena {
   std::vector<Fin> fins_;
   std::vector<char*> blocks_;
   char* cur_ = nullptr;
-  size_t cap_ = 0, pos_ = 0;
+  size_t cap_ = 0, pos_ = 0, firstCap_ = 0, totalBytes_ = 0;
 };
 
 // --- interner ---

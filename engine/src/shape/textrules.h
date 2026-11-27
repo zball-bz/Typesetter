@@ -75,9 +75,99 @@ inline bool isAmbDashOrEllipsis(u32 cp) {
   return c == CC::AmbDash || c == CC::AmbEllipsis;
 }
 
-// (plan P4-04) a punctuation glyph's blanks (em, its class's: the rules'
-// BLANK rows): the compressible space its advance holds before and after
-inline Blank blankOf(u32 cp) { return kBlanks[(u8)ccOf(cp)]; }
+// (plan P4-04; Spec 04 §2.1) regional punctuation blanks (em, its class's)
+inline PunctLocale punctLocaleOf(std::string_view tag) {
+  if (tag.empty()) return PunctLocale::ZhHans;
+  auto eqi = [](std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++)
+      if ((unsigned char)(a[i] >= 'A' && a[i] <= 'Z' ? a[i] + 32 : a[i]) !=
+          (unsigned char)(b[i] >= 'A' && b[i] <= 'Z' ? b[i] + 32 : b[i]))
+        return false;
+    return true;
+  };
+  const size_t sep = tag.find_first_of("-_");
+  const std::string_view primary = tag.substr(0, sep);
+  if (eqi(primary, "ja")) return PunctLocale::Ja;
+  if (eqi(primary, "ko")) return PunctLocale::Ko;
+  if (eqi(primary, "zh") && sep != std::string_view::npos) {
+    std::string_view rest = tag.substr(sep + 1);
+    while (!rest.empty()) {
+      const size_t nx = rest.find_first_of("-_");
+      const std::string_view sub = rest.substr(0, nx);
+      if (eqi(sub, "Hant") || eqi(sub, "TW") || eqi(sub, "HK") || eqi(sub, "MO"))
+        return PunctLocale::ZhHant;
+      if (eqi(sub, "Hans") || eqi(sub, "CN") || eqi(sub, "SG"))
+        return PunctLocale::ZhHans;
+      if (nx == std::string_view::npos) break;
+      rest.remove_prefix(nx + 1);
+    }
+  }
+  return PunctLocale::ZhHans;
+}
+inline Blank blankOfCC(u8 cc, PunctLocale loc = PunctLocale::ZhHans) {
+  return kLocaleBlanks[(size_t)loc < (size_t)PunctLocale::N ? (size_t)loc : 0][cc < (u8)CC::N ? cc : (u8)CC::Other];
+}
+inline Blank blankOf(u32 cp, PunctLocale loc = PunctLocale::ZhHans) {
+  return blankOfCC((u8)ccOf(cp), loc);
+}
+
+inline bool isBidiControl(u32 cp) { return ccOf(cp) == CC::BidiControl; }
+
+// Single source of truth for code-grid wide-column classification (Spec 04 §2.2/2.3)
+inline bool isGridWide(u32 cp) { return eawWide(cp); }
+inline bool isClusterGridWide(std::string_view cluster) {
+  if (cluster.empty()) return false;
+  u32 i = 0;
+  const u32 cp = utf8Next(cluster, i);
+  return isGridWide(cp) || ccOf(cp) == CC::Emoji;
+}
+
+// Canonical combining class & NFC primary composition for NFD words before hyphenation
+inline u8 cccOf(u32 cp) {
+  if (cp < 0x0300) return 0;
+  const CccEntry* m = std::lower_bound(std::begin(kCcc), std::end(kCcc), cp,
+                                       [](const CccEntry& e, u32 c) { return e.cp < c; });
+  return m != std::end(kCcc) && m->cp == cp ? m->ccc : 0;
+}
+inline u32 nfcComposePair(u32 a, u32 b) {
+  const NfcPair* m = std::lower_bound(std::begin(kNfcPairs), std::end(kNfcPairs), NfcPair{a, b, 0},
+                                      [](const NfcPair& p, const NfcPair& k) {
+                                        return p.a != k.a ? p.a < k.a : p.b < k.b;
+                                      });
+  return m != std::end(kNfcPairs) && m->a == a && m->b == b ? m->out : 0;
+}
+inline u32 nfcComposeCluster(std::string_view cluster) {
+  u32 cps[16];
+  size_t n = 0;
+  for (u32 i = 0; i < cluster.size();) {
+    if (n >= 16) return 0;
+    cps[n++] = utf8Next(cluster, i);
+  }
+  if (n == 0) return 0;
+  if (n == 1) return cps[0];
+  if (cccOf(cps[0]) != 0) return 0;
+  for (size_t i = 2; i < n; i++) {
+    const u32 key = cps[i];
+    const u8 kc = cccOf(key);
+    size_t j = i;
+    while (j > 1 && cccOf(cps[j - 1]) > kc) {
+      cps[j] = cps[j - 1];
+      j--;
+    }
+    cps[j] = key;
+  }
+  u32 base = cps[0];
+  u8 lastCcc = 0;
+  for (size_t i = 1; i < n; i++) {
+    const u8 c = cccOf(cps[i]);
+    if (c == 0) return 0;
+    const u32 comp = (lastCcc == 0 || lastCcc < c) ? nfcComposePair(base, cps[i]) : 0;
+    if (!comp) return 0;
+    base = comp;
+  }
+  return base;
+}
 
 // (plan P4-04) the defined advance (the rules' ADVANCE rows) that starts at
 // byte i of s (whose first codepoint is `first`), the longest: its entry

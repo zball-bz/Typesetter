@@ -9,15 +9,15 @@ Leading arguments bind to the parameters while they fit, then one options object
 
 | constructor | parameters | options |
 |---|---|---|
-| `para()` | — | — |
-| `heading(level, label)` | `level`, `label` | — |
-| `list(ordered, start)` | `ordered`, `start` | `numbering` string |
+| `para()` | — | `dir` "ltr" / "rtl" / "auto" |
+| `heading(level, label)` | `level`, `label` | `dir` "ltr" / "rtl" / "auto" |
+| `list(ordered, start)` | `ordered`, `start` | `numbering` string; `dir` "ltr" / "rtl" / "auto" |
 | `item()` | — | — |
-| `quote()` | — | — |
+| `quote()` | — | `dir` "ltr" / "rtl" / "auto" |
 | `codeblock(lang, lines)` | `lang`, `lines` | `wrap` true / false; `lineNo` integer 0–1048576; `hl` "1,3-5"; `sidecar` string; `snapKerning` true / false; `sidecarFrac` number 0.1–0.9; `contIndent` integer 0–40; `features` font features; `overlays` list of names |
 | `rule` (bare: `#rule`) | — | — |
-| `group()` | — | `role` name; `label` label; `name` string; `kind` name |
-| `table(content)` | `content` | `cols` integer 1–64; `align` string; `label` label; `tracks` column list; `rules` "grid" / "booktabs" / "none"; `header` integer 0–64 |
+| `group()` | — | `role` name; `label` label; `name` string; `kind` name; `dir` "ltr" / "rtl" / "auto" |
+| `table(content)` | `content` | `cols` integer 1–64; `align` string; `label` label; `tracks` column list; `rules` "grid" / "booktabs" / "none"; `header` integer 0–64; `dir` "ltr" / "rtl" / "auto" |
 | `row()` | — | — |
 | `cell()` | — | `colspan` integer 1–64; `rowspan` integer 1–1000; `align` "l" / "c" / "r"; `valign` "top" / "middle" / "bottom" |
 | `term(name)` | `name` | — |
@@ -114,6 +114,7 @@ A dotted key nests: `par.indent` is written `{par: {indent: …}}`. Lengths are 
 | `text.autospace` | "none" / "normal" |
 | `text.hyphens` | "none" / "manual" / "auto" |
 | `text.overflowWrap` | "normal" / "separators" / "anywhere" |
+| `text.dir` | "ltr" / "rtl" / "auto" |
 
 Sugar: `bold` is `weight: 700`, `italic` is `italic: true`, `underline` is `decoration: "under"`, `overline` is `decoration: "over"`, `strike` is `decoration: "strike"`.
 

@@ -99,6 +99,7 @@ struct CodeRun {
 struct GridData {  // a code block (verbatim-design.md)
   StrRef features = 0;  // its text.features (plan P3-02): painted on its rows
   StyleId codeStyle = 0;
+  double codeEmPx = 0;  // resolved code em px (cfg baseSizePx/codeScale/sizePx/sizeMul)
   std::vector<std::vector<CodeRun>> lines;
   // CH4 grid: monospace is a METRIC CONTRACT — every char is 1ch (CJK 2ch),
   // the engine measures exactly one thing per code style: ch itself ("0").
@@ -198,6 +199,7 @@ inline MathBreaks mathBreaks(const EmitSettings& cfg) { return MathBreaks{cfg.ma
 // What resolveWidths needs to lay out a deferred formula (plan P1-13): the
 // document's arena, strings and styles.
 class MathEnv;
+struct MathCacheCtx;
 struct ObjectEnv {
   Arena& arena;
   Interner& strs;
@@ -206,6 +208,8 @@ struct ObjectEnv {
   DiagSink* diags = nullptr;  // a finalized layout's own diagnostics (coverage)
   const MathEnv* math = nullptr;  // the document's math declarations (plan P2-15)
   BoxAsker* boxes = nullptr;      // (plan P3-32) an inline image's intrinsic size (none: it stays pending)
+  Arena* mathArena = nullptr;     // finalized MathBox / MathRows arena (defaults to arena)
+  MathCacheCtx* mathCache = nullptr;
 };
 
 // Fills widths from the store; returns what is still missing (deduped).

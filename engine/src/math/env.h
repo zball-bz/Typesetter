@@ -42,9 +42,14 @@ class MathEnv {
   // first covering a code point sets it, the first supplies the constants;
   // empty: the embedded font alone
   std::vector<const MathFont*> fonts;
+  std::vector<std::shared_ptr<const OwnedMathFont>> ownedFonts;  // pins Session-cached fonts for Doc lifetime
+  Key128 fontChainHash() const;
+  u16 fontChainIndex(const MathFont* f) const;
+  Key128 declDigest(u32 epoch) const;
 
  private:
   std::vector<MathDeclRow> rows_;
+  std::vector<std::pair<u32, Key128>> epochDigests_;
   Arena arena_;
 };
 

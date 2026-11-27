@@ -1,0 +1,15 @@
+"use strict";
+const {math} = __rt.std;
+return (async () => {
+const __h = [
+() => {
+
+  $.math.op('esssup', {limits: 'always'})
+  $.math.fn('mix', ['x'], 'bold(#x) + #x')
+  $.math.fn('symlr', ['x'], 'floor(#x)')
+
+},
+];
+await __rt.run(__h, 0);
+})();
+//# sourceURL=tsm:doc

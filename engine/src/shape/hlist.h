@@ -86,6 +86,7 @@ struct AdvanceSpec {
   StrRef prev = 0, next = 0, tri = 0;  // KernCtx: tri = prev + str + next
   u32 obj = 0;  // Object: the HList::parts index
   K k = Measured;
+  u8 punctLoc = 0;  // PunctLocale for MeasuredMinusBlanks
 };
 static_assert(sizeof(AdvanceSpec) == 32);
 

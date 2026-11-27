@@ -19,14 +19,13 @@ hbox Ord w=785 asc=831 desc=0
     glyph "r" Ord w=389 asc=500 desc=0 px=16
     glyph "2" Ord w=355 asc=462 desc=0 px=11.2 @(389,369)
 display pid=1
-hbox Ord w=3578 asc=2178 desc=1425
-  hbox Ord w=3578 asc=2178 desc=1425
-    hbox Ord w=3182 asc=1952 desc=1425
-      hbox Open w=496 asc=1952 desc=1425
-        hbox Open w=496 asc=3377 desc=0 @(0,-1425)
+hbox Ord w=3578 asc=1672 desc=950
+  hbox Ord w=3578 asc=1672 desc=950
+    hbox Ord w=3182 asc=1446 desc=950
+      hbox Open w=496 asc=1439 desc=912
+        hbox Open w=496 asc=2351 desc=0 @(0,-912)
           glyph "⎝" Open w=496 asc=1303 desc=0 px=16
-          glyph "⎜" Open w=496 asc=1280 desc=1 px=16 @(0,1049)
-          glyph "⎛" Open w=496 asc=1303 desc=0 px=16 @(0,2074)
+          glyph "⎛" Open w=496 asc=1303 desc=0 px=16 @(0,1048)
       hbox Op w=1260 asc=1446 desc=950 @(496,0)
         hbox Op w=958 asc=791 desc=264 @(151,0)
           glyph "∑" Op w=958 asc=801 desc=254 px=16 @(0,-10)
@@ -40,9 +39,8 @@ hbox Ord w=3578 asc=2178 desc=1425
         glyph "1" Ord w=507 asc=654 desc=0 px=16 @(126,655)
         rule w=555 h=70 @(102,229)
         glyph "k" Ord w=555 asc=723 desc=0 px=16 @(102,-655)
-      hbox Close w=496 asc=1952 desc=1425 @(2686,0)
-        hbox Close w=496 asc=3377 desc=0 @(0,-1425)
+      hbox Close w=496 asc=1439 desc=912 @(2686,0)
+        hbox Close w=496 asc=2351 desc=0 @(0,-912)
           glyph "⎠" Close w=496 asc=1303 desc=0 px=16
-          glyph "⎟" Close w=496 asc=1280 desc=1 px=16 @(0,1049)
-          glyph "⎞" Close w=496 asc=1303 desc=0 px=16 @(0,2074)
-    glyph "2" Ord w=355 asc=462 desc=0 px=11.2 @(3182,1716)
+          glyph "⎞" Close w=496 asc=1303 desc=0 px=16 @(0,1048)
+    glyph "2" Ord w=355 asc=462 desc=0 px=11.2 @(3182,1210)

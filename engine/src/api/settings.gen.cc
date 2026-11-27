@@ -45,6 +45,7 @@ BoxTreeSettings::BoxTreeSettings(const Config& c)
       baseSizePx(c.baseSizePx) {}
 EmitSettings::EmitSettings(const Config& c)
     : epsilonPerWordSu(c.epsilonPerWordSu),
+      lang(c.lang),
       baseSizePx(c.baseSizePx),
       lineHeight(c.lineHeight),
       cjkJustifyK(c.cjkJustifyK),
@@ -119,7 +120,7 @@ const Row kRows[] = {
     {"host.dppx", stageBit(Stage::Measure), false, true},
     {"host.loadedFaces", stageBit(Stage::Measure), false, true},
     {"host.epsilonSu", stageBit(Stage::Emit) | stageBit(Stage::Measure), false, true},
-    {"doc.lang", stageBit(Stage::Resolve) | stageBit(Stage::BoxTree) | stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
+    {"doc.lang", stageBit(Stage::Resolve) | stageBit(Stage::BoxTree) | stageBit(Stage::Emit) | stageBit(Stage::Measure) | stageBit(Stage::Paint), false, false},
     {"doc.baseSize", stageBit(Stage::BoxTree) | stageBit(Stage::Emit) | stageBit(Stage::Measure) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
     {"doc.leading", stageBit(Stage::Emit) | stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},
     {"doc.parGap", stageBit(Stage::Layout) | stageBit(Stage::Paint), false, false},

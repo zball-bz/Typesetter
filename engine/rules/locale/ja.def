@@ -1,0 +1,6 @@
+// 'ja' (Spec 04 §2.1; JLREQ): Japanese horizontal punctuation blanks.
+// Fullwidth !/? keep 0/0 blanks (never half-width compressed); stops/commas keep 0/0.5em.
+BLANK(OpenW AmbOpenQuote, 0.5, 0)
+BLANK(CloseW FullStopW CommaW AmbCloseQuote, 0, 0.5)
+BLANK(ColonW MiddleDotW, 0.25, 0.25)
+BLANK(ExclW, 0, 0)

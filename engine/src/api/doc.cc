@@ -73,6 +73,8 @@ void Doc::clearMeasureState() {
   faces.clear();
   sessionMk_.clear();
   metrics.invalidate();
+  mathCache.clear();
+  pendingMeasureValid_ = false;
   for (TopBlock& tb : tops) {
     for (FlowUnit& u : tb.units) {
       if (auto* md = std::get_if<MathData>(&u.data)) {
@@ -87,10 +89,12 @@ void Doc::clearMeasureState() {
 
 void Doc::dropThroughEmit() {
   if (validThrough >= (int)Stage::Emit) validThrough = (int)Stage::BoxTree;
+  pendingMeasureValid_ = false;
   clearBranchCaches(true, true);
 }
 
 void Doc::invalidateFrom(Stage s) {
+  pendingMeasureValid_ = false;
   if (validThrough >= (int)s) validThrough = (int)s - 1;
   if (s <= Stage::Paint || s <= Stage::Paginate) {
     clearBranchCaches(s <= Stage::Layout || s == Stage::Paint,
@@ -101,6 +105,8 @@ void Doc::invalidateFrom(Stage s) {
   if (s <= Stage::Emit) {
     tops.clear();
     emitted.clear();
+    mathCache.clear();
+    mathArena.reset();
   }
   if (s <= Stage::SoftBreak) {
     waitTokens.clear();
@@ -438,9 +444,10 @@ bool Doc::setInput(std::string_view name, std::string_view bytes) {
 
 void Doc::documentLanguage(bool reportInvalid) {
   std::string_view declared;
+  std::string_view declaredDir;
   for (const RawDecl& d : raw.decls) {
     if (d.type >= DECL_COUNT || std::string_view(kDecls[d.type].name) != "doc") continue;
-    for (const ArgVal& a : d.args)
+    for (const ArgVal& a : d.args) {
       if (a.key == ArgK::ext && a.tag == ArgTag::Str && a.name < raw.strings.size() && raw.strings[a.name] == "lang" &&
           a.ref < raw.strings.size() && !raw.strings[a.ref].empty()) {
         const std::string_view cand = raw.strings[a.ref];
@@ -448,8 +455,18 @@ void Doc::documentLanguage(bool reportInvalid) {
         else if (reportInvalid)
           diags.add(Sev::Warning, "decl-invalid", d.span,
                     "doc.lang '" + std::string(cand) + "' is not a valid language tag (ignored)");
+      } else if ((a.key == ArgK::dir ||
+                  (a.key == ArgK::ext && a.name < raw.strings.size() && raw.strings[a.name] == "dir")) &&
+                 a.tag == ArgTag::Str && a.ref < raw.strings.size() && !raw.strings[a.ref].empty()) {
+        const std::string_view cand = raw.strings[a.ref];
+        if (cand == "ltr" || cand == "rtl" || cand == "auto") declaredDir = cand;
+        else if (reportInvalid)
+          diags.add(Sev::Warning, "decl-invalid", d.span,
+                    "doc.dir '" + std::string(cand) + "' is not 'ltr', 'rtl', or 'auto' (ignored)");
       }
+    }
   }
+  docDir = std::string(declaredDir);
   if (!declared.empty()) {
     cfg.lang = std::string(declared);
     langSource = "document";
@@ -549,39 +566,43 @@ void Doc::resolveHyph() {
 }
 
 void Doc::resolveMathFonts() {
-  MathFontRegistry& reg = MathFontRegistry::get();
-  std::vector<const MathFont*> own;
+  std::vector<std::shared_ptr<const OwnedMathFont>> own;
   if (auto it = inputs.find("mathFonts"); it != inputs.end() && !it->second.empty()) {
     std::string err;
-    own = reg.loadAll(it->second, err);
+    own = session().mathFonts.loadAll(it->second, err);
     if (!err.empty())
       diags.add(Sev::Warning, "math-font-invalid", {}, "a math font of the input mathFonts is not loaded: " + err);
   }
-  const MathFont* euler = &reg.primary();
-  auto byName = [&](std::string_view n) -> const MathFont* {
-    for (const MathFont* f : own)
-      if (f->name == n) return f;
-    return n == euler->name ? euler : nullptr;
+  const MathFont* euler = &embeddedMathFont();
+  auto byName = [&](std::string_view n) -> std::pair<const MathFont*, std::shared_ptr<const OwnedMathFont>> {
+    for (const auto& sp : own)
+      if (sp->font.name == n) return {&sp->font, sp};
+    if (n == euler->name) return {euler, nullptr};
+    return {nullptr, nullptr};
   };
   std::vector<const MathFont*> chain;
-  auto add = [&](const MathFont* f) {
-    if (std::find(chain.begin(), chain.end(), f) == chain.end()) chain.push_back(f);
+  std::vector<std::shared_ptr<const OwnedMathFont>> pinned;
+  auto add = [&](const MathFont* f, std::shared_ptr<const OwnedMathFont> sp) {
+    if (std::find(chain.begin(), chain.end(), f) == chain.end()) {
+      chain.push_back(f);
+      if (sp) pinned.push_back(std::move(sp));
+    }
   };
   JsonValue v;
   JsonReader rd;
   if (!cfg.mathFonts.empty() && rd.parse(cfg.mathFonts, v) && v.t == JsonValue::T::Arr && !v.arr.empty()) {
     for (const JsonValue& x : v.arr) {
       if (x.t != JsonValue::T::Str) continue;
-      if (const MathFont* f = byName(x.str)) add(f);
+      if (auto [f, sp] = byName(x.str); f != nullptr) add(f, std::move(sp));
       else
         diags.add(Sev::Warning, "math-font-unknown", {},
                   "no math font named '" + x.str + "' (the embedded 'euler', or a font of the input mathFonts)");
     }
   } else {
-    for (const MathFont* f : own) add(f);
-    add(euler);
+    for (const auto& sp : own) add(&sp->font, sp);
+    add(euler, nullptr);
   }
-  if (chain.empty()) add(euler);
+  if (chain.empty()) add(euler, nullptr);
   const MathFont& p = *chain[0];
   auto ratio = [](const MathFont& f, C c) { return (double)f.constant(c) / f.upem; };
   for (size_t k = 1; k < chain.size(); k++)
@@ -595,6 +616,7 @@ void Doc::resolveMathFonts() {
         break;
       }
     }
+  mathEnv.ownedFonts = std::move(pinned);
   mathEnv.fonts = std::move(chain);
 }
 
@@ -674,6 +696,7 @@ void Doc::settleBox(u32 i, double wPx, double hPx, double baselinePx, bool faile
       diags.addAs(DiagOrigin::Provide, Sev::Warning, "box-measure", b.span,
                   "the host could not measure a raw(measure: 'host') box: its declared size is used");
   }
+  pendingMeasureValid_ = false;
   if (b.emit) dropThroughEmit();
 }
 
@@ -827,6 +850,7 @@ bool Doc::provide(const u8* p, size_t n) {
   }
   const ResourceTable::Batch b = std::move(rt.batch);
   rt.batch = {};
+  pendingMeasureValid_ = false;
   struct Tally {
     u32 missing = 0, invalid = 0, failed = 0;
   };
@@ -984,6 +1008,7 @@ Doc::Status Doc::typeset() {
     validThrough = (int)Stage::BoxTree;
   }
   if (!done(Stage::Emit)) {
+    pendingMeasureValid_ = false;
     if (rt.hyphPending()) return Status::NeedMeasure;
     resolveHyph();
     const size_t n = boxtree.tops.size();
@@ -1022,10 +1047,14 @@ Doc::Status Doc::typeset() {
   if (!done(Stage::Measure)) {
     metrics.setEpsilon((Su)cfg.epsilonPerWordSu);
     BoxPull images(*this, BoxPull::Mode::Ask, /*atEmit=*/false);
-    ObjectEnv oe{arena, strs, styles, cfg.baseSizePx, &diags, &mathEnv, &images};
+    MathCacheCtx mctx{&mathIrScratch, &mathCache, &session().mathCache};
+    ObjectEnv oe{arena, strs, styles, cfg.baseSizePx, &diags, &mathEnv, &images, &mathArena, &mctx};
     diags.origin = DiagOrigin::Emit;
     MeasureRequest missing = resolveWidths(tops, metrics, styles, cfg, &oe);
     diags.pid = ~0u;
+    pendingMeasure_ = missing;
+    pendingMeasureGen_ = metrics.metricGen();
+    pendingMeasureValid_ = true;
     if (!missing.empty() || !images.filed.empty()) return Status::NeedMeasure;
     validThrough = (int)Stage::Measure;
   }
@@ -1053,10 +1082,15 @@ bool Doc::topWaits(u32 pid) const {
 }
 
 MeasureRequest Doc::pendingRequests() {
-  ObjectEnv oe{arena, strs, styles, cfg.baseSizePx, &diags, &mathEnv};
+  if (pendingMeasureValid_ && pendingMeasureGen_ == metrics.metricGen()) return pendingMeasure_;
+  MathCacheCtx mctx{&mathIrScratch, &mathCache, &session().mathCache};
+  ObjectEnv oe{arena, strs, styles, cfg.baseSizePx, &diags, &mathEnv, nullptr, &mathArena, &mctx};
   diags.origin = DiagOrigin::Emit;
   MeasureRequest r = resolveWidths(tops, metrics, styles, cfg, &oe);
   diags.pid = ~0u;
+  pendingMeasure_ = r;
+  pendingMeasureGen_ = metrics.metricGen();
+  pendingMeasureValid_ = true;
   return r;
 }
 
@@ -1116,6 +1150,7 @@ Key128 Doc::paintBranchKey() const {
   str(cfg.monoFont);
   str(cfg.monoCjkFont);
   str(cfg.lang);
+  str(docDir);
   h.word((u64)tokens_.size());
   for (const auto& [k, v] : tokens_) {
     str(k);
@@ -1267,7 +1302,7 @@ std::string Doc::render() {
   PaintStyleSheet* css = useCssSheet() ? &paintSheetCache_ : nullptr;
   if (css) css->clear();
   std::string html;
-  writeRoot(html, "tsr-doc", paintRoot(cfg, &layout, &tokens_));
+  writeRoot(html, "tsr-doc", paintRoot(cfg, &layout, &tokens_, docDir));
   DLBlock b;
   for (size_t p = 0; p < layout.paras.size(); p++) {
     paintBlock(layout, p, tops, strs, cfg, b, &styles, &metrics);
@@ -1302,7 +1337,7 @@ void Doc::renderResultInto(std::string& out, const Key128* held, size_t nHeld, s
   AnchorScope ids(cfg.idPrefix, false, &urls);
   std::unordered_set<Key128, Key128Hash> have(held, held + nHeld);
   std::string root;
-  writeRoot(root, "tsr-doc", paintRoot(cfg, &layout, &tokens_));
+  writeRoot(root, "tsr-doc", paintRoot(cfg, &layout, &tokens_, docDir));
   while (!root.empty() && root.back() == '\n') root.pop_back();
   PaintStyleSheet sheet;
   PaintStyleSheet* css = useCssSheet() ? &sheet : nullptr;
@@ -1542,7 +1577,7 @@ std::string Doc::renderPaged(double pageHeightPx) {
   PaintStyleSheet* css = useCssSheet() ? &pagedSheetCache_ : nullptr;
   if (css) css->clear();
   std::string html;
-  writeRoot(html, "tsr-doc tsr-paged", paintRoot(cfg, nullptr, &tokens_));
+  writeRoot(html, "tsr-doc tsr-paged", paintRoot(cfg, nullptr, &tokens_, docDir));
   for (const Page& pg : pr.pages) {
     {
       Tag t(html, "div");
@@ -1612,7 +1647,13 @@ std::string Doc::renderFallback() {
   AnchorScope ids(cfg.idPrefix, false, &projectUrls());
   PaintStyleSheet* css = useCssSheet() ? &semSheetCache_ : nullptr;
   if (css) css->clear();
-  std::string html = renderSemantic(tree, strs, styles, &rt, registry, &cascade, &nodeProps, semanticMath(), css, &tokens_);
+  Arena semMathArena, semIrScratch;
+  MathCacheCtx mctx{&semIrScratch, nullptr, &session().mathCache};
+  SemanticMath sm = semanticMath();
+  sm.arena = &semMathArena;
+  sm.cache = &mctx;
+  std::string html =
+      renderSemantic(tree, strs, styles, &rt, registry, &cascade, &nodeProps, sm, css, &tokens_, docDir);
   semCssCache_ = css ? css->toCss() : std::string();
   semCssValid_ = true;
   (void)rulesToCss(cascade, tree, strs, &diags, registry);
@@ -1651,8 +1692,12 @@ std::string Doc::renderFragment(std::string_view label) {
     auto it = index.labels.find(std::string(strs.get(to)));
     return it != index.labels.end() && it->second.k == LabelTarget::K::Marker;
   };
-  return renderSemanticFragment(tree, strs, styles, &rt, registry, &cascade, &nodeProps, label, backlink,
-                                semanticMath());
+  Arena semMathArena, semIrScratch;
+  MathCacheCtx mctx{&semIrScratch, nullptr, &session().mathCache};
+  SemanticMath sm = semanticMath();
+  sm.arena = &semMathArena;
+  sm.cache = &mctx;
+  return renderSemanticFragment(tree, strs, styles, &rt, registry, &cascade, &nodeProps, label, backlink, sm);
 }
 
 std::string Doc::renderCss() { return rulesToCss(cascade, tree, strs, nullptr, registry); }

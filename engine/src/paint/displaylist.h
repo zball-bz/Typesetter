@@ -84,6 +84,9 @@ struct DLNode {
   StyleId rowStyle = 0;         // (plan P3-19) a code row's style: its strut (tsr-row)
   StrRef marker = 0;            // the gutter (a list marker, a line number)
   StyleId markerStyle = 0;
+  StrRef marker2 = 0;           // secondary gutter marker (list marker beside line numbers)
+  StyleId marker2Style = 0;
+  double marker2GapPx = 0;
   Fragment::Marker markerRole = Fragment::Marker::List;  // (plan P3-16) its placement: end edge at the line's start
   // Math: the formula, its source, its number, where it sits in the row
   const MathBox* math = nullptr;
@@ -104,6 +107,7 @@ struct DLBlock {
   Su h = 0;
   double gapAfterPx = -1;   // the gap to the next block (< 0: the last)
   bool scrollX = false;     // (plan P3-14, D-Y09) content past the measure: scrolls sideways on screen
+  u8 dir = 0;               // text.dir enum (1: ltr, 2: rtl, 3: auto)
   std::string_view role;    // (plan P3-23; D-R02) its node's role: data-role
   std::vector<DLNode> nodes;  // fragment order
   std::vector<DLRun> runs;
@@ -112,6 +116,7 @@ struct DLBlock {
 // the document root's render contract (plan P1-04)
 struct DLRoot {
   std::string_view lang;
+  std::string_view dir;
   std::string_view fontBody, fontCjk, fontMono, fontMonoCjk;
   double basePx = 0;
   double minHeightPx = 0;  // (plan P3-16) > 0: the document's extent (a trailing float past its last block)
@@ -140,7 +145,8 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
                       const std::unordered_map<std::string, std::string>* urls, PaintStyleSheet* css = nullptr,
                       u32* s1Out = nullptr, std::vector<StrRef>* anchorsOut = nullptr);
 DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr = nullptr,
-               const std::vector<std::pair<std::string, std::string>>* tokens = nullptr);
+               const std::vector<std::pair<std::string, std::string>>* tokens = nullptr,
+               std::string_view docDir = {});
 // tsrc --stage=dl (debug)
 std::string dumpDisplayList(const LayoutResult& lr, const std::vector<TopBlock>& tops, const StyleTable& styles,
                             const Interner& strs, const PaintSettings& cfg);

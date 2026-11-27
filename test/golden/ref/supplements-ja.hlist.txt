@@ -92,8 +92,10 @@ top pid=2 units=2
   pen 0 r0
   glue word w=257su x=1 st=257su src r1 @[208,217)
   box Digit "1" w=513su r1 @[208,217)
+  pen INF r2
+  glue blank w=256su x=0 owned-by-next r2 @[208,217)
   box ColonW "：" w=513su blank=R r2 @[208,217)
-  glue blank w=512su x=0 r2 @[208,217)
+  glue blank w=256su x=0 r2 @[208,217)
   box Alpha "A" w=513su r3 @[208,209)
   glue word w=257su x=1 st=257su kern="A f" src r3 @[209,210)
   box Alpha "fig" w=1537su r3 @[210,213)

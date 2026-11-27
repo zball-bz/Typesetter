@@ -208,6 +208,9 @@ struct Lexer {
 
 // ---- parser ----------------------------------------------------------------
 struct Parser {
+  static constexpr int kMaxMathDepth = 64;
+  static constexpr int kMaxMathNodes = 16384;
+
   Lexer lex;
   Arena& arena;
   Tok tok;
@@ -215,6 +218,17 @@ struct Parser {
   const std::vector<SlotSpec>* params = nullptr;  // a template's (Param leaves)
   const std::vector<MathRow>* rows = nullptr;     // the registry being built, else the registry
   const MathScope* scope = nullptr;               // the document's declarations (plan P2-15)
+  int depth = 0;
+  int nodeCount = 0;
+  bool limitWarned = false;
+
+  bool budgetExceeded() const { return nodeCount >= kMaxMathNodes; }
+  void noteLimit(u32 lo, u32 hi) {
+    if (!limitWarned) {
+      limitWarned = true;
+      err(lo, hi, "formula exceeds expansion or node limit");
+    }
+  }
 
   // a declared row of a name in force (std.-qualified names skip them)
   const MathDeclRow* declared(std::string_view name) const {
@@ -254,6 +268,8 @@ struct Parser {
   MNode* isolated(u32 a, u32 b) {
     Parser sub{Lexer{lex.s.substr(0, b), a, false, lex.scope}, arena, {}, diags, nullptr, rows, scope};
     sub.depth = depth;
+    sub.nodeCount = nodeCount;
+    sub.limitWarned = limitWarned;
     sub.advance();
     MNode* run = sub.parseRun();
     while (sub.tok.k != Tok::End) {
@@ -264,6 +280,8 @@ struct Parser {
       MNode* more = sub.parseRun();
       for (MNode* k : more->kids) run->kids.push_back(k);
     }
+    nodeCount = sub.nodeCount;
+    limitWarned = sub.limitWarned;
     run->lo = a;
     run->hi = b;
     return run;
@@ -274,6 +292,7 @@ struct Parser {
     if (diags) diags->push_back({sev, code, lo, hi, std::move(msg)});
   }
   MNode* mk(MNode::K k, u32 lo = 0, u32 hi = 0) {
+    if (nodeCount++ >= kMaxMathNodes) noteLimit(lo, hi);
     MNode* n = arena.make<MNode>();
     n->k = k;
     n->lo = lo;
@@ -367,7 +386,6 @@ struct Parser {
   // one full expression run; stops at End / Close (caller consumes).
   // Factors nest at most 256 deep: deeper source is one error leaf (the
   // fuzzers' stack bound)
-  int depth = 0;
   MNode* parseRun() {
     MNode* run = mk(MNode::Run, tok.pos);
     while (!runEnds()) parseMolecule(run->kids);
@@ -772,11 +790,43 @@ struct Parser {
       if (n) advance();
       return n;
     }
-    if (kind == SlotKind::Ident && tok.k == Tok::Word) {
-      MNode* n = mk(MNode::Text, tok.pos, tok.end);
-      n->txt = tok.text;
-      advance();
-      return n;
+    if (kind == SlotKind::Ident || kind == SlotKind::Align || kind == SlotKind::Keyword) {
+      if (tok.k == Tok::Word) {
+        MNode* n = mk(MNode::Text, tok.pos, tok.end);
+        n->txt = tok.text;
+        advance();
+        return n;
+      }
+      if (tok.k == Tok::Param) {
+        MNode* n = mk(MNode::Param, tok.pos, tok.end);
+        n->txt = tok.text;
+        advance();
+        return n;
+      }
+    }
+    if (kind == SlotKind::Num) {
+      if (tok.k == Tok::Param) {
+        MNode* n = mk(MNode::Param, tok.pos, tok.end);
+        n->txt = tok.text;
+        advance();
+        return n;
+      }
+      if ((tok.k == Tok::Op && tok.op->cp == 0x2212) || (tok.k == Tok::Chr && tok.cp == '-')) {
+        Lexer la = lex;
+        const Tok nt = la.next();
+        if (nt.k == Tok::Num) {
+          MNode* arg = mk(MNode::Run, tok.pos);
+          const u32 lo = tok.pos;
+          advance();
+          MNode* n = mk(MNode::Num, lo, tok.end);
+          n->txt = "-" + tok.text;
+          n->cls = kOrd;
+          advance();
+          arg->kids.push_back(n);
+          arg->hi = tok.pos;
+          return arg;
+        }
+      }
     }
     MNode* arg = mk(MNode::Run, tok.pos);
     while (!runEnds() && !atComma()) parseMolecule(arg->kids);
@@ -809,7 +859,15 @@ struct Parser {
     size_t next = 0;  // the next positional slot
     size_t extraLo = 0;
     bool extra = false;
+    bool first = true;
     for (;;) {
+      if (first && tok.k == Tok::Close && tok.cp == ')') {
+        if (row.params.empty() || row.params[0].kind != SlotKind::Sym) break;
+        Lexer la = lex;
+        const Tok nt = la.next();
+        if (nt.k != Tok::Close && !(nt.k == Tok::Op && nt.op->cls == kPunct && nt.op->cp == ',')) break;
+      }
+      first = false;
       int slot = namedSlot(row);
       if (slot >= 0) {
         advance();  // the name
@@ -867,8 +925,30 @@ struct Parser {
     return r;
   }
 
+  MNode* cloneSubtree(const MNode* src, int d, u32 errLo, u32 errHi) {
+    if (!src) return nullptr;
+    if (d > kMaxMathDepth || budgetExceeded()) {
+      noteLimit(errLo, errHi);
+      return error(errLo, errHi);
+    }
+    nodeCount++;
+    MNode* n = arena.make<MNode>();
+    *n = *src;
+    n->a = cloneSubtree(src->a, d + 1, errLo, errHi);
+    n->sub = cloneSubtree(src->sub, d + 1, errLo, errHi);
+    n->sup = cloneSubtree(src->sup, d + 1, errLo, errHi);
+    n->b = cloneSubtree(src->b, d + 1, errLo, errHi);
+    n->tl = cloneSubtree(src->tl, d + 1, errLo, errHi);
+    n->bl = cloneSubtree(src->bl, d + 1, errLo, errHi);
+    n->kids.clear();
+    n->kids.reserve(src->kids.size());
+    for (const MNode* k : src->kids) n->kids.push_back(cloneSubtree(k, d + 1, errLo, errHi));
+    return n;
+  }
+
   // a template row's body with its parameters replaced (a primitive row is
-  // the call itself)
+  // the call itself); substituted args are deep-cloned so multi-use params
+  // cannot alias across transforms (e.g. variant(bold(#x) + #x))
   MNode* expand(const MathRow& row, MNode* call) {
     if (row.prim != Prim::None || !row.body) return call;
     auto argOf = [&](const std::string& name) -> MNode* {
@@ -876,31 +956,37 @@ struct Parser {
         if (row.params[i].name == name) return i < call->kids.size() ? call->kids[i] : nullptr;
       return nullptr;
     };
-    std::function<MNode*(const MNode*)> copy = [&](const MNode* t) -> MNode* {
+    std::function<MNode*(const MNode*, int)> copy = [&](const MNode* t, int d) -> MNode* {
       if (!t) return nullptr;
-      if (t->k == MNode::Param) return argOf(t->txt);
+      if (d > kMaxMathDepth || budgetExceeded()) {
+        noteLimit(call->lo, call->hi);
+        return error(call->lo, call->hi);
+      }
+      if (t->k == MNode::Param) return cloneSubtree(argOf(t->txt), d, call->lo, call->hi);
       // an argument slot holding just #x is the argument itself
-      if (t->k == MNode::Run && t->kids.size() == 1 && t->kids[0]->k == MNode::Param) return argOf(t->kids[0]->txt);
+      if (t->k == MNode::Run && t->kids.size() == 1 && t->kids[0]->k == MNode::Param)
+        return cloneSubtree(argOf(t->kids[0]->txt), d, call->lo, call->hi);
+      nodeCount++;
       MNode* n = arena.make<MNode>();
       *n = *t;
       n->lo = call->lo;
       n->hi = call->hi;
-      n->a = copy(t->a);
-      n->sub = copy(t->sub);
-      n->sup = copy(t->sup);
-      n->b = copy(t->b);
-      n->tl = copy(t->tl);
-      n->bl = copy(t->bl);
+      n->a = copy(t->a, d + 1);
+      n->sub = copy(t->sub, d + 1);
+      n->sup = copy(t->sup, d + 1);
+      n->b = copy(t->b, d + 1);
+      n->tl = copy(t->tl, d + 1);
+      n->bl = copy(t->bl, d + 1);
       n->kids.clear();
       for (const MNode* k : t->kids) {
-        MNode* c = copy(k);
+        MNode* c = copy(k, d + 1);
         if (c || t->k == MNode::Call) n->kids.push_back(c);  // (a call's slots keep their places)
       }
       if (n->k == MNode::Call)
         while (!n->kids.empty() && !n->kids.back()) n->kids.pop_back();
       return n;
     };
-    MNode* out = copy(row.body);
+    MNode* out = copy(row.body, 0);
     // the template body is a run: a single item stands for itself
     if (out && out->k == MNode::Run && out->kids.size() == 1) out = out->kids[0];
     if (!out) return call;
@@ -917,8 +1003,8 @@ struct Parser {
     if (n && n->k == MNode::Run && n->kids.size() == 1 && n->kids[0]->k == MNode::Text) return n->kids[0]->txt;
     return {};
   }
-  static void mapLetters(MNode* n, int alphabet, Arena& arena) {
-    if (!n) return;
+  static void mapLetters(MNode* n, int alphabet, Arena& arena, int d = 0) {
+    if (!n || d > kMaxMathDepth) return;
     switch (n->k) {
       case MNode::Sym: n->cp = MathDict::variant(alphabet, n->cp); return;
       case MNode::Num:
@@ -941,17 +1027,27 @@ struct Parser {
         n->kids = std::move(kids);
         return;
       }
-      case MNode::Run: case MNode::Attach: case MNode::Frac: case MNode::Group: case MNode::Call:
-      case MNode::Param: case MNode::Error: case MNode::Align: case MNode::Rows: case MNode::Break: 
-        for (MNode* k : {n->a, n->b, n->sub, n->sup, n->tl, n->bl}) mapLetters(k, alphabet, arena);
-        for (MNode* k : n->kids) mapLetters(k, alphabet, arena);
+      case MNode::Call:
+        // Only math-content and cell-row slots are rewritten; keyword/align/num/sym
+        // slots retain their typed AST meaning across enclosing variant() calls.
+        for (size_t i = 0; i < n->kids.size(); i++) {
+          const SlotKind sk = primSlotKind(n->prim, i);
+          if (sk == SlotKind::Content || sk == SlotKind::Rows) mapLetters(n->kids[i], alphabet, arena, d + 1);
+        }
+        return;
+      case MNode::Error:
+        return;
+      case MNode::Run: case MNode::Attach: case MNode::Frac: case MNode::Group:
+      case MNode::Param: case MNode::Align: case MNode::Rows: case MNode::Break:
+        for (MNode* k : {n->a, n->b, n->sub, n->sup, n->tl, n->bl}) mapLetters(k, alphabet, arena, d + 1);
+        for (MNode* k : n->kids) mapLetters(k, alphabet, arena, d + 1);
         return;
     }
   }
-  MNode* bind(MNode* n) {
-    if (!n) return n;
-    for (MNode** k : {&n->a, &n->b, &n->sub, &n->sup, &n->tl, &n->bl}) *k = bind(*k);
-    for (MNode*& k : n->kids) k = bind(k);
+  MNode* bind(MNode* n, int d = 0) {
+    if (!n || d > kMaxMathDepth) return n;
+    for (MNode** k : {&n->a, &n->b, &n->sub, &n->sup, &n->tl, &n->bl}) *k = bind(*k, d + 1);
+    for (MNode*& k : n->kids) k = bind(k, d + 1);
     if (n->k != MNode::Call) return n;
     auto bad = [&](std::string_view what, std::string_view v) {
       err(n->lo, n->hi, "'" + n->txt + "': no " + std::string(what) + " '" + std::string(v) + "'");
@@ -973,6 +1069,9 @@ struct Parser {
         else if (op) op->flags &= (u8)~(kFlagLimitsAlways | kFlagLimits);
         return body ? body : n;
       }
+      case Prim::Lr:
+        if (n->kids.size() > 1 && n->kids[1] && n->kids[1]->k == MNode::Run) midOf(n->kids[1]);
+        return n;
       case Prim::Class: {
         static constexpr std::string_view kNames[] = {"ord", "op", "bin", "rel", "open", "close", "punct", "inner"};
         const std::string_view c = identOf(n->kids.empty() ? nullptr : n->kids[0]);
@@ -1032,7 +1131,7 @@ struct Parser {
         if (m != "full" && m != "h" && m != "v" && m != "smash") bad("mode", m);
         return n;
       }
-      case Prim::None: case Prim::Frac: case Prim::Stack: case Prim::Radical: case Prim::Lr:
+      case Prim::None: case Prim::Frac: case Prim::Stack: case Prim::Radical:
       case Prim::Accent: case Prim::Rule: case Prim::Space: case Prim::Delim:
         return n;
     }
@@ -1041,39 +1140,79 @@ struct Parser {
 };
 
 // ---- the row registry --------------------------------------------------------
+const std::vector<SlotSpec>& primSpec(Prim p) {
+  using S = SlotKind;
+  static const std::vector<SlotSpec> kEmpty{};
+  static const std::vector<SlotSpec> kFrac{{"num", S::Content}, {"den", S::Content}};
+  static const std::vector<SlotSpec> kStack{{"top", S::Content}, {"bottom", S::Content}};
+  static const std::vector<SlotSpec> kRadical{{"radicand", S::Content}, {"index", S::Content, true}};
+  static const std::vector<SlotSpec> kLr{{"open", S::Sym}, {"body", S::Content}, {"close", S::Sym}};
+  static const std::vector<SlotSpec> kAccent{{"base", S::Content}, {"mark", S::Sym}};
+  static const std::vector<SlotSpec> kRule{{"base", S::Content}, {"side", S::Keyword}};
+  static const std::vector<SlotSpec> kSpace{{"mu", S::Num}};
+  static const std::vector<SlotSpec> kStyle{{"body", S::Content}, {"style", S::Keyword}};
+  static const std::vector<SlotSpec> kLimits{{"body", S::Content}, {"mode", S::Keyword}};
+  static const std::vector<SlotSpec> kVariant{{"body", S::Content}, {"alphabet", S::Keyword}};
+  static const std::vector<SlotSpec> kClass{{"class", S::Keyword}, {"body", S::Content}};
+  static const std::vector<SlotSpec> kGrid{{"align", S::Align}, {"rows", S::Rows, false, true}};
+  static const std::vector<SlotSpec> kAttach{
+      {"base", S::Content}, {"t", S::Content, true},  {"b", S::Content, true}, {"tl", S::Content, true},
+      {"bl", S::Content, true}, {"tr", S::Content, true}, {"br", S::Content, true}};
+  static const std::vector<SlotSpec> kHStretch{{"base", S::Content}, {"glyph", S::Sym}, {"side", S::Keyword}};
+  static const std::vector<SlotSpec> kDelim{{"d", S::Sym}, {"size", S::Num}};
+  static const std::vector<SlotSpec> kPhantom{{"body", S::Content}, {"mode", S::Keyword, true}};
+  switch (p) {
+    case Prim::None: return kEmpty;
+    case Prim::Frac: return kFrac;
+    case Prim::Stack: return kStack;
+    case Prim::Radical: return kRadical;
+    case Prim::Lr: return kLr;
+    case Prim::Accent: return kAccent;
+    case Prim::Rule: return kRule;
+    case Prim::Space: return kSpace;
+    case Prim::Style: return kStyle;
+    case Prim::Limits: return kLimits;
+    case Prim::Variant: return kVariant;
+    case Prim::Class: return kClass;
+    case Prim::Grid: return kGrid;
+    case Prim::Attach: return kAttach;
+    case Prim::HStretch: return kHStretch;
+    case Prim::Delim: return kDelim;
+    case Prim::Phantom: return kPhantom;
+  }
+  return kEmpty;
+}
+
 struct Registry {
   std::vector<MathRow> rows;
   Arena arena;
   Registry() {
-    auto prim = [&](const char* name, Prim p, std::vector<SlotSpec> params) {
+    auto prim = [&](const char* name, Prim p) {
       MathRow r;
       r.name = name;
       r.prim = p;
-      r.params = std::move(params);
+      r.params = primSpec(p);
       rows.push_back(std::move(r));
     };
-    using S = SlotKind;
-    prim("frac", Prim::Frac, {{"num", S::Content}, {"den", S::Content}});
-    prim("stack", Prim::Stack, {{"top", S::Content}, {"bottom", S::Content}});
-    prim("radical", Prim::Radical, {{"radicand", S::Content}, {"index", S::Content, true}});
-    prim("lr", Prim::Lr, {{"open", S::Sym}, {"body", S::Content}, {"close", S::Sym}});
-    prim("accent", Prim::Accent, {{"base", S::Content}, {"mark", S::Sym}});
-    prim("rule", Prim::Rule, {{"base", S::Content}, {"side", S::Ident}});
+    prim("frac", Prim::Frac);
+    prim("stack", Prim::Stack);
+    prim("radical", Prim::Radical);
+    prim("lr", Prim::Lr);
+    prim("accent", Prim::Accent);
+    prim("rule", Prim::Rule);
     // (plan P3-24) spacing, style and the bind-time rewrites (stdlib.tsv
     // rows name them: thin, display, limits, bb, …; class is called as is)
-    prim("space", Prim::Space, {{"mu", S::Content}});
-    prim("mstyle", Prim::Style, {{"body", S::Content}, {"style", S::Ident}});
-    prim("mlimits", Prim::Limits, {{"body", S::Content}, {"mode", S::Ident}});
-    prim("variant", Prim::Variant, {{"body", S::Content}, {"alphabet", S::Ident}});
-    prim("class", Prim::Class, {{"class", S::Ident}, {"body", S::Content}});
+    prim("space", Prim::Space);
+    prim("mstyle", Prim::Style);
+    prim("mlimits", Prim::Limits);
+    prim("variant", Prim::Variant);
+    prim("class", Prim::Class);
     // (plan P3-29) grid(align, rows): its rows are cells (`,` too)
-    prim("grid", Prim::Grid, {{"align", S::Ident}, {"rows", S::Rows, false, true}});
-    prim("attach", Prim::Attach,
-         {{"base", S::Content}, {"t", S::Content, true}, {"b", S::Content, true}, {"tl", S::Content, true},
-          {"bl", S::Content, true}, {"tr", S::Content, true}, {"br", S::Content, true}});
-    prim("hstretch", Prim::HStretch, {{"base", S::Content}, {"glyph", S::Sym}, {"side", S::Ident}});
-    prim("delim", Prim::Delim, {{"d", S::Sym}, {"size", S::Content}});
-    prim("phantom", Prim::Phantom, {{"body", S::Content}, {"mode", S::Ident, true}});
+    prim("grid", Prim::Grid);
+    prim("attach", Prim::Attach);
+    prim("hstretch", Prim::HStretch);
+    prim("delim", Prim::Delim);
+    prim("phantom", Prim::Phantom);
     for (const mathrows::StdRow& sr : mathrows::kStdlib) {
       MathRow r;
       std::string_view sig = sr.signature;
@@ -1151,6 +1290,11 @@ void dumpNode(std::string& out, const MNode* n, int depth, const char* role = nu
 }
 
 }  // namespace
+
+SlotKind primSlotKind(Prim p, size_t slot) {
+  const auto& ps = primSpec(p);
+  return slot < ps.size() ? ps[slot].kind : SlotKind::Content;
+}
 
 const std::vector<MathRow>& mathRows() { return registry().rows; }
 

@@ -82,6 +82,10 @@ size_t HyphenDict::bytes() const {
 bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::string_view exceptions, u8 leftmin,
                          u8 rightmin, std::string_view hyphenChar, HyphenDict& out, std::string& err) {
   out = HyphenDict{};
+  if (leftmin < 1 || rightmin < 1) {
+    err = "leftmin and rightmin must be >= 1";
+    return false;
+  }
   out.tag = std::string(tag);
   out.leftmin = leftmin;
   out.rightmin = rightmin;
@@ -182,17 +186,34 @@ bool HyphenDict::compile(std::string_view tag, std::string_view patterns, std::s
     u32 j = (u32)i;
     while (j < exceptions.size() && !space(exceptions[j])) {
       const u32 cp = utf8Next(exceptions, j);
-      if (cp == '-') pts.push_back((u32)word.size());
-      else word.push_back(lowerOf(cp));
+      if (cp == '-') {
+        if (!word.empty()) pts.push_back((u32)word.size());
+      } else {
+        word.push_back(lowerOf(cp));
+      }
     }
     i = j;
+    if (word.empty()) continue;
+    pts.erase(std::remove_if(pts.begin(), pts.end(), [&](u32 p) { return p == 0 || p >= word.size(); }), pts.end());
+    std::sort(pts.begin(), pts.end());
+    pts.erase(std::unique(pts.begin(), pts.end()), pts.end());
     for (u32 cp : word)
       if (cp < 128) out.asciiAlpha_[cp >> 6] |= 1ull << (cp & 63);
       else if (std::find(wide.begin(), wide.end(), cp) == wide.end()) wide.push_back(cp);
     out.exceptions_.push_back({std::move(word), std::move(pts)});
   }
-  std::sort(out.exceptions_.begin(), out.exceptions_.end(),
-            [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::stable_sort(out.exceptions_.begin(), out.exceptions_.end(),
+                   [](const auto& a, const auto& b) { return a.first < b.first; });
+  // Keep last definition when an exception word is duplicated.
+  if (out.exceptions_.size() > 1) {
+    size_t w = 0;
+    for (size_t i = 0; i < out.exceptions_.size(); i++) {
+      if (i + 1 < out.exceptions_.size() && out.exceptions_[i].first == out.exceptions_[i + 1].first) continue;
+      if (w != i) out.exceptions_[w] = std::move(out.exceptions_[i]);
+      w++;
+    }
+    out.exceptions_.resize(w);
+  }
   // the alphabet: the ASCII bits, then the rest, sorted
   for (u32 cp = 0; cp < 128; cp++)
     if ((out.asciiAlpha_[cp >> 6] >> (cp & 63)) & 1) out.alphabet_.push_back(cp);

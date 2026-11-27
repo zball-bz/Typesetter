@@ -7,6 +7,7 @@
 
 #include "../api/settings_views.gen.h"
 #include "../shape/hlist.h"
+#include "../support/hash128.h"
 #include "items.h"
 
 namespace tsr {
@@ -86,33 +87,36 @@ struct BreakParams {
 BreakResult breakItems(const std::vector<BItem>& items, u32 nItems, const ParShape& shape,
                        const BreakParams& params);
 
-// The cached form (editor-design.md §2): KP reads only the items, the line
-// widths and the params, so a result is keyed by exactly those — the
-// complete input's bytes, compared on a hit — and kept in the Session's
-// memo slot (plan P1-21): an editing session re-breaks only the paragraphs
-// a keystroke changed. No memo: break uncached.
+// The cached form (editor-design.md §2): zero-copy 128-bit hash of the read-only
+// BItem view and compact validation signature, LRU-evicted against full memory footprint.
+struct BreakSig {
+  u32 nItems = 0, bItems = 0, shapeLines = 0;
+  Su restW = 0;
+  u64 paramsHash = 0;
+  bool operator==(const BreakSig&) const = default;
+};
+
 class BreakMemo {
  public:
   static constexpr size_t kBudgetBytes = size_t(16) << 20;
-  const BreakResult* find(u64 hash, std::string_view key);
-  void put(u64 hash, std::string_view key, const BreakResult& r);
+  const BreakResult* find(const Key128& hash, const BreakSig& sig);
+  void put(const Key128& hash, const BreakSig& sig, const BreakResult& r);
   void setBudget(size_t bytes) { budget_ = bytes ? bytes : kBudgetBytes; }
-  size_t bytes() const { return bytes_; }
+  size_t bytes() const { return bytes_ + map_.bucket_count() * sizeof(void*); }
 
  private:
   friend BreakResult breakLinesCached(const HList& h, const ParShape& shape, const BreakParams& params,
                                       BreakMemo* memo);
   struct Entry {
-    std::string key;
+    BreakSig sig;
     BreakResult result;
-    std::list<u64>::iterator lru;
+    std::list<Key128>::iterator lru;
   };
   static size_t cost(const Entry& e);
-  void erase(std::unordered_map<u64, Entry>::iterator it);
-  std::unordered_map<u64, Entry> map_;
-  std::list<u64> lru_;
+  void erase(std::unordered_map<Key128, Entry, Key128Hash>::iterator it);
+  std::unordered_map<Key128, Entry, Key128Hash> map_;
+  std::list<Key128> lru_;
   std::vector<BItem> scratchItems_;
-  std::string scratchKey_;
   size_t bytes_ = 0;
   size_t budget_ = kBudgetBytes;
 };

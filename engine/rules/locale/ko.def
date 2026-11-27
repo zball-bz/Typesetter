@@ -1,0 +1,5 @@
+// 'ko' (Spec 04 §2.1): Korean horizontal punctuation blanks.
+BLANK(OpenW AmbOpenQuote, 0.5, 0)
+BLANK(CloseW FullStopW CommaW ColonW AmbCloseQuote, 0, 0.5)
+BLANK(MiddleDotW, 0.25, 0.25)
+BLANK(ExclW, 0, 0)

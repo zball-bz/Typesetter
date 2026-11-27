@@ -281,12 +281,17 @@ void lineRuns(const Fragment& l, const HList& h, const Interner& strs, std::vect
 void codeRuns(const Fragment& l, const GridData& g, const Interner& strs, std::vector<DLRun>& out) {
   if (l.codeCont && l.contCols > 0) {
     // grid-exact continuation indent: REAL spaces in the same mono flow
-    // (exact ch in ANY font), synthetic for both copy paths
+    // (exact ch in ANY font), synthetic for both copy paths; apply snapLatinPx
+    // when snap-kerning is active so continuation columns stay aligned.
     DLRun d;
     d.k = DLRun::K::CodeCont;
     d.face = g.codeStyle;
     d.syn = "cont";
     d.n = l.contCols;
+    if (l.snapLatinPx > 0) {
+      d.fit = DLRun::Fit::LetterSpacing;
+      d.letterPx = l.snapLatinPx;
+    }
     out.push_back(d);
   }
   const bool snap = l.snapLatinPx > 0 || l.snapCjkPx > 0;
@@ -339,8 +344,8 @@ void internMathBoxCss(const MathBox* b, PaintStyleSheet& css) {
   if (!b) return;
   if (b->kind == MathKind::Glyph) {
     if (b->font != kTextFont) {
-      const MathFont* mf = MathFontRegistry::get().byId(b->font);
-      if (!mf) mf = &MathFontRegistry::get().primary();
+      const MathFont* mf = b->fontPtr ? b->fontPtr : MathFontRegistry::get().byId(b->font);
+      if (!mf) mf = &embeddedMathFont();
       if (mf && mf->id != 0) {
         std::string dummy;
         css.internFontFamily(mf->family, dummy);
@@ -372,7 +377,8 @@ u32 trackCodeOf(const Fragment& l, const TopTree& tree, const LayoutBlock& b) {
 }  // namespace
 
 DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr,
-               const std::vector<std::pair<std::string, std::string>>* tokens) {
+               const std::vector<std::pair<std::string, std::string>>* tokens,
+               std::string_view docDir) {
   DLRoot r;
   // (plan P3-16) the document's extent past its last block (a trailing
   // float): its min-height
@@ -381,6 +387,7 @@ DLRoot paintRoot(const PaintSettings& cfg, const LayoutResult* lr,
     if (lr->docHeightSu > (i64)last.y + last.h) r.minHeightPx = suToPx((Su)lr->docHeightSu);
   }
   r.lang = cfg.lang;
+  r.dir = docDir;
   r.fontBody = familyFor(cfg, false, Script::Latin);
   r.fontCjk = familyFor(cfg, false, Script::Cjk);
   r.fontMono = familyFor(cfg, true, Script::Latin);
@@ -421,6 +428,7 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
     if ((!l.srcSpan.empty() || l.spanned) && l.srcSpan.start < srcBase) srcBase = l.srcSpan.start;
   out.srcBase = srcBase == 0xFFFFFFFFu ? 0 : srcBase;
   out.scrollX = fr.overflowR > fr.w;
+  out.dir = tb.tree ? tb.tree->dir : 0;
   out.role = tb.tree && tb.tree->role ? strs.get(tb.tree->role) : std::string_view{};
   for (size_t li = 0; li < fr.lines.size(); li++) {
     const Fragment& l = fr.lines[li];
@@ -498,6 +506,9 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
         n.marker = l.marker;
         n.markerRole = l.markerRole;
         n.markerStyle = l.markerStyle;
+        n.marker2 = l.marker2;
+        n.marker2Style = l.marker2Style;
+        n.marker2GapPx = l.marker2GapPx;
         codeRuns(l, g, strs, out.runs);
         break;
       }
@@ -581,6 +592,7 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
     u32Val((u32)st.baseline);
     u32Val((u32)st.script);
     u32Val((u32)st.space);
+    u32Val((u32)st.dir);
     h.dbl((double)st.sizePx);
     h.dbl((double)st.sizeMul);
     ref(st.lang);
@@ -621,8 +633,8 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
     i64Val(mb->lineDesc);
     ref(mb->text);
     if (mb->kind == MathKind::Glyph && !text) {
-      const MathFont* mf = MathFontRegistry::get().byId(mb->font);
-      if (!mf) mf = &MathFontRegistry::get().primary();
+      const MathFont* mf = mb->fontPtr ? mb->fontPtr : MathFontRegistry::get().byId(mb->font);
+      if (!mf) mf = &embeddedMathFont();
       i64Val(mf->hheaAsc);
       i64Val(mf->hheaDesc);
       i64Val(mf->upem);
@@ -647,6 +659,7 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
   i64Val(fr.h);
   u32Val(fr.overflowR > fr.w ? 1u : 0u);
   ref(tb.tree ? tb.tree->role : 0);
+  u32Val(tb.tree ? tb.tree->dir : 0u);
   u32Val((u32)fr.lines.size());
 
   std::vector<DLRun> runsBuf;
@@ -740,6 +753,9 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
         styling(g.codeStyle);
         ref(l.marker);
         styling(l.markerStyle);
+        ref(l.marker2);
+        styling(l.marker2Style);
+        h.dbl(l.marker2GapPx);
         if (css) {
           dummy.clear();
           css->internCodeRow(styles.get(g.codeStyle), cfg.baseSizePx,
@@ -747,6 +763,10 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
           if (l.marker) {
             dummy.clear();
             css->internRun(styles.get(l.markerStyle), cfg.baseSizePx, 0.0f, false, false, strs, dummy);
+          }
+          if (l.marker2) {
+            dummy.clear();
+            css->internRun(styles.get(l.marker2Style), cfg.baseSizePx, 0.0f, false, false, strs, dummy);
           }
         }
         runsBuf.clear();

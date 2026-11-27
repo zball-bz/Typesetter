@@ -22,6 +22,7 @@ class NodePropsTable;
 class MathEnv;
 class Arena;
 class PaintStyleSheet;
+struct MathCacheCtx;
 // (plan P3-27; design T7 S13) how the page shows a formula: its box
 // (render.math boxes — the typeset page's glyph boxes, text runs estimated
 // before measurement; role=math with its source as aria-label when
@@ -32,6 +33,7 @@ struct SemanticMath {
   double basePx = 16;
   const MathEnv* env = nullptr;  // the declarations its names bind to
   Arena* arena = nullptr;        // where the boxes live
+  MathCacheCtx* cache = nullptr; // optional math box/IR cache
 };
 // reg: the element registry, for each class's semantic element (plan P2-05);
 // cascade: where a document env begins, the page marks it (data-tsr-env:
@@ -41,7 +43,8 @@ std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& 
                            const ResourceTable* rt = nullptr, const Registry* reg = nullptr,
                            const Cascade* cascade = nullptr, const NodePropsTable* props = nullptr,
                            const SemanticMath& math = {}, PaintStyleSheet* css = nullptr,
-                           const std::vector<std::pair<std::string, std::string>>* tokens = nullptr);
+                           const std::vector<std::pair<std::string, std::string>>* tokens = nullptr,
+                           std::string_view docDir = {});
 
 // (plan P3-06; design T7 ops.fragment) a preview: the content of the element
 // a label identifies on the semantic page — a list item's when the label is

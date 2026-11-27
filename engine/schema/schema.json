@@ -50,21 +50,27 @@
     "beside": 91, "breakerTolerance": 92, "breakerStretch": 93, "placeFloat": 94,
     "tracks": 95, "rules": 96, "header": 97, "colspan": 98, "rowspan": 99, "valign": 100,
     "measure": 101, "minWidth": 102, "placeWidth": 103, "placeGap": 104, "cont": 105, "textSpace": 106, "overlays": 107,
-    "textWrap": 108, "autospace": 109, "hyphens": 110, "overflowWrap": 111, "epoch": 112
+    "textWrap": 108, "autospace": 109, "hyphens": 110, "overflowWrap": 111, "epoch": 112,
+    "dir": 113
   },
   "kinds": {
-    "doc": {"id": 0, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "attrs": {}},
+    "doc": {"id": 0, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "attrs": {
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17}}},
     "para": {"id": 1, "level": "block", "inline": "container", "body": "inline", "since": 6, "ctor": {}, "attrs": {
-      "cont": {"dom": "bool", "since": 14, "flags": ["resolved"]}}},
+      "cont": {"dom": "bool", "since": 14, "flags": ["resolved"]},
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17, "prop": true}}},
     "heading": {"id": 2, "level": "block", "inline": "unsupported", "body": "inline", "since": 6, "ctor": {"params": ["attr:level", "attr:label"]}, "attrs": {
       "level": {"dom": "int:1:6", "def": 1},
-      "label": {"dom": "label"}}},
+      "label": {"dom": "label"},
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17, "prop": true}}},
     "list": {"id": 3, "level": "block", "inline": "unsupported", "body": "items", "since": 6, "ctor": {"params": ["attr:ordered", "attr:start"]}, "attrs": {
       "ordered": {"dom": "bool", "def": false},
       "start": {"dom": "int:-1073741824:1073741824", "def": 1},
-      "numbering": {"dom": "str", "since": 13}}},
+      "numbering": {"dom": "str", "since": 13},
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17, "prop": true}}},
     "item": {"id": 4, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "ctor": {}, "attrs": {}},
-    "quote": {"id": 5, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "ctor": {}, "attrs": {}},
+    "quote": {"id": 5, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "ctor": {}, "attrs": {
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17, "prop": true}}},
     "codeblock": {"id": 6, "level": "block", "inline": "unsupported", "body": "code", "since": 6, "ctor": {"params": ["attr:lang", "lines"]}, "attrs": {
       "lang": {"dom": "token"},
       "wrap": {"dom": "bool"},
@@ -81,14 +87,16 @@
       "role": {"dom": "ident"},
       "label": {"dom": "label"},
       "name": {"dom": "str"},
-      "kind": {"dom": "ident", "since": 13}}},
+      "kind": {"dom": "ident", "since": 13},
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17, "prop": true}}},
     "table": {"id": 9, "level": "block", "inline": "unsupported", "body": "rows", "since": 6, "ctor": {"params": ["body"]}, "attrs": {
       "cols": {"dom": "int:1:64"},
       "align": {"dom": "token"},
       "label": {"dom": "label"},
       "tracks": {"dom": "tracks", "since": 14},
       "rules": {"dom": "enum:grid|booktabs|none", "since": 14},
-      "header": {"dom": "int:0:64", "since": 14}}},
+      "header": {"dom": "int:0:64", "since": 14},
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17, "prop": true}}},
     "trow": {"id": 10, "level": "block", "inline": "unsupported", "body": "cells", "since": 6, "ctor": {"name": "row"}, "attrs": {}},
     "tcell": {"id": 11, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "ctor": {"name": "cell"}, "attrs": {
       "colspan": {"dom": "int:1:64", "since": 14},
@@ -162,6 +170,7 @@
       "autospace": {"dom": "enum:none|normal", "since": 16},
       "hyphens": {"dom": "enum:none|manual|auto", "since": 16},
       "overflowWrap": {"dom": "enum:normal|separators|anywhere", "since": 16},
+      "dir": {"dom": "enum:ltr|rtl|auto", "since": 17},
       "placeWidth": {"dom": "size", "since": 14},
       "placeGap": {"dom": "len", "since": 14}}},
     "link": {"id": 19, "level": "inline", "inline": "container", "body": "inline", "since": 6, "ctor": {"params": ["attr:url"]}, "attrs": {
@@ -529,6 +538,7 @@
     "text.autospace": {"$comment": "(plan P4-04; design T5 TextProps) The CJK–Latin boundary glue at the run's edges with the other script (normal, App C's 0.25em) or none.", "field": "autospace", "type": "enum", "attr": "autospace", "key": "text.autospace", "values": ["none", "normal"]},
     "text.hyphens": {"$comment": "(plan P4-04; design T5 TextProps) Where a word of the run may hyphenate: nowhere (none), at soft hyphens only (manual), at the dictionary's points too (auto, unset: the block's own rule). P4-06 makes it the one switch.", "field": "hyphens", "type": "enum", "attr": "hyphens", "key": "text.hyphens", "values": ["none", "manual", "auto"]},
     "text.overflowWrap": {"$comment": "(plan P4-04; design T5 TextProps) A long unbreakable token of the run (a URL, a path): it overflows (normal), breaks after its separators (separators; unset: the block's own rule), or anywhere (anywhere — P4-06's emergency table).", "field": "overflowWrap", "type": "enum", "attr": "overflowWrap", "key": "text.overflowWrap", "values": ["normal", "separators", "anywhere"]},
+    "text.dir": {"field": "dir", "type": "enum", "attr": "dir", "key": "text.dir", "values": ["ltr", "rtl", "auto"], "html": "dir", "dump": {"label": "dir"}},
     "text.classes": {"$comment": "The style classes in force on a run (plan P3-18, design T4 M8): its nodes' `class` tokens and a code token's tok-<tag>, sorted, metric-neutral — written tsr-c-<name>; engine-set (no attribute).", "field": "classes", "type": "str"},
     "engine.script": {
       "field": "script",
@@ -595,6 +605,7 @@
       "affects": [
         "Resolve",
         "BoxTree",
+        "Emit",
         "Measure",
         "Paint"
       ],

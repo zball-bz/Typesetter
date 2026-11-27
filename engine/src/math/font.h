@@ -8,9 +8,11 @@
 // names its chain — the first font that covers a code point sets it, the
 // primary (the first) supplies every MATH constant.
 #pragma once
+#include <list>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "../../gen/euler_math.h"
@@ -18,6 +20,11 @@
 #include "../support/support.h"
 
 namespace tsr {
+
+// True when `cp` is a non-zero Unicode scalar value safe to embed in HTML/UTF-8.
+inline bool validMathScalar(u32 cp) {
+  return cp != 0 && cp <= 0x10FFFF && (cp < 0xD800 || cp > 0xDFFF);
+}
 
 using mathfont::C;
 using mathfont::GlyphRec;
@@ -45,6 +52,7 @@ struct MathFont {
   const AsmPart* parts = nullptr;
   std::string_view family;  // the paint-side family (the font manifest's)
   u64 contentHash = 0;      // the woff2 it paints with (mathc.py)
+  Key128 blobHash{};        // cache identity of this font's .tsmf bytes (or embedded Euler)
 
   int constant(C c) const { return constants[(int)c]; }
   // design units → su at a size (rounded once, at use)
@@ -84,6 +92,11 @@ struct OwnedMathFont {
     vert.clear(), horiz.clear(), variantCps.clear(), parts.clear();
     blob = {};
   }
+  size_t bytes() const {
+    return sizeof(*this) + name.capacity() + family.capacity() + constants.size() * sizeof(int16_t) +
+           glyphs.size() * sizeof(GlyphRec) + (vert.size() + horiz.size()) * sizeof(VarChain) +
+           variantCps.size() * sizeof(u32) + parts.size() * sizeof(AsmPart);
+  }
   MathFont font;
   std::string name, family;
   std::vector<int16_t> constants;
@@ -117,6 +130,37 @@ class MathFontRegistry {
   MathFontRegistry();
   std::vector<const MathFont*> fonts_;
   std::vector<std::unique_ptr<OwnedMathFont>> owned_;
+};
+
+// Embedded default Euler-Math font (id == 0, process-static).
+const MathFont& embeddedMathFont();
+
+// Session-scoped LRU cache of decoded .tsmf fonts (Step 5: eliminates unbounded
+// growth in MathFontRegistry while Documents pin live shared_ptrs).
+class MathFontCache {
+ public:
+  void setBudget(size_t bytes) {
+    budgetBytes_ = bytes;
+    evict();
+  }
+  size_t bytes() const { return bytes_; }
+  size_t size() const { return lru_.size(); }
+  void clear();
+  std::shared_ptr<const OwnedMathFont> load(std::string_view tsmf, std::string& err);
+  std::vector<std::shared_ptr<const OwnedMathFont>> loadAll(std::string_view blobs, std::string& err);
+
+ private:
+  struct Entry {
+    Key128 key;
+    size_t bytes = 0;
+    std::shared_ptr<const OwnedMathFont> font;
+  };
+  void evict();
+  std::list<Entry> lru_;
+  std::unordered_map<Key128, std::list<Entry>::iterator, Key128Hash> index_;
+  size_t maxEntries_ = 64;
+  size_t budgetBytes_ = 8u << 20;
+  size_t bytes_ = 0;
 };
 
 // Today's literals, in one place (design T8 MathPolicy; the math.* settings

@@ -803,13 +803,19 @@ export function createStd(host) {
       registry.define('format', name, () => fn, { user: true });
     },
     doc(spec = {}) {
-      if (!isPlainObject(spec)) throw new TypeError('$.doc({lang})');
+      if (!isPlainObject(spec)) throw new TypeError('$.doc({lang, dir})');
       const ext = {};
       for (const [k, v] of Object.entries(spec)) {
         if (!isSafeKey(k)) continue;
-        if (k !== 'lang') { diag(1, 'ctor-arg', `$.doc: unknown field ${k}`); continue; }
-        if (typeof v !== 'string' || !validDomain('lang', v)) throw new TypeError(`$.doc: lang is a BCP-47 tag, not ${v}`);
-        ext.lang = v;
+        if (k === 'lang') {
+          if (typeof v !== 'string' || !validDomain('lang', v)) throw new TypeError(`$.doc: lang is a BCP-47 tag, not ${v}`);
+          ext.lang = v;
+        } else if (k === 'dir') {
+          if (v !== 'ltr' && v !== 'rtl' && v !== 'auto') throw new TypeError(`$.doc: dir is ltr|rtl|auto, not ${v}`);
+          ext.dir = v;
+        } else {
+          diag(1, 'ctor-arg', `$.doc: unknown field ${k}`);
+        }
       }
       ob.decl(DECLS.doc.id, here.s, here.e, 'doc', ext, []);
     },

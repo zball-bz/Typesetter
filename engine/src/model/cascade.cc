@@ -496,6 +496,7 @@ void Cascade::reenter(Styling& st, const NodeView& n, RuleEnvId env, const Styli
   if (a.autospace != b.autospace) st.autospace = a.autospace;
   if (a.hyphens != b.hyphens) st.hyphens = a.hyphens;
   if (a.overflowWrap != b.overflowWrap) st.overflowWrap = a.overflowWrap;
+  if (a.dir != b.dir) st.dir = a.dir;
   if (a.classes != b.classes && a.classes) {
     // Only propagate class tokens introduced between scopeParent and scope.
     const std::string_view have = b.classes ? strs_.get(b.classes) : std::string_view{};

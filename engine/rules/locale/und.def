@@ -14,6 +14,8 @@ LB(BK CR LF NL, NewLine)
 CLASS(NbSpace, 00A0 2007)
 CLASS(NbRigid, 202F)
 CLASS(SoftHyphen, 00AD)
+CLASS(BidiControl, 061C 200E 200F 202A 202B 202C 202D 202E 2066 2067 2068 2069)
+EMOJI_PRES(Emoji)
 // Hangul: syllables and jamo (a Hangul run breaks between syllables and
 // keeps its typed spaces; no CJK–Latin glue, no seamless line join)
 LB(H2 H3 JL JV JT, Hangul)

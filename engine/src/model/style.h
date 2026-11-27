@@ -20,6 +20,10 @@ namespace tsr {
 // property.
 constexpr u8 SCRIPT_CJK = 1;
 
+inline const char* dirName(u8 d) {
+  return d == 1 ? "ltr" : d == 2 ? "rtl" : d == 3 ? "auto" : nullptr;
+}
+
 using StyleId = u32;
 class StyleTable {
  public:

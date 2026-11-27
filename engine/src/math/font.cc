@@ -26,6 +26,7 @@ const MathFont kEuler = [] {
   f.family = mathfont::kFamily;
   f.name = "euler";
   f.contentHash = mathfont::kContentHash;
+  f.blobHash = {mathfont::kContentHash, 0x45554C45524D4154ull};
   return f;
 }();
 
@@ -91,7 +92,7 @@ bool MathFontRegistry::decode(std::string_view tsmf, OwnedMathFont& o, std::stri
   if (!r.ok || f.upem < 16 || f.upem > 16384) return bad("bad units per em");
   auto limited = [](int v, int lim) { return v >= -lim && v <= lim; };
   if (!limited(f.hheaAsc, 4 * f.upem) || !limited(f.hheaDesc, 4 * f.upem) || f.hheaAsc + f.hheaDesc <= 0 ||
-      !limited(f.minConnectorOverlap, f.upem))
+      f.minConnectorOverlap < 0 || !limited(f.minConnectorOverlap, f.upem))
     return bad("bad line metrics");
   o.name = std::string(r.bytes(r.get<u16>()));
   o.family = std::string(r.bytes(r.get<u16>()));
@@ -110,12 +111,31 @@ bool MathFontRegistry::decode(std::string_view tsmf, OwnedMathFont& o, std::stri
   // a metric is at most kMetricEm em (real fonts: under 4) and a percent
   // one, so no sum of them a formula makes leaves Su's range
   const int lim = kMetricEm * f.upem;
+  static constexpr C kNonNeg[] = {
+      C::DelimitedSubFormulaMinHeight,     C::DisplayOperatorMinHeight,
+      C::UpperLimitGapMin,                C::LowerLimitGapMin,
+      C::StackGapMin,                      C::StackDisplayStyleGapMin,
+      C::StretchStackGapAboveMin,          C::StretchStackGapBelowMin,
+      C::SubSuperscriptGapMin,             C::FractionNumeratorGapMin,
+      C::FractionNumDisplayStyleGapMin,    C::FractionRuleThickness,
+      C::FractionDenominatorGapMin,        C::FractionDenomDisplayStyleGapMin,
+      C::OverbarVerticalGap,               C::OverbarRuleThickness,
+      C::OverbarExtraAscender,             C::UnderbarVerticalGap,
+      C::UnderbarRuleThickness,            C::UnderbarExtraDescender,
+      C::RadicalVerticalGap,               C::RadicalDisplayStyleVerticalGap,
+      C::RadicalRuleThickness,             C::RadicalExtraAscender,
+  };
   for (u32 k = 0; k < nc && r.ok; k++) {
     const C c = (C)k;
-    const bool pct = c == C::ScriptPercentScaleDown || c == C::ScriptScriptPercentScaleDown ||
-                     c == C::RadicalDegreeBottomRaisePercent;
-    if (pct ? o.constants[k] < 0 || o.constants[k] > 100 : !limited(o.constants[k], lim))
+    const int v = o.constants[k];
+    if (c == C::ScriptPercentScaleDown || c == C::ScriptScriptPercentScaleDown) {
+      if (v <= 0 || v > 100) return bad("a MATH constant out of range");
+    } else if (c == C::RadicalDegreeBottomRaisePercent) {
+      if (v < 0 || v > 100) return bad("a MATH constant out of range");
+    } else if (!limited(v, lim) ||
+               (v < 0 && std::find(std::begin(kNonNeg), std::end(kNonNeg), c) != std::end(kNonNeg))) {
       return bad("a MATH constant out of range");
+    }
   }
   const u32 ng = r.count(kGlyphRecBytes, 1u << 20);
   o.glyphs.resize(ng);
@@ -127,7 +147,8 @@ bool MathFontRegistry::decode(std::string_view tsmf, OwnedMathFont& o, std::stri
     g.desc = r.get<int16_t>();
     g.italic = r.get<int16_t>();
     g.topAccent = r.get<int16_t>();
-    if (g.cp >= 0x110000 || (k > 0 && g.cp <= o.glyphs[k - 1].cp)) return bad("glyph records not sorted by code point");
+    if (!validMathScalar(g.cp)) return bad("invalid glyph code point");
+    if (k > 0 && g.cp <= o.glyphs[k - 1].cp) return bad("glyph records not sorted by code point");
     if (g.adv > lim || !limited(g.asc, lim) || !limited(g.desc, lim) || !limited(g.italic, lim) ||
         (g.topAccent != mathfont::kNoTopAccent && !limited(g.topAccent, lim)))
       return bad("a glyph metric out of range");
@@ -142,6 +163,8 @@ bool MathFontRegistry::decode(std::string_view tsmf, OwnedMathFont& o, std::stri
       c.n = r.get<uint16_t>();
       c.asmOff = r.get<uint16_t>();
       c.asmN = r.get<uint16_t>();
+      if (!validMathScalar(c.baseCp)) return bad("invalid chain base code point");
+      if (c.asmN > 64) return bad("too many assembly parts");
       if (k > 0 && c.baseCp <= (*t)[k - 1].baseCp) return bad("chains not sorted by base code point");
     }
   }
@@ -196,6 +219,7 @@ const MathFont* MathFontRegistry::load(std::string_view tsmf, std::string& err) 
   auto o = std::make_unique<OwnedMathFont>();
   if (!decode(tsmf, *o, err)) return nullptr;
   o->blob = blob;
+  o->font.blobHash = blob;
   if (fonts_.size() >= kMaxFonts) {
     err = "too many math fonts loaded";
     return nullptr;
@@ -206,8 +230,9 @@ const MathFont* MathFontRegistry::load(std::string_view tsmf, std::string& err) 
   return fonts_.back();
 }
 
-std::vector<const MathFont*> MathFontRegistry::loadAll(std::string_view blobs, std::string& err) {
-  std::vector<const MathFont*> out;
+namespace {
+template <class Fn>
+void splitTsmfList(std::string_view blobs, Fn&& accept, std::string& err) {
   while (!blobs.empty()) {
     u32 total = 0;
     if (blobs.size() >= 12) std::memcpy(&total, blobs.data() + 8, 4);
@@ -219,11 +244,73 @@ std::vector<const MathFont*> MathFontRegistry::loadAll(std::string_view blobs, s
       err = "a truncated .tsmf blob";
       break;
     }
-    const MathFont* f = load(blobs.substr(0, total), err);
-    if (!f) break;
-    out.push_back(f);
+    if (!accept(blobs.substr(0, total))) break;
     blobs.remove_prefix(total);
   }
+}
+}  // namespace
+
+std::vector<const MathFont*> MathFontRegistry::loadAll(std::string_view blobs, std::string& err) {
+  std::vector<const MathFont*> out;
+  splitTsmfList(
+      blobs,
+      [&](std::string_view one) {
+        const MathFont* f = load(one, err);
+        if (!f) return false;
+        out.push_back(f);
+        return true;
+      },
+      err);
+  return out;
+}
+
+const MathFont& embeddedMathFont() { return kEuler; }
+
+void MathFontCache::clear() {
+  index_.clear();
+  lru_.clear();
+  bytes_ = 0;
+}
+
+void MathFontCache::evict() {
+  while (!lru_.empty() && (lru_.size() > maxEntries_ || (lru_.size() > 1 && bytes_ > budgetBytes_))) {
+    const Entry& tail = lru_.back();
+    bytes_ = bytes_ >= tail.bytes ? bytes_ - tail.bytes : 0;
+    index_.erase(tail.key);
+    lru_.pop_back();
+  }
+}
+
+std::shared_ptr<const OwnedMathFont> MathFontCache::load(std::string_view tsmf, std::string& err) {
+  const Key128 key = hash128(tsmf);
+  if (auto it = index_.find(key); it != index_.end()) {
+    lru_.splice(lru_.begin(), lru_, it->second);
+    return it->second->font;
+  }
+  auto o = std::make_shared<OwnedMathFont>();
+  if (!MathFontRegistry::decode(tsmf, *o, err)) return nullptr;
+  o->blob = key;
+  o->font.blobHash = key;
+  o->font.id = 1;  // non-embedded marker for custom font CSS emission
+  const size_t entryBytes = o->bytes() + 96;
+  lru_.push_front(Entry{key, entryBytes, o});
+  index_.emplace(key, lru_.begin());
+  bytes_ += entryBytes;
+  evict();
+  return o;
+}
+
+std::vector<std::shared_ptr<const OwnedMathFont>> MathFontCache::loadAll(std::string_view blobs, std::string& err) {
+  std::vector<std::shared_ptr<const OwnedMathFont>> out;
+  splitTsmfList(
+      blobs,
+      [&](std::string_view one) {
+        auto f = load(one, err);
+        if (!f) return false;
+        out.push_back(std::move(f));
+        return true;
+      },
+      err);
   return out;
 }
 

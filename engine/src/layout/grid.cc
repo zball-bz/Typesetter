@@ -32,19 +32,21 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
       i32 col = 0;  // the column of the comment start
       u32 pb = 0;
       while (pb < cs) {
-        u32 cp2 = utf8Next(joined, pb);
-        col += eawWide(cp2) ? cjkCols : latinAtoms;
+        const u32 npb = clusterEnd(joined, pb);
+        col += isClusterGridWide(joined.substr(pb, npb - pb)) ? cjkCols : latinAtoms;
+        pb = npb;
       }
       // lead-in: its opening marks (// # -- ；…: neither a word's characters
       // nor a space, any script's) and one space, in columns
       u32 q2 = cs;
       i32 lead = 0;
       while (q2 < ce) {
-        u32 nx = q2;
-        const u32 cp2 = utf8Next(joined, nx);
+        u32 cpIter = q2;
+        const u32 cp2 = utf8Next(joined, cpIter);
         if (cp2 == ' ' || isWordChar(cp2) || isIdeo(cp2)) break;
+        const u32 nx = clusterEnd(joined, q2);
+        lead += isClusterGridWide(joined.substr(q2, nx - q2)) ? cjkCols / latinAtoms : 1;
         q2 = nx;
-        lead += eawWide(cp2) ? cjkCols / latinAtoms : 1;
       }
       if (q2 < ce && joined[q2] == ' ') lead++;
       cc = col / latinAtoms + lead;
@@ -64,20 +66,20 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
     i32 col = 0;
     u32 lastBrk = 0;
     while (p < joined.size()) {
-      u32 q = p;
-      u32 cp = utf8Next(joined, q);
-      i32 w = eawWide(cp) ? cjkCols : latinAtoms;  // (plan P4-05) UAX #11: wide and fullwidth take two columns
+      const u32 q = clusterEnd(joined, p);
+      u32 cpIter = p;
+      const u32 cp = utf8Next(joined, cpIter);
+      const i32 w = isClusterGridWide(joined.substr(p, q - p)) ? cjkCols : latinAtoms;
       if (col + w > avail) break;
       col += w;
       p = q;
       if (breakAfter(cp)) {
         lastBrk = p;  // break AFTER the boundary
-      } else if (isWide(cp) && !isOpenPunct(cp)) {
-        // CJK wraps between any two characters (clreq), except before a
-        // closing punct / after an opening one (禁则)
+      } else if ((isWide(cp) && !isOpenPunct(cp)) || ccOf(cp) == CC::Emoji) {
+        // CJK & Emoji wrap between clusters (clreq/kinsoku).
         u32 r = q;
-        u32 nx = q < joined.size() ? utf8Next(joined, r) : 0;
-        if (!(nx && (isClosePunct(nx) || noStart(nx)))) lastBrk = p;  // (plan P4-05: the nostart column)
+        const u32 nx = q < joined.size() ? utf8Next(joined, r) : 0;
+        if (!(nx && (isClosePunct(nx) || noStart(nx)))) lastBrk = p;
       }
     }
     if (p >= joined.size()) {
@@ -85,11 +87,7 @@ std::vector<GridRow> wrapGridLine(std::string_view joined, const std::vector<std
       break;
     }
     u32 cut = lastBrk > lo ? lastBrk : p;
-    if (cut <= lo) {  // guarantee progress on pathological input
-      u32 q = lo;
-      utf8Next(joined, q);
-      cut = q;
-    }
+    if (cut <= lo) cut = clusterEnd(joined, lo);  // guarantee full-cluster progress on pathological input
     // trailing spaces stay in the ROW (not swallowed between slices): the
     // copy rebuild must be byte-lossless, and pre whitespace at a ragged
     // row's end is invisible anyway

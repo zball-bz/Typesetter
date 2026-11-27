@@ -178,16 +178,34 @@ std::string lintHList(const HList& h) {
     while (j < n && !isBoxOrDisc(v[j])) j++;
     const int c = breaksIn(i, j);
     if (c > 1) appendf(out, "item %zu: %d breakpoints in one boundary\n", i, c);
-    // kinsoku: no break after an opening glyph, none before a closing one
+    // kinsoku: no break after an opening glyph, none after indent, none before a non-starter
     const bool afterOpen = i > 0 && v[i - 1].k == IK::Box && h.runs[v[i - 1].run].rc == RealizeClass::BlankBearing &&
                            (kCCFlags[v[i - 1].cls] & kCC_open);
+    const bool afterIndent = i > 0 && v[i - 1].k == IK::Box && h.runs[v[i - 1].run].syn == SynKind::Indent;
     // (plan P4-05) before any non-starter — a closer, a stop, a small kana,
     // an iteration mark (the rules' nostart column)
     const bool beforeClose = j < n && v[j].k == IK::Box && (kCCFlags[v[j].cls] & kCC_nostart);
-    if (c > 0 && (afterOpen || beforeClose))
+    if (c > 0 && (afterOpen || afterIndent || beforeClose))
       appendf(out, "item %zu: a breakpoint %s\n", i,
-              afterOpen ? "after an opening glyph" : "before a non-starter");
+              afterOpen ? "after an opening glyph" : afterIndent ? "after indent" : "before a non-starter");
     i = j;
+  }
+  // forced breaks must separate non-empty Box/Disc skeletons (no swallowed or dangling forced breaks)
+  {
+    bool seenCarrier = false;
+    bool openForced = false;
+    for (size_t k = 0; k < n; k++) {
+      if (isBoxOrDisc(v[k])) {
+        seenCarrier = true;
+        openForced = false;
+      } else if (v[k].k == IK::Penalty && v[k].x <= -kPenInf) {
+        if (!seenCarrier || openForced) appendf(out, "item %zu: forced break without preceding carrier\n", k);
+        openForced = true;
+      }
+      if ((v[k].k == IK::Glue || v[k].k == IK::Penalty) && std::isnan(v[k].x))
+        appendf(out, "item %zu: NaN penalty/weight\n", k);
+    }
+    if (openForced) appendf(out, "item %zu: trailing forced break without carrier\n", n - 1);
   }
   // runs: numbered in order, contiguous, every one used
   for (size_t k = 0; k < n; k++) {

@@ -12,4 +12,4 @@ CC(OpenN) CC(CloseN) CC(QuoteN) CC(Infix) CC(Solidus) CC(HyphenMinus) CC(Excl) C
 // Ambiguous: resolved to a wide or narrow class by context (the shaper)
 CC(AmbOpenQuote) CC(AmbCloseQuote) CC(AmbDash) CC(AmbEllipsis) CC(AmbMiddleDot)
 // Spaces and controls
-CC(Space) CC(NbSpace) CC(NbRigid) CC(ZwSpace) CC(WordJoiner) CC(SoftHyphen) CC(NewLine) CC(Other)
+CC(Space) CC(NbSpace) CC(NbRigid) CC(ZwSpace) CC(WordJoiner) CC(SoftHyphen) CC(NewLine) CC(BidiControl) CC(Other)

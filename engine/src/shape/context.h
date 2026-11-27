@@ -29,10 +29,11 @@ inline MarkClass markClassOf(std::string_view tag) {
 
 struct CtxEntry {
   enum K : u8 {
-    Char,    // a cluster of text: cp is its first codepoint
-    Blank,   // a space, a tab, a soft break: no evidence either way
-    Narrow,  // inline code, a formula, an error box: Latin-class evidence
-    Opaque,  // an image, raw markup, a hard break, a fill: none
+    Char,         // a cluster of text: cp is its first codepoint
+    Blank,        // a space, a tab, a soft break: no evidence either way
+    Narrow,       // inline code, a formula, an error box: Latin-class evidence
+    Opaque,       // an image, raw markup, a hard break, a fill: none
+    Transparent,  // BiDi directional controls: transparent to script/quote context
   } k = Char;
   MarkClass marks = MarkClass::Neighbours;  // Char: its run's
   bool wide = false;  // Char: CJK evidence (Han, kana, wide punctuation); an ambiguous mark: resolved CJK
@@ -47,6 +48,10 @@ inline CtxEntry ctxChar(u32 cp, MarkClass marks, bool& ambiguous) {
   CtxEntry e;
   e.cp = cp;
   e.marks = marks;
+  if (isBidiControl(cp)) {
+    e.k = CtxEntry::Transparent;
+    return e;
+  }
   if (cp >= 0x80) {
     const CC c = ccOf(cp);
     e.wide = kCCFlags[(u8)c] & kCC_ambwide;
@@ -57,12 +62,22 @@ inline CtxEntry ctxChar(u32 cp, MarkClass marks, bool& ambiguous) {
 }
 
 namespace context_detail {
+inline size_t prevVisible(const std::vector<CtxEntry>& v, size_t i) {
+  while (i > 0 && v[i - 1].k == CtxEntry::Transparent) i--;
+  return i;  // returns 1+index if found, 0 if none before i
+}
+inline size_t nextVisible(const std::vector<CtxEntry>& v, size_t i) {
+  size_t j = i + 1;
+  while (j < v.size() && v[j].k == CtxEntry::Transparent) j++;
+  return j;  // v.size() if none
+}
 inline bool wideAt(const std::vector<CtxEntry>& v, size_t i) { return v[i].k == CtxEntry::Char && v[i].wide; }
 // a quote's evidence ahead (the rule real-world-report #3 set down): a CJK
 // character, or punctuation, right after it
 inline bool wideAhead(const std::vector<CtxEntry>& v, size_t i) {
-  if (i + 1 >= v.size() || v[i + 1].k != CtxEntry::Char) return false;
-  const u32 c = v[i + 1].cp;
+  const size_t nx = nextVisible(v, i);
+  if (nx >= v.size() || v[nx].k != CtxEntry::Char) return false;
+  const u32 c = v[nx].cp;
   return ambWide(c) || isOpenPunct(c) || isClosePunct(c);
 }
 inline bool wordAt(const std::vector<CtxEntry>& v, size_t i) {
@@ -96,24 +111,28 @@ inline void resolveContext(std::vector<CtxEntry>& v, bool ambiguous) {
       e.wide = e.marks == MarkClass::Cjk;
       continue;
     }
-    const bool pair = (i + 1 < n && v[i + 1].k == CtxEntry::Char && v[i + 1].cp == e.cp) ||
-                      (i > 0 && v[i - 1].k == CtxEntry::Char && v[i - 1].cp == e.cp);
-    const bool after = i + 1 < n && v[i + 1].k == CtxEntry::Char &&
-                       (ambWide(v[i + 1].cp) || isAmbDashOrEllipsis(v[i + 1].cp));
-    e.wide = pair || (i > 0 && wideAt(v, i - 1)) || after;
+    const size_t pv = prevVisible(v, i);
+    const size_t nx = nextVisible(v, i);
+    const bool pair = (nx < n && v[nx].k == CtxEntry::Char && v[nx].cp == e.cp) ||
+                      (pv > 0 && v[pv - 1].k == CtxEntry::Char && v[pv - 1].cp == e.cp);
+    const bool after = nx < n && v[nx].k == CtxEntry::Char &&
+                       (ambWide(v[nx].cp) || isAmbDashOrEllipsis(v[nx].cp));
+    e.wide = pair || (pv > 0 && wideAt(v, pv - 1)) || after;
   }
   // quotes: each one's own evidence, then the pairs
   std::vector<u8> own(n, 0);  // 1 narrow, 2 wide (explicit or by evidence)
   for (size_t i = 0; i < n; i++) {
     CtxEntry& e = v[i];
     if (e.k != CtxEntry::Char || !isAmbQuote(e.cp)) continue;
-    if (e.cp == 0x2019 && i > 0 && wordAt(v, i - 1) && wordAt(v, i + 1)) {
+    const size_t pv = prevVisible(v, i);
+    const size_t nx = nextVisible(v, i);
+    if (e.cp == 0x2019 && pv > 0 && wordAt(v, pv - 1) && wordAt(v, nx)) {
       e.apostrophe = true;
       e.wide = false;
       continue;
     }
     if (e.marks != MarkClass::Neighbours) e.wide = e.marks == MarkClass::Cjk;
-    else e.wide = (i > 0 && wideAt(v, i - 1)) || wideAhead(v, i);
+    else e.wide = (pv > 0 && wideAt(v, pv - 1)) || wideAhead(v, i);
     own[i] = e.wide ? 2 : 1;
   }
   std::vector<size_t> open;  // unmatched openers, innermost last

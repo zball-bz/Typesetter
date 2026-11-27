@@ -22,8 +22,8 @@ void mathLeaves(std::string& out, const MathBox* b, const Interner& strs,
       // metrics, also when its extents are its reference ink (plan P5-01).
       // A math font's glyph is pinned by its hhea line box (the registry's)
       const bool text = b->font == kTextFont;
-      const MathFont* mf = text ? nullptr : MathFontRegistry::get().byId(b->font);
-      if (!text && !mf) mf = &MathFontRegistry::get().primary();
+      const MathFont* mf = text ? nullptr : (b->fontPtr ? b->fontPtr : MathFontRegistry::get().byId(b->font));
+      if (!text && !mf) mf = &embeddedMathFont();
       const bool ink = text && (b->lineAsc || b->lineDesc);
       const Su tA = ink ? b->lineAsc : b->asc, tD = ink ? b->lineDesc : b->desc;
       const double fA = text ? suToPx(tA) : (double)mf->hheaAsc * px / mf->upem;

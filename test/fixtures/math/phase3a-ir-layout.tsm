@@ -1,0 +1,20 @@
+#{
+  $.math.op('esssup', {limits: 'always'})
+  $.math.fn('mix', ['x'], 'bold(#x) + #x')
+  $.math.fn('symlr', ['x'], 'floor(#x)')
+}
+
+Styled primitives: $bold(underline(x))$, $bold(overline(y))$, $bold(quad()) a$, $bold(thin()) b$, $bold(inline(frac(a, b)))$, $bold(smash(x^2)) + 1$, $bold(hphantom(x y)) + z$, $bold(Big(|)) x big()) + 1$.
+
+$ bold(cases(x & "if" x >= 0; x y z & "otherwise")) $
+
+Empty calls and always-limits inline: $thin() med() thick() quad() wide() + esssup_(x in X) f(x)$.
+
+Deep-cloned template arguments and middle fence: $mix(a + b)$ and $symlr(A | B)$.
+
+$ aligned(x &= a + b; z &- y &= c) $
+
+$ x &= a + b \
+  z &- y &= c $
+
+$ attach(sum, t: n, b: k=1) + overbrace(a + b + c, k) + underbrace(x_1 + ldots + x_n, n) $

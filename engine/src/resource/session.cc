@@ -22,6 +22,9 @@ const std::vector<Answerer>& answerers() {
 
 Session::Session(size_t budgetBytes) : enabled(answerers().size(), true), budget_(budgetBytes) {
   breakMemo.setBudget(budgetBytes / 4);
+  const size_t mb = std::max<size_t>(256u << 10, budgetBytes / 8);
+  mathFonts.setBudget(mb);
+  mathCache.setBudget(mb);
 }
 
 bool Session::configure(std::string_view json) {
@@ -31,6 +34,9 @@ bool Session::configure(std::string_view json) {
   if (const JsonValue* b = v.get("budgetBytes"); b && b->t == JsonValue::T::Num && b->num > 0) {
     budget_ = (size_t)b->num;
     breakMemo.setBudget(budget_ / 4);
+    const size_t mb = std::max<size_t>(256u << 10, budget_ / 8);
+    mathFonts.setBudget(mb);
+    mathCache.setBudget(mb);
   }
   if (const JsonValue* a = v.get("answerers"); a && a->t == JsonValue::T::Obj)
     for (size_t i = 0; i < answerers().size(); i++)

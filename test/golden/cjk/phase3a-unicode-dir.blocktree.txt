@@ -1,0 +1,19 @@
+top pid=0 leaves=1
+  stack root gap=1/1 @[28,189)
+    paragraph para unit=0 @[28,189)
+top pid=1 leaves=1
+  stack root gap=1/1 @[191,311)
+    paragraph para unit=0 @[191,311)
+top pid=2 leaves=1
+  stack root gap=1/1 @[313,388)
+    paragraph para unit=0 @[313,388)
+top pid=3 leaves=1
+  stack root gap=1/1 @[390,502)
+    stack group @[390,502)
+      paragraph para unit=0 @[421,494)
+top pid=4 leaves=2
+  stack root gap=1/1 @[504,667)
+    stack list pad=1536su gap=1/3 @[504,667)
+      stack item x=1536su @[504,667)
+        paragraph para unit=0 x=1536su marker="•" @[506,558)
+        grid code unit=1 x=1536su ragged nohyphen @[561,667)

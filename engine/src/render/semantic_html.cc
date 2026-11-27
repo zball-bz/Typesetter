@@ -71,7 +71,7 @@ struct Sem {
       // document's, not its heading's — cloneTitle's Cascade.lift)
       const double sizePx = titleCopy ? math.basePx : emPx(math.basePx, styles.get(n->style));
       const MathBox* box = layoutMathFormula(ms.text, false, sizePx, *math.arena, strs, scratch, n->span,
-                                             /*text=*/nullptr, /*parseDiags=*/false, &scope);
+                                             /*text=*/nullptr, /*parseDiags=*/false, &scope, math.cache);
       writeMathSpan(out, box, ms.copy, strs, o);
       return;
     }
@@ -100,7 +100,7 @@ struct Sem {
     const MathScope scope{math.env, n->declEpoch, n->style};
     DiagSink scratch;
     return layoutMathRows(ms.text, emPx(math.basePx, styles.get(n->style)), *math.arena, strs, scratch, n->span,
-                          /*text=*/nullptr, /*parseDiags=*/false, &scope);
+                          /*text=*/nullptr, /*parseDiags=*/false, &scope, math.cache);
   }
   // (plan P3-29) an equations block's formulas, aligned together: their rows
   std::unordered_map<const ContentNode*, std::vector<const MathBox*>> alignedRows;
@@ -126,6 +126,8 @@ struct Sem {
     }
     std::string_view label = argS(n, ArgK::label);
     if (!label.empty()) t.id(label);
+    if (pid >= 0 || arg(n, ArgK::dir))
+      if (const char* d = dirName(styles.get(n->style).dir)) t.attrSafe("dir", d);
     copyAttrs(t, n);
   }
   // <name …shared attributes…> (plan P3-23: its presentation row's ARIA role)
@@ -220,11 +222,12 @@ struct Sem {
       }
       if (!style.empty()) style.pop_back();
     }
-    const bool wrap = tag || !cls.empty() || !style.empty() || st.lang;
+    const bool wrap = tag || !cls.empty() || !style.empty() || st.lang || st.dir;
     if (wrap) {
       Tag t(out, tag ? tag : "span");
       if (!cls.empty()) t.attrSafe("class", cls);
       if (st.lang) t.attr("lang", strs.get(st.lang));
+      if (const char* d = dirName(st.dir)) t.attrSafe("dir", d);
       if (!style.empty()) t.style(style);
       // bold+italic: strong tag + italic style (feed fallback)
       if (!css && st.italic && tag && bold) t.style("font-style:italic");
@@ -621,6 +624,9 @@ struct Sem {
             std::vector<std::vector<MathBox*>> out1;
             alignMathRows(group, *math.arena, out1);
             for (size_t i = 0; i < members.size(); i++) alignedRows[members[i]].assign(out1[i].begin(), out1[i].end());
+          } else {
+            for (size_t i = 0; i < members.size(); i++)
+              alignedRows[members[i]].push_back(rows[i].rows[0][0].box);
           }
         }
         for (const ContentNode* k : n->kids) block(k, -1);
@@ -914,12 +920,15 @@ struct Sem {
 std::string renderSemantic(const ContentTree& tree, Interner& strs, StyleTable& styles,
                            const ResourceTable* rt, const Registry* reg, const Cascade* cascade,
                            const NodePropsTable* props, const SemanticMath& math, PaintStyleSheet* css,
-                           const std::vector<std::pair<std::string, std::string>>* tokens) {
+                           const std::vector<std::pair<std::string, std::string>>* tokens,
+                           std::string_view docDir) {
   std::string out;
-  if (tokens && !tokens->empty()) {
+  if ((tokens && !tokens->empty()) || !docDir.empty()) {
     Tag t(out, "div");
     t.attrSafe("class", "tsr-flow");
-    for (const auto& [k, v] : *tokens) t.declEsc(k, v);
+    if (!docDir.empty()) t.attrSafe("dir", docDir);
+    if (tokens)
+      for (const auto& [k, v] : *tokens) t.declEsc(k, v);
     t.open();
     out += "\n";
   } else {

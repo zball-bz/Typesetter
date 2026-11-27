@@ -1256,11 +1256,19 @@ class DocLayout {
           line.marker = strs.intern(num);
           line.markerStyle = g.codeStyle;
           line.markerRole = Fragment::Marker::LineNumber;
+          const double codeEmPx = g.codeEmPx > 0 ? g.codeEmPx : cfg.baseSizePx * cfg.codeScale;
+          const Su codeEm = suRoundPx(codeEmPx);
+          if (first && b.marker) {
+            line.marker2 = b.marker;
+            line.marker2Style = b.markerStyle;
+            const double numPx = chSu > 0 ? (double)num.size() * suToPx(chSu) : (double)num.size() * codeEmPx * 0.6;
+            line.marker2GapPx = numPx + codeEmPx * kMarkerSepEm;
+          }
           // (plan P3-16) its extent left of the line: its digits and the
           // gutter's separator (0.55 code em, the marker's CSS padding)
           if (chSu > 0) {
-            const Su codeEm = suRoundPx(cfg.baseSizePx * cfg.codeScale);
-            const Su need = (Su)num.size() * chSu + (Su)(codeEm * kMarkerSepEm) - line.left;
+            Su need = (Su)num.size() * chSu + (Su)(codeEm * kMarkerSepEm) - line.left;
+            if (line.marker2) need += suRoundPx(codeEmPx * 1.5);
             if (need > lr.gutterSu) lr.gutterSu = need;
           }
         } else if (first && b.marker) {

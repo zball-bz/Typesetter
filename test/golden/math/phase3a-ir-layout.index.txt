@@ -1,0 +1,4 @@
+instance equation @[339,392)
+instance equation @[577,613)
+instance equation @[615,645)
+instance equation @[647,737)

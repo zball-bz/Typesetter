@@ -14,6 +14,8 @@ namespace tsr {
 enum class MathKind : u8 { Glyph, Rule, HBox, Spacer };
 
 struct MathBox;
+struct MathFont;
+struct MathCacheCtx;
 struct MathKid {
   Su dx = 0;   // child origin x within the parent box
   Su dy = 0;   // child BASELINE relative to parent baseline; positive = UP
@@ -31,6 +33,7 @@ struct MathBox {
   float px = 0;               // Glyph: font-size for emission (style-scaled)
   u16 font = 0;               // Glyph: its MathFont id (math/font.h), or kTextFont:
                               //   the document's text font (names, operators)
+  const MathFont* fontPtr = nullptr;  // pinned pointer to live MathFont (survives registry LRU eviction)
   Su lineAsc = 0, lineDesc = 0;  // a kTextFont glyph whose extents are its reference ink
                                  //   (math.referenceInk): its line metrics, its paint pin
   // (post-P5) what a pair of delimiters the formula matched grows for: its
@@ -57,7 +60,7 @@ struct MathScope;  // env.h: what names bind to (plan P2-15)
 MathBox* layoutMathFormula(std::string_view src, bool display, double sizePx,
                            Arena& arena, Interner& strs, DiagSink& diags,
                            Span span, const MeasureNeeds* text = nullptr, bool parseDiags = true,
-                           const MathScope* scope = nullptr);
+                           const MathScope* scope = nullptr, MathCacheCtx* cache = nullptr);
 
 // Inline-formula line breaking (math-design.md §9; plan P3-25): the formula
 // splits into unbreakable segments where its top-level atoms allow a break
@@ -78,7 +81,8 @@ std::vector<MathSeg> layoutMathSegments(std::string_view src, bool display,
                                         double sizePx, Arena& arena,
                                         Interner& strs, DiagSink& diags,
                                         Span span, const MathBreaks& breaks, const MeasureNeeds* text = nullptr,
-                                        bool parseDiags = true, const MathScope* scope = nullptr);
+                                        bool parseDiags = true, const MathScope* scope = nullptr,
+                                        MathCacheCtx* cache = nullptr);
 
 // (plan P3-29; design T8 S9, D-S11) a display formula's rows: split at its
 // top-level row breaks (`\` ending a line), a row's cells at its top-level
@@ -96,7 +100,7 @@ struct MathRows {
 };
 MathRows layoutMathRows(std::string_view src, double sizePx, Arena& arena, Interner& strs, DiagSink& diags,
                         Span span, const MeasureNeeds* text = nullptr, bool parseDiags = true,
-                        const MathScope* scope = nullptr);
+                        const MathScope* scope = nullptr, MathCacheCtx* cache = nullptr);
 // the rows of a group (an equations block's formulas, or one formula) with
 // their columns shared: each row a box as wide as the group's columns —
 // rows set one under the other align at their `&`. out[i]: member i's rows.

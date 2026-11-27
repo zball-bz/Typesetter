@@ -264,7 +264,7 @@ struct Writer {
         case PropId::media: case PropId::breakerTolerance: case PropId::breakerEmergencyStretch:
         case PropId::placeGap: case PropId::textFeatures: case PropId::textPunct: case PropId::textSpace:
         case PropId::textWrap: case PropId::textAutospace: case PropId::textHyphens:
-        case PropId::textOverflowWrap: case PropId::textClasses: case PropId::engineScript:
+        case PropId::textOverflowWrap: case PropId::textDir: case PropId::textClasses: case PropId::engineScript:
         case PropId::None:
           break;  // no CSS form on this page (gap, lang, media, breaker, the text model's rows)
       }

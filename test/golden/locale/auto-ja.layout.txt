@@ -6,7 +6,7 @@ para pid=1 y=2868su w=19200su h=3072su
   L1 y=1536su left=0su w=19200su dw=0su dc=0su join=last items=[39,73) @[76,127)
 para pid=2 y=7169su w=19200su h=8525su
   L0 img y=0su left=5760su w=7680su h=5760su
-  L1 y=6989su left=5888su w=13312su dw=0su dc=0su join=last items=[0,16) @[221,236)
+  L1 y=6989su left=5888su w=13312su dw=0su dc=0su join=last items=[0,18) @[221,236)
 para pid=3 y=16923su w=19200su h=1536su
   L0 math y=0su left=6839su w=5522su
   L1 cell=0 y=394su left=17664su w=1536su items=[0,1)

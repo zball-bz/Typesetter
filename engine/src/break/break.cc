@@ -281,79 +281,74 @@ BreakResult breakItems(const std::vector<BItem>& it, u32 nItems, const ParShape&
   }
   std::reverse(chosen.begin(), chosen.end());
   std::reverse(over.begin(), over.end());
-  // a break's position is the first item of the next line after discard,
-  // so breaks giving identical lines report the same (latest) position and
-  // the dump indices match layout's trimmed ranges
-  for (u32 bi : chosen) {
+  // Keep overfullLines 1:1 aligned with pushed breakpoints indices (Spec 04 §1.2/3).
+  for (size_t idx = 0; idx < chosen.size(); idx++) {
+    const u32 bi = chosen[idx];
     const u32 nb = para.nextBox[(u32)bk[bi] + 1];
     const u32 at = nb < n ? it[nb].src : nItems;
-    if (at < nItems && (res.breakpoints.empty() || at > res.breakpoints.back()))
+    if (at < nItems && (res.breakpoints.empty() || at > res.breakpoints.back())) {
+      if (idx < over.size() && over[idx]) res.overfullLines.push_back((u32)res.breakpoints.size());
       res.breakpoints.push_back(at);
+    }
   }
+  if (!over.empty() && over.back()) res.overfullLines.push_back((u32)res.breakpoints.size());
   res.breakpoints.push_back(nItems);
-  for (u32 l = 0; l < (u32)over.size(); l++)
-    if (over[l]) res.overfullLines.push_back(l);
   res.feasible = res.overfullLines.empty();
   res.cost = search.pool[best].val;
   return res;
 }
 
-// The process-wide KP memo (plans P0-11, P1-14; shared across documents —
-// the editing loop's fast path). The key is a 128-bit hash of exactly what
-// the DP reads — the items' bytes, the item count, the line widths and the
-// params — and a hit is validated by the item count, so a collision would
-// need both 64-bit halves to agree. Least-recently-used entries go once the
-// stored words exceed the budget.
 namespace {
 
-Key128 breakKey(const std::vector<BItem>& items, u32 nItems, const ParShape& shape, const BreakParams& params) {
+Key128 breakKeyAndSig(const std::vector<BItem>& items, u32 nItems, const ParShape& shape,
+                      const BreakParams& params, BreakSig& sigOut) {
+  Hasher ph;
+  ph.word(((u64)(u32)shape.rest.width << 32) | (u32)shape.lines.size());
+  for (const LineSlot& l : shape.lines) ph.word((u32)l.width);
+  const LineEnds& le = params.ends;
+  for (const EndGlue* g : {&le.start, &le.end, &le.lastStart, &le.lastEnd})
+    ph.word(((u64)(u32)g->w << 32) ^ ((u64)(u32)g->stretch << 8) ^ g->order);
+  ph.word(le.rigidInterior);
+  ph.word(params.cost.exponent);
+  ph.dbl(params.cost.shrinkThreshold);
+  ph.dbl(params.cost.shrinkCoeff);
+  ph.dbl(params.cost.cap);
+  ph.dbl(params.tolerance);
+  ph.word((u32)params.emergencyStretch);
+  const Key128 pk = ph.done();
+
   Hasher h;
   h.bytes(items.data(), items.size() * sizeof(BItem));  // no padding (items.h static_assert)
   h.word(((u64)nItems << 32) | (u32)items.size());
-  // the widths (the offsets break nothing)
-  h.word(((u64)(u32)shape.rest.width << 32) | (u32)shape.lines.size());
-  for (const LineSlot& l : shape.lines) h.word((u32)l.width);
-  const LineEnds& le = params.ends;
-  for (const EndGlue* g : {&le.start, &le.end, &le.lastStart, &le.lastEnd})
-    h.word(((u64)(u32)g->w << 32) ^ ((u64)(u32)g->stretch << 8) ^ g->order);
-  h.word(le.rigidInterior);
-  h.word(params.cost.exponent);
-  h.dbl(params.cost.shrinkThreshold);
-  h.dbl(params.cost.shrinkCoeff);
-  h.dbl(params.cost.cap);
-  h.dbl(params.tolerance);
-  h.word((u32)params.emergencyStretch);
+  h.word(pk.lo);
+  h.word(pk.hi);
+  sigOut = {nItems, (u32)items.size(), (u32)shape.lines.size(), shape.rest.width, pk.lo ^ pk.hi};
   return h.done();
 }
 
 }  // namespace
 
-// The KP memo (editor-design.md §2; plan P1-21: a Session's memo slot, no
-// process-global state): keyed by the complete break input — the items'
-// bytes, the line widths and the params — whose bytes are stored and
-// compared on a hit, so a hash collision can never return another
-// paragraph's breaks. LRU within a byte budget.
-const BreakResult* BreakMemo::find(u64 hash, std::string_view key) {
+const BreakResult* BreakMemo::find(const Key128& hash, const BreakSig& sig) {
   auto it = map_.find(hash);
-  if (it == map_.end() || it->second.key != key) return nullptr;
-  lru_.splice(lru_.begin(), lru_, it->second.lru);  // most recent first
+  if (it == map_.end() || !(it->second.sig == sig)) return nullptr;
+  lru_.splice(lru_.begin(), lru_, it->second.lru);
   return &it->second.result;
 }
-void BreakMemo::put(u64 hash, std::string_view key, const BreakResult& r) {
+void BreakMemo::put(const Key128& hash, const BreakSig& sig, const BreakResult& r) {
   auto it = map_.find(hash);
-  if (it != map_.end()) erase(it);  // a colliding key replaces the old one
+  if (it != map_.end()) erase(it);
   lru_.push_front(hash);
   Entry& e = map_[hash];
-  e.key.assign(key);
+  e.sig = sig;
   e.result = r;
   e.lru = lru_.begin();
   bytes_ += cost(e);
-  while (bytes_ > budget_ && lru_.size() > 1) erase(map_.find(lru_.back()));
+  while (bytes() > budget_ && lru_.size() > 1) erase(map_.find(lru_.back()));
 }
 size_t BreakMemo::cost(const Entry& e) {
-  return e.key.size() + 4 * (e.result.breakpoints.size() + e.result.overfullLines.size()) + 64;
+  return sizeof(Entry) + 48 + sizeof(u32) * (e.result.breakpoints.capacity() + e.result.overfullLines.capacity());
 }
-void BreakMemo::erase(std::unordered_map<u64, Entry>::iterator it) {
+void BreakMemo::erase(std::unordered_map<Key128, Entry, Key128Hash>::iterator it) {
   bytes_ -= cost(it->second);
   lru_.erase(it->second.lru);
   map_.erase(it);
@@ -368,31 +363,11 @@ BreakResult breakLinesCached(const HList& h, const ParShape& shape, const BreakP
   }
   std::vector<BItem>& items = memo->scratchItems_;
   hlistToItems(h, items);
-  // the complete input, serialized: the key bytes compared on a hit
-  std::string& key = memo->scratchKey_;
-  key.assign((const char*)items.data(), items.size() * sizeof(BItem));  // no padding (items.h static_assert)
-  auto put = [&](const void* p, size_t n) { key.append((const char*)p, n); };
-  put(&nItems, 4);
-  put(&shape.rest.width, sizeof shape.rest.width);
-  const u32 nLines = (u32)shape.lines.size();
-  put(&nLines, 4);
-  for (const LineSlot& l : shape.lines) put(&l.width, sizeof l.width);
-  for (const EndGlue* g : {&params.ends.start, &params.ends.end, &params.ends.lastStart, &params.ends.lastEnd}) {
-    put(&g->w, sizeof g->w);
-    put(&g->stretch, sizeof g->stretch);
-    put(&g->order, 1);
-  }
-  put(&params.ends.rigidInterior, 1);
-  put(&params.cost.exponent, sizeof params.cost.exponent);
-  put(&params.cost.shrinkThreshold, sizeof params.cost.shrinkThreshold);
-  put(&params.cost.shrinkCoeff, sizeof params.cost.shrinkCoeff);
-  put(&params.cost.cap, sizeof params.cost.cap);
-  put(&params.tolerance, sizeof params.tolerance);
-  put(&params.emergencyStretch, sizeof params.emergencyStretch);
-  const Key128 k = breakKey(items, nItems, shape, params);
-  if (const BreakResult* hit = memo->find(k.lo ^ k.hi, key)) return *hit;
+  BreakSig sig;
+  const Key128 k = breakKeyAndSig(items, nItems, shape, params, sig);
+  if (const BreakResult* hit = memo->find(k, sig)) return *hit;
   BreakResult r = breakItems(items, nItems, shape, params);
-  memo->put(k.lo ^ k.hi, key, r);
+  memo->put(k, sig, r);
   return r;
 }
 

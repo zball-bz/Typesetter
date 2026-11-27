@@ -3,6 +3,7 @@
 // HList items (the paragraph shaper, plan P4-02), which the breaker reads
 // (plan P4-08).
 #pragma once
+#include <memory>
 #include "emit.h"
 #include "../model/model.h"
 #include "../resource/resource_table.h"
@@ -27,7 +28,7 @@ struct EmitEnv {
   StrRef emptyRef = 0;  // "": an anchor box's text (plan P3-13)
   // the presentation kinds put on their text (plan P2-08): the mono font role,
   // bold, a CJK run
-  StyleDelta mono, bold, cjk;
+  StyleDelta mono{}, bold{}, cjk{};
   const Flow* leafFlow = nullptr;  // the leaf's own stream (not a cell's) and
   Span leafSpan{};                 //   its node's span
 
@@ -72,6 +73,9 @@ struct InlineSink {
 };
 
 struct BoxTree;
+void reportFormula(const ContentNode* n, StrRef formula, const MathScope& scope, const Interner& strs,
+                   DiagSink& diags, Arena& arena);
 // shapes every leaf of the box tree through the sink
+std::unique_ptr<InlineSink> makeHlInline(EmitEnv& env);
 
 }  // namespace tsr

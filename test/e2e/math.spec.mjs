@@ -88,3 +88,79 @@ test('math: source mode (feed setting render.math: source) preserves raw math to
   expect(sem).toContain('class="tsr-mathsrc"');
   expect(sem).toContain('$x^2 + 1$');
 });
+
+test('math: variant slot preservation, always limits, unaliased macros, aligned binary minus, and no NULs', async ({ page }) => {
+  await openHarness(page);
+  const src = [
+    '#{',
+    '  $.math.op("esssup", { limits: "always" })',
+    '  $.math.fn("mix", ["x"], "bold(#x) + #x")',
+    '}',
+    '',
+    'Compare $bold(underline(x))$ vs $bold(overline(x))$, $esssup_(x in X) f(x)$, $mix(x)$, and $quad() a$.',
+    '',
+    '$ bold(cases(x & "if" x >= 0; x y z & "otherwise")) $',
+    '',
+    '$ x &= a + b \\',
+    '  z &- y &= c $',
+  ].join('\n');
+
+  const r = await page.evaluate(async (s) => await window.__tsr.typeset(s, { widthPx: 420, progressive: false }), src);
+  expect(r.diags).toBe('');
+  const report = await page.evaluate(() => window.__tsr.audit());
+  expect(report.failures).toEqual([]);
+
+  const check = await page.evaluate(() => {
+    const maths = [...document.querySelectorAll('#out .tsr-math')];
+    const html = document.getElementById('out').innerHTML;
+    const ruleTop = (m) => {
+      const rule = m?.querySelector('.tsr-mr');
+      if (!rule || !m) return null;
+      const h = parseFloat(m.style.height);
+      const va = parseFloat(m.style.verticalAlign);
+      return { rTop: parseFloat(rule.style.top), base: h + va, height: h };
+    };
+    const u = ruleTop(maths[0]);
+    const o = ruleTop(maths[1]);
+    // Always-limits inline op should place subscript below glyph (higher top px than main glyph)
+    const opM = maths[2];
+    const opGlyphs = opM ? [...opM.querySelectorAll('.tsr-mg')].map((g) => ({
+      text: g.textContent,
+      top: parseFloat(g.style.top),
+      left: parseFloat(g.style.left),
+    })) : [];
+    const mixM = maths[3];
+    const mixTexts = mixM ? [...mixM.querySelectorAll('.tsr-mg')].map((g) => g.textContent) : [];
+    const casesRows = maths[5] ? [...maths[5].querySelectorAll('.tsr-mg')].filter((g) => g.textContent.trim() === '𝐱').map((g) => parseFloat(g.style.left)) : [];
+    return {
+      count: maths.length,
+      hasNul: html.includes('\0'),
+      u,
+      o,
+      opGlyphs,
+      mixTexts,
+      casesRows,
+    };
+  });
+
+  expect(check.count).toBeGreaterThanOrEqual(7);
+  expect(check.hasNul).toBe(false);
+  // underline rule sits below baseline (rTop > base); overline rule sits above baseline near top of formula box
+  expect(check.u).not.toBeNull();
+  expect(check.o).not.toBeNull();
+  expect(check.u.rTop).toBeGreaterThan(check.u.base);
+  expect(check.o.rTop).toBeLessThan(check.o.base * 0.25);
+  // always-limits esssup puts its subscript below the operator baseline
+  const opMain = check.opGlyphs.find((g) => g.text === 'esssup');
+  const opSub = check.opGlyphs.find((g) => g.text === '∈');
+  expect(opMain).toBeDefined();
+  expect(opSub).toBeDefined();
+  expect(opSub.top).toBeGreaterThan(opMain.top);
+  // cases has 3 bold 'x' glyphs: row0 col0, row0 col1 ('x >= 0'), and row1 col0 aligned at col0 left edge
+  expect(check.casesRows.length).toBe(3);
+  expect(check.casesRows[0]).toBeCloseTo(check.casesRows[2], 1);
+  expect(check.casesRows[1]).toBeGreaterThan(check.casesRows[0]);
+  // mix(x) has bold mathematical x (U+1D431 = 𝐱) and plain x distinct
+  expect(check.mixTexts.length).toBeGreaterThanOrEqual(3);
+  expect(check.mixTexts[0]).not.toBe(check.mixTexts[check.mixTexts.length - 1]);
+});

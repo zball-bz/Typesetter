@@ -36,6 +36,7 @@ add_library(tsr_core STATIC
   src/code/overlay.cc
   src/code/tokens.cc
   src/math/math.cc
+  src/math/cache.cc
   src/math/font.cc
   src/math/ir.cc
   src/math/env.cc
@@ -47,6 +48,7 @@ add_library(tsr_core STATIC
   src/shape/hlist.cc
   src/shape/objects.cc
   src/emit/emit.cc
+  src/emit/emit_inline.cc
   src/break/break.cc
   src/boxtree/build.cc
   src/layout/layout.cc

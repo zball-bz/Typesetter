@@ -37,10 +37,11 @@ enum class Prim : u8 {
   Delim,     // delim(d: sym, size): one delimiter at least size em tall, on the axis (big)
   Phantom,   // phantom(body, mode: full|h|v|smash): its room without its ink (smash: its ink without its room)
 };
-// a parameter's kind: content, one symbol token, a bare word, or (plan
-// P3-29) rows — `;` between rows, `&` between cells, and `,` too when the
-// slot takes cells (mat); a rows slot is the last, it reads to the `)`
-enum class SlotKind : u8 { Content, Sym, Ident, Rows };
+// a parameter's kind: content, one symbol token, a bare word/keyword/align,
+// a numeric argument, or (plan P3-29) rows — `;` between rows, `&` between
+// cells, and `,` too when the slot takes cells (mat); a rows slot reads to `)`
+enum class SlotKind : u8 { Content, Sym, Ident, Num, Align, Keyword, Rows };
+SlotKind primSlotKind(Prim p, size_t slot);
 
 // (plan P3-29) Align: an alignment point (`&`) — a cell boundary in rows,
 // a column boundary of a display's rows; Rows: a rows argument, its kids the

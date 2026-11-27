@@ -191,8 +191,9 @@ inline constexpr std::string_view kHtmlAttrs[] = {
     "role", "aria-label", "aria-hidden",
     // (plan P4-04, render.runWidths) a run's width as the engine set it
     "data-w",
+    "dir",
 };
-static_assert(std::size(kHtmlAttrs) <= 32);
+static_assert(std::size(kHtmlAttrs) <= 64);
 constexpr int htmlAttrIndex(std::string_view name) {
   for (size_t i = 0; i < std::size(kHtmlAttrs); i++)
     if (kHtmlAttrs[i] == name) return (int)i;
@@ -204,11 +205,11 @@ void attributeNotInAllowlist();
 
 struct AttrName {
   std::string_view name;
-  uint32_t bit;
+  uint64_t bit;
   consteval AttrName(const char* s) : name(s), bit(0) {
     int i = htmlAttrIndex(name);
     if (i < 0) attributeNotInAllowlist();
-    bit = 1u << i;
+    bit = 1ull << i;
   }
 };
 
@@ -351,7 +352,7 @@ class Tag {
 
   std::string& out_;
   std::string_view name_;
-  uint32_t seen_ = 0;
+  uint64_t seen_ = 0;
   size_t styleEnd_ = std::string::npos;  // end of the style value in out_
   bool styleOpen_ = false;               // style value written last, quote not closed yet
 };

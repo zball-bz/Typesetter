@@ -1,0 +1,11 @@
+doc @[0,668)
+  code-block @[0,26) js=" $.doc({ dir: 'rtl' }) "
+  para @[28,189) lines=1
+  para @[191,311) lines=1
+  para @[313,388) lines=1
+  region @[390,502) name="quote"
+    para @[421,494) lines=1
+  list bullet start=1 @[504,667)
+    item @[504,667)
+      para @[506,558) lines=1
+      fence @[561,667) lang="js(lineNo: 1, wrap: true)" lines=2

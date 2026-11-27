@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
 export const OPS_VERSION = 17;
 export const OPS_MIN_COMPAT = 11;
-export const SCHEMA_HASH = 'e0caafa2';
+export const SCHEMA_HASH = 'b3149100';
 export const SINCE = Object.freeze({
   "op": {
     "1": 6,
@@ -62,7 +62,9 @@ export const SINCE = Object.freeze({
     "39": 17
   },
   "attr": {
-    "0": {},
+    "0": {
+      "113": 17
+    },
     "1": {
       "0": 9,
       "6": 9,
@@ -73,7 +75,8 @@ export const SINCE = Object.freeze({
       "35": 9,
       "54": 11,
       "55": 11,
-      "105": 14
+      "105": 14,
+      "113": 17
     },
     "2": {
       "0": 6,
@@ -85,7 +88,8 @@ export const SINCE = Object.freeze({
       "34": 9,
       "35": 9,
       "54": 11,
-      "55": 11
+      "55": 11,
+      "113": 17
     },
     "3": {
       "0": 9,
@@ -99,7 +103,8 @@ export const SINCE = Object.freeze({
       "35": 9,
       "41": 13,
       "54": 11,
-      "55": 11
+      "55": 11,
+      "113": 17
     },
     "4": {
       "0": 9,
@@ -121,7 +126,8 @@ export const SINCE = Object.freeze({
       "34": 9,
       "35": 9,
       "54": 11,
-      "55": 11
+      "55": 11,
+      "113": 17
     },
     "6": {
       "0": 9,
@@ -166,7 +172,8 @@ export const SINCE = Object.freeze({
       "35": 9,
       "54": 11,
       "55": 11,
-      "75": 13
+      "75": 13,
+      "113": 17
     },
     "9": {
       "0": 6,
@@ -182,7 +189,8 @@ export const SINCE = Object.freeze({
       "55": 11,
       "95": 14,
       "96": 14,
-      "97": 14
+      "97": 14,
+      "113": 17
     },
     "10": {
       "0": 9,
@@ -337,7 +345,8 @@ export const SINCE = Object.freeze({
       "108": 16,
       "109": 16,
       "110": 16,
-      "111": 16
+      "111": 16,
+      "113": 17
     },
     "19": {
       "0": 9,
@@ -780,7 +789,8 @@ export const ARGK = Object.freeze(Object.assign(Object.create(null), {
   "autospace": 109,
   "hyphens": 110,
   "overflowWrap": 111,
-  "epoch": 112
+  "epoch": 112,
+  "dir": 113
 }));
 export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
   "doc": {
@@ -788,7 +798,9 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
     "level": "block",
     "body": "blocks",
     "inline": "unsupported",
-    "attrs": {},
+    "attrs": {
+      "dir": "enum:ltr|rtl|auto"
+    },
     "resolved": []
   },
   "para": {
@@ -798,6 +810,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
     "inline": "container",
     "attrs": {
       "cont": "bool",
+      "dir": "enum:ltr|rtl|auto",
       "label": "label",
       "role": "ident",
       "slot": "ident",
@@ -820,6 +833,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
     "attrs": {
       "level": "int:1:6",
       "label": "label",
+      "dir": "enum:ltr|rtl|auto",
       "role": "ident",
       "slot": "ident",
       "syn": "ident",
@@ -840,6 +854,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
       "ordered": "bool",
       "start": "int:-1073741824:1073741824",
       "numbering": "str",
+      "dir": "enum:ltr|rtl|auto",
       "label": "label",
       "role": "ident",
       "slot": "ident",
@@ -876,6 +891,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
     "body": "blocks",
     "inline": "unsupported",
     "attrs": {
+      "dir": "enum:ltr|rtl|auto",
       "label": "label",
       "role": "ident",
       "slot": "ident",
@@ -944,6 +960,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
       "label": "label",
       "name": "str",
       "kind": "ident",
+      "dir": "enum:ltr|rtl|auto",
       "slot": "ident",
       "syn": "ident",
       "copy": "copy",
@@ -966,6 +983,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
       "tracks": "tracks",
       "rules": "enum:grid|booktabs|none",
       "header": "int:0:64",
+      "dir": "enum:ltr|rtl|auto",
       "role": "ident",
       "slot": "ident",
       "syn": "ident",
@@ -1183,6 +1201,7 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
       "autospace": "enum:none|normal",
       "hyphens": "enum:none|manual|auto",
       "overflowWrap": "enum:normal|separators|anywhere",
+      "dir": "enum:ltr|rtl|auto",
       "placeWidth": "size",
       "placeGap": "len",
       "label": "label",

@@ -1,0 +1,17 @@
+#{ $.doc({ dir: 'rtl' }) }
+
+RTL doc base with explicit #style({ text: { dir: 'auto' } })[שלום 世界：（）こんにちは] and #style({ text: { dir: 'ltr' } })[mixed café é text].
+
+BiDi controls #("\u200E") and #("\u200F") beside emoji 👨‍👩‍👧 🇯🇵 👋🏽 and Korean 한국어 문장.
+
+Full-width close+open punctuation：（）《》与「引号」，结束。
+
+#!quote(style: { dir: "ltr" })
+Quoted LTR content with café vs café and figure spaces #("1 2 3").
+#quote!
+
+- List item containing a numbered wrapping code block:
+  ```js(lineNo: 1, wrap: true)
+  const family = "👨‍👩‍👧 🇯🇵 é";
+  const value = 42;
+  ```

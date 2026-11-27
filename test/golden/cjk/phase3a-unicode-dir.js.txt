@@ -1,0 +1,13 @@
+"use strict";
+return (async () => {
+const __h = [
+() => {
+ $.doc({ dir: 'rtl' }) 
+},
+() => (("\u200E")),
+() => (("\u200F")),
+() => (("1 2 3")),
+];
+await __rt.run(__h, 0);
+})();
+//# sourceURL=tsm:doc

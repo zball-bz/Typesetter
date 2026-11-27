@@ -1,0 +1,30 @@
+doc @[0,668)
+  code-block @[0,26) js=" $.doc({ dir: 'rtl' }) "
+  para @[28,189)
+    text @[28,54) str="RTL doc base with explicit "
+    splice @[55,129) expr="style({ text: { dir: 'auto' } })"
+      arg @[89,128)
+        text @[89,128) str="שלום 世界：（）こんにちは"
+    text @[130,133) str=" and "
+    splice @[134,188) expr="style({ text: { dir: 'ltr' } })"
+      arg @[167,187)
+        text @[167,187) str="mixed café é text"
+    text @[188,189) str="."
+  para @[191,311)
+    text @[191,204) str="BiDi controls "
+    splice @[205,216) expr="(\"\\u200E\")"
+    text @[217,220) str=" and "
+    splice @[221,232) expr="(\"\\u200F\")"
+    text @[233,311) str=" beside emoji 👨‍👩‍👧 🇯🇵 👋🏽 and Korean 한국어 문장."
+  para @[313,388)
+    text @[313,388) str="Full-width close+open punctuation：（）《》与「引号」，结束。"
+  region @[390,502) name="quote"
+    para @[421,494)
+      text @[421,478) str="Quoted LTR content with café vs café and figure spaces "
+      splice @[479,493) expr="(\"1 2 3\")"
+      text @[493,494) str="."
+  list @[504,667) bullet start=1
+    item @[504,667)
+      para @[506,558)
+        text @[506,558) str="List item containing a numbered wrapping code block:"
+      codeblock @[561,667) lang="js" body="const family = \"👨‍👩‍👧 🇯🇵 é\";\nconst value = 42;"

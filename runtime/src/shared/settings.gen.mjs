@@ -42,6 +42,7 @@ export const SETTINGS = Object.freeze(Object.assign(Object.create(null), {
     "affects": [
       "Resolve",
       "BoxTree",
+      "Emit",
       "Measure",
       "Paint"
     ]

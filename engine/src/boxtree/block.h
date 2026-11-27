@@ -202,6 +202,7 @@ struct TopTree {
   // (plan P3-23; D-R02) its node's role, where its presentation row hooks
   // it: data-role on the typeset page's block
   StrRef role = 0;
+  u8 dir = 0;  // text.dir enum (1: ltr, 2: rtl, 3: auto)
 };
 
 // the effective gap between a stack's children, in paragraph gaps

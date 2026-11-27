@@ -37,6 +37,12 @@ constexpr const char* kClassNames[] = {"ord", "op", "bin", "rel", "open", "close
 
 void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSink& diags) {
   rows_.clear();
+  epochDigests_.clear();
+  Hasher declHash;
+  auto hashStr = [&](std::string_view s) {
+    declHash.word(s.size());
+    declHash.bytes(s.data(), s.size());
+  };
   std::vector<const Decl*> positional;
   bool hasEpoch = false;
   for (const Decl& d : decls) {
@@ -80,7 +86,7 @@ void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSi
         const std::string_view ch = extStr(d, strs, "char");
         u32 at = 0;
         const u32 cp = ch.empty() ? 0 : utf8Next(ch, at);
-        if (!cp || at != ch.size() || cp > 0x10FFFF) {
+        if (!validMathScalar(cp) || at != ch.size()) {
           bad("char is one character");
           continue;
         }
@@ -103,7 +109,7 @@ void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSi
           bad("limits is display, always or never");
           continue;
         }
-        r.flags = kFlagTextOp | (lim == "display" || lim == "always" ? kFlagLimits : 0);
+        r.flags = kFlagTextOp | (lim == "always" ? (kFlagLimitsAlways | kFlagLimits) : lim == "display" ? kFlagLimits : 0);
         break;
       }
       case MathDeclRow::Fn: {
@@ -145,8 +151,53 @@ void MathEnv::build(const std::vector<Decl>& decls, const Interner& strs, DiagSi
         break;
       }
     }
+    declHash.word(((u64)r.k << 40) | ((u64)r.cls << 24) | ((u64)r.claimCp << 16) | r.flags);
+    declHash.word(r.cp);
+    hashStr(r.name);
+    if (r.k == MathDeclRow::Fn) {
+      declHash.word(r.row.params.size());
+      for (const SlotSpec& sp : r.row.params) {
+        hashStr(sp.name);
+        declHash.word(((u64)sp.kind << 16) | ((u64)sp.optional << 8) | (u64)sp.cells);
+      }
+      hashStr(extStr(d, strs, "body"));
+      declHash.word(((u64)r.row.bareCp << 8) | r.row.bareCls);
+    }
+    Hasher snap = declHash;
+    epochDigests_.push_back({r.epoch, snap.done()});
     rows_.push_back(std::move(r));
   }
+}
+
+Key128 MathEnv::fontChainHash() const {
+  Hasher h;
+  if (fonts.empty()) {
+    const Key128 k = embeddedMathFont().blobHash;
+    h.word(k.lo);
+    h.word(k.hi);
+    return h.done();
+  }
+  for (const MathFont* f : fonts) {
+    const MathFont* mf = f ? f : &embeddedMathFont();
+    h.word(mf->blobHash.lo);
+    h.word(mf->blobHash.hi);
+  }
+  return h.done();
+}
+
+u16 MathEnv::fontChainIndex(const MathFont* f) const {
+  for (size_t i = 0; i < fonts.size(); i++)
+    if (fonts[i] == f) return (u16)i;
+  return 0;
+}
+
+Key128 MathEnv::declDigest(u32 epoch) const {
+  Key128 res{};
+  for (const auto& [ep, dig] : epochDigests_) {
+    if (ep <= epoch) res = dig;
+    else break;
+  }
+  return res;
 }
 
 const MathDeclRow* MathEnv::find(std::string_view name, u32 epoch) const {

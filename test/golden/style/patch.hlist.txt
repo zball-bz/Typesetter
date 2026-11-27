@@ -44,10 +44,10 @@ top pid=0 units=1
   box Ideo "標" w=1025su wt=0.6 r2 @[132,135)
   glue inter w=0su x=0.6 st=154su r2 @[132,135)
   box Ideo "記" w=1025su wt=0.6 r2 @[135,138)
-  pen INF r2
-  glue inter w=0su x=0.6 st=154su r2 @[135,138)
+  pen INF r3
+  glue blank w=256su x=0 owned-by-next r3 @[138,141)
   box CommaW "，" w=513su blank=R r3 @[138,141)
-  glue blank w=512su x=0 r3 @[138,141)
+  glue blank w=256su x=0 r3 @[138,141)
   box Ideo "破" w=1025su wt=0.6 r4 @[141,144)
   glue inter w=0su x=0.6 st=154su r4 @[141,144)
   box Ideo "折" w=1025su wt=0.6 r4 @[144,147)
@@ -75,10 +75,10 @@ top pid=0 units=1
   box Ideo "義" w=1025su wt=0.6 r6 @[181,184)
   glue inter w=0su x=0.6 st=154su r6 @[181,184)
   box Ideo "寬" w=1025su wt=0.6 r6 @[184,187)
-  pen INF r6
-  glue inter w=0su x=0.6 st=154su r6 @[184,187)
+  pen INF r7
+  glue blank w=256su x=0 owned-by-next r7 @[187,190)
   box FullStopW "。" w=513su blank=R r7 @[187,190)
-  glue blank w=512su x=0 r7 @[187,190)
+  glue blank w=256su x=0 r7 @[187,190)
   run r0 letter-spaced CJK font="\"LXGW WenKai\", serif" lang=zh-TW
   run r1 pinned CJK font="\"LXGW WenKai\", serif" lang=zh-TW
   run r2 letter-spaced CJK font="\"LXGW WenKai\", serif" lang=zh-TW
@@ -203,10 +203,10 @@ top pid=2 units=1
   box Ideo "用" w=1025su wt=0.6 r0 @[505,508)
   glue inter w=0su x=0.6 st=154su r0 @[505,508)
   box Ideo "域" w=1025su wt=0.6 r0 @[508,511)
-  pen INF r0
-  glue inter w=0su x=0.6 st=154su r0 @[508,511)
+  pen INF r1
+  glue blank w=256su x=0 owned-by-next r1 @[511,514)
   box ColonW "：" w=513su blank=R r1 @[511,514)
-  glue blank w=512su x=0 r1 @[511,514)
+  glue blank w=256su x=0 r1 @[511,514)
   box Ideo "字" w=1025su wt=0.6 r2 @[514,517)
   glue inter w=0su x=0.6 st=154su r2 @[514,517)
   box Ideo "體" w=1025su wt=0.6 r2 @[517,520)
@@ -222,10 +222,10 @@ top pid=2 units=1
   box Ideo "起" w=1025su wt=0.6 r2 @[532,535)
   glue inter w=0su x=0.6 st=154su r2 @[532,535)
   box Ideo "換" w=1025su wt=0.6 r2 @[535,538)
-  pen INF r2
-  glue inter w=0su x=0.6 st=154su r2 @[535,538)
+  pen INF r3
+  glue blank w=256su x=0 owned-by-next r3 @[538,541)
   box CommaW "，" w=513su blank=R r3 @[538,541)
-  glue blank w=512su x=0 r3 @[538,541)
+  glue blank w=256su x=0 r3 @[538,541)
   box Ideo "內" w=1025su wt=0.6 r4 @[541,544)
   glue inter w=0su x=0.6 st=154su r4 @[541,544)
   box Ideo "部" w=1025su wt=0.6 r4 @[544,547)
@@ -243,10 +243,10 @@ top pid=2 units=1
   box Ideo "標" w=1025su wt=0.6 r4 @[562,565)
   glue inter w=0su x=0.6 st=154su r4 @[562,565)
   box Ideo "記" w=1025su wt=0.6 r4 @[565,568)
-  pen INF r4
-  glue inter w=0su x=0.6 st=154su r4 @[565,568)
+  pen INF r5
+  glue blank w=256su x=0 owned-by-next r5 @[568,571)
   box FullStopW "。" w=513su blank=R r5 @[568,571)
-  glue blank w=512su x=0 r5 @[568,571)
+  glue blank w=256su x=0 r5 @[568,571)
   run r0 letter-spaced CJK font="\"LXGW WenKai\", serif" lang=zh-TW
   run r1 blank-bearing CJK font="\"LXGW WenKai\", serif" lang=zh-TW
   run r2 letter-spaced CJK font="\"LXGW WenKai\", serif" lang=zh-TW

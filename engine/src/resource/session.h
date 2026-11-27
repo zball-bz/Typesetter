@@ -17,6 +17,8 @@
 #include "../break/break.h"
 #include "../code/tokens.h"
 #include "../hyphen/hyphen.h"
+#include "../math/cache.h"
+#include "../math/font.h"
 #include "../support/hash128.h"
 #include "resources.gen.h"
 
@@ -59,7 +61,9 @@ class Session {
   bool answerTokens(std::string_view lang, std::string_view body, std::vector<CodeToken>& out) const;
   std::vector<bool> enabled;  // per answerers() row
 
-  BreakMemo breakMemo;  // the KP memo slot
+  BreakMemo breakMemo;        // the KP memo slot
+  MathFontCache mathFonts;    // Session-scoped LRU decoded .tsmf font cache
+  SessionMathCache mathCache; // Session-scoped pointer-free LRU MathBox cache
   int refs = 0;         // documents attached
   u64 generation = 0;   // the last RenderResult stamped (plan P3-05: monotone per session)
 #ifndef NDEBUG
@@ -69,7 +73,8 @@ class Session {
     u64 widthHits = 0, widthMisses = 0;
   } stats;
   size_t liveBytes() const {
-    return widthBytes_ + mkBytes_ + tokenBytes_ + hyphBytes_ + breakMemo.bytes();
+    return widthBytes_ + mkBytes_ + tokenBytes_ + hyphBytes_ + breakMemo.bytes() + mathFonts.bytes() +
+           mathCache.bytes();
   }
   u64 mkEpoch() const { return mkEpoch_; }
 

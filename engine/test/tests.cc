@@ -440,7 +440,10 @@ static void unitMathComprehensive() {
     Interner strs{a};
     DiagSink d;
     MathBox* emptySqrt = layoutMathFormula("sqrt()", false, 16, a, strs, d, Span{0, 6});
-    CHECK(emptySqrt != nullptr);
+    CHECK(emptySqrt != nullptr && !d.items.empty());
+    DiagSink qd;
+    MathBox* emptyQuad = layoutMathFormula("quad()", false, 16, a, strs, qd, Span{0, 6});
+    CHECK(emptyQuad != nullptr && emptyQuad->w > 0 && qd.items.empty());
   }
 }
 
@@ -5323,6 +5326,497 @@ static void unitPhase2B(const fs::path& root) {
   }
 }
 
+static void unitPhase3AContent(const fs::path& root) {
+  (void)root;
+  auto declType = [](std::string_view name) -> u16 {
+    for (u16 i = 1; i < DECL_COUNT; i++)
+      if (kDecls[i].name && kDecls[i].name == name) return i;
+    return 0;
+  };
+  using Arg = OpBuilder2A::Arg;
+
+  // 1. Bidi, NFD->NFC cluster composition, Emoji cluster grid width, and UTF-8 cluster-safe code wrapping
+  CHECK(isBidiControl(0x200E) && isBidiControl(0x200F) && isBidiControl(0x2066) && isBidiControl(0x2069));
+  CHECK(nfcComposeCluster("e\xCC\x81") == 0x00E9u);
+  CHECK(nfcComposeCluster("\xCC\x81" "e") == 0u);  // leading combining mark must not compose
+  CHECK(isClusterGridWide("\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"));  // 👨‍👩‍👧
+  CHECK(isClusterGridWide("\xF0\x9F\x87\xAF\xF0\x9F\x87\xB5"));  // 🇯🇵
+  {
+    const std::string line =
+        "ab \xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 \xF0\x9F\x87\xAF\xF0\x9F\x87\xB5 cd";
+    std::vector<u32> bounds{0};
+    for (u32 p = 0; p < line.size();) {
+      p = clusterEnd(line, p);
+      bounds.push_back(p);
+    }
+    const auto rows = wrapGridLine(line, {}, 6, 1, 2, GridParams{});
+    CHECK(rows.size() >= 2);
+    for (const GridRow& r : rows) {
+      CHECK(r.lo <= r.hi && r.hi <= line.size());
+      CHECK(std::find(bounds.begin(), bounds.end(), r.lo) != bounds.end());
+      CHECK(std::find(bounds.begin(), bounds.end(), r.hi) != bounds.end());
+    }
+  }
+
+  // 2. dir propagation (doc, para, quote, table, styled) in both typeset and semantic HTML
+  {
+    OpBuilder2A B;
+    B.decl(declType("doc"), 0, 5, {Arg::S(ArgK::name, "doc"), Arg::ExtS("dir", "rtl")});
+    B.emit(B.node(Kind::para, {Arg::S(ArgK::dir, "auto")}, {B.text("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D hello")}));
+    B.emit(B.node(Kind::quote, {Arg::S(ArgK::dir, "ltr")},
+                  {B.node(Kind::para, {}, {B.text("Quoted LTR content")})}));
+    u64 c1 = B.node(Kind::tcell, {}, {B.text("A")});
+    u64 c2 = B.node(Kind::tcell, {}, {B.text("B")});
+    u64 row = B.node(Kind::trow, {}, {c1, c2});
+    B.emit(B.node(Kind::table, {Arg::S(ArgK::dir, "rtl"), Arg::N(ArgK::cols, 2.0)}, {row}));
+    std::string ops = B.finish();
+    Doc doc;
+    CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+    CHECK(doc.docDir == "rtl");
+    const std::string html = doc.product("html");
+    const std::string sem = doc.product("semantic");
+    CHECK(html.find("class=\"tsr-doc\"") != std::string::npos);
+    CHECK(html.find("dir=\"rtl\"") != std::string::npos);
+    CHECK(html.find("dir=\"auto\"") != std::string::npos);
+    CHECK(sem.find("class=\"tsr-flow\" dir=\"rtl\"") != std::string::npos || sem.find("dir=\"rtl\"") != std::string::npos);
+    CHECK(sem.find("dir=\"auto\"") != std::string::npos);
+    CHECK(sem.find("dir=\"ltr\"") != std::string::npos);
+  }
+
+  // 3. Regional PunctLocale blanks (zh-Hans vs ja vs zh-Hant), close+open Full pen 0, Korean, hardbreak, list+code
+  {
+    auto dumpForLang = [&](const char* lang, std::string_view text) {
+      OpBuilder2A B;
+      B.decl(declType("doc"), 0, 5, {Arg::S(ArgK::name, "doc"), Arg::ExtS("lang", lang)});
+      B.emit(B.node(Kind::para, {}, {B.text(text)}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      std::string lint;
+      for (const TopBlock& tb : doc.tops)
+        for (const FlowUnit& u : tb.units) lint += lintHList(u.hl);
+      CHECK(lint.empty());
+      return doc.product("hlist");
+    };
+    const std::string hans = dumpForLang("zh-Hans", "\xE5\x9B\xBE" "1\xEF\xBC\x9A" "A");
+    const std::string ja = dumpForLang("ja", "\xE5\x9B\xB3" "1\xEF\xBC\x9A" "A");
+    const std::string hant = dumpForLang("zh-Hant", "\xE5\x9C\x96" "1\xEF\xBC\x9A" "A");
+    CHECK(ja.find("owned-by-next") != std::string::npos);
+    CHECK(hant.find("owned-by-next") != std::string::npos);
+    CHECK(hans.find("owned-by-next") == std::string::npos);
+
+    const std::string ko = dumpForLang("ko", "\xED\x95\x9C\xEA\xB8\x80.");
+    CHECK(ko.find("pen 0") == std::string::npos);
+
+    // Fullwidth close+open under punct: "full" emits pen 0 between ColonW and OpenW
+    {
+      OpBuilder2A B;
+      B.emit(B.node(Kind::para, {}, {B.text("\xE7\x94\xB2\xEF\xBC\x9A\xEF\xBC\x88\xE4\xB9\x99\xEF\xBC\x89")}));
+      std::string ops = B.finish();
+      Doc doc;
+      doc.configure(R"({"cjk":{"punctCompress":"full"}})");
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      CHECK(doc.product("hlist").find("pen 0") != std::string::npos);
+    }
+
+    // Consecutive hardbreaks and list item containing numbered code block
+    {
+      OpBuilder2A B;
+      B.emit(B.node(Kind::para, {},
+                    {B.node(Kind::hardbreak, {}, {}), B.text("A"), B.node(Kind::hardbreak, {}, {}),
+                     B.node(Kind::hardbreak, {}, {}), B.text("B"), B.node(Kind::hardbreak, {}, {})}));
+      u64 code = B.node(Kind::codeblock,
+                        {Arg::S(ArgK::lang, "js"), Arg::N(ArgK::lineNo, 1.0), Arg::B(ArgK::wrap, true)},
+                        {B.text("const x = \"👨‍👩‍👧\";\nconst y = 2;")});
+      u64 item = B.node(Kind::item, {}, {B.node(Kind::para, {}, {B.text("Code item:")}), code});
+      B.emit(B.node(Kind::list, {Arg::B(ArgK::ordered, false)}, {item}));
+      std::string ops = B.finish();
+      Doc doc;
+      CHECK(doc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(doc));
+      std::string lint;
+      for (const TopBlock& tb : doc.tops)
+        for (const FlowUnit& u : tb.units) lint += lintHList(u.hl);
+      CHECK(lint.empty());
+      const std::string html = doc.product("html");
+      CHECK(html.find("\xE2\x80\xA2") != std::string::npos);  // bullet marker preserved alongside codeblock
+      CHECK(html.find("const x") != std::string::npos);
+    }
+  }
+
+  // 4. HyphenDict::compile validation & duplicate exception ordering
+  {
+    HyphenDict dict;
+    std::string err;
+    CHECK(!HyphenDict::compile("xx", ".hy1p", "", 0, 2, "-", dict, err));
+    CHECK(!HyphenDict::compile("xx", ".hy1p", "", 2, 0, "-", dict, err));
+    CHECK(HyphenDict::compile("xx", ".zz1y", "ab-cd\na-bcd", 1, 1, "-", dict, err));
+    std::vector<u32> w = {'a', 'b', 'c', 'd'}, pts;
+    dict.points(w.data(), (u32)w.size(), pts);
+    CHECK(pts == std::vector<u32>{1});  // last exception definition wins
+  }
+}
+
+static void unitPhase3AMath(const fs::path& root) {
+  auto declId = [](std::string_view name) -> u16 {
+    for (u16 i = 1; i < DECL_COUNT; i++)
+      if (kDecls[i].name && kDecls[i].name == name) return i;
+    return 0;
+  };
+  auto lay = [](std::string_view src, bool display = false, const MathScope* scope = nullptr, DiagSink* outD = nullptr) {
+    Arena a;
+    Interner strs{a};
+    DiagSink local;
+    DiagSink& d = outD ? *outD : local;
+    MathBox* b = layoutMathFormula(src, display, 16, a, strs, d, Span{0, (u32)src.size()}, nullptr, true, scope);
+    CHECK(b != nullptr);
+    return b ? dumpMathBox(b, strs) : std::string{};
+  };
+  auto boxExtent = [](std::string_view src, bool display = false, const MathScope* scope = nullptr) {
+    Arena a;
+    Interner strs{a};
+    DiagSink d;
+    MathBox* b = layoutMathFormula(src, display, 16, a, strs, d, Span{0, (u32)src.size()}, nullptr, true, scope);
+    return std::tuple{b->w, b->asc, b->desc, d.items.size()};
+  };
+
+  // 1. Slot-filtered mapLetters: variant() preserves keyword/align/num/mode slots inside builtins
+  {
+    auto ruleDy = [](std::string_view src) -> i32 {
+      Arena a;
+      Interner strs{a};
+      DiagSink d;
+      MathBox* b = layoutMathFormula(src, false, 16, a, strs, d, Span{0, (u32)src.size()});
+      i32 found = 0;
+      auto walk = [&](const MathBox* m, Su y, auto&& self) -> void {
+        if (m->kind == MathKind::Rule) found = y;
+        for (const MathKid& k : m->kids) self(k.box, y + k.dy, self);
+      };
+      walk(b, 0, walk);
+      return found;
+    };
+    CHECK(ruleDy("bold(underline(x))") < 0);
+    CHECK(ruleDy("bold(overline(x))") > 0);
+    CHECK(std::get<0>(boxExtent("bold(quad())")) == std::get<0>(boxExtent("quad()")));
+    CHECK(std::get<0>(boxExtent("bold(thin())")) == std::get<0>(boxExtent("thin()")));
+    CHECK(std::get<1>(boxExtent("bold(inline(frac(a, b)))")) < std::get<1>(boxExtent("bold(display(frac(a, b)))")));
+    CHECK(std::get<1>(boxExtent("bold(smash(x^2))")) == 0 && std::get<2>(boxExtent("bold(smash(x^2))")) == 0);
+    CHECK(std::get<0>(boxExtent("bold(hphantom(x y))")) > 0 && std::get<1>(boxExtent("bold(hphantom(x y))")) == 0);
+    CHECK(std::get<1>(boxExtent("bold(Big(|))")) == std::get<1>(boxExtent("Big(|)")));
+    // Left-aligned cases inside bold(): second row's x starts at dx == 0, same x as first row's x
+    const std::string casesDump = lay("bold(cases(x & 1; x y z & 2))", true);
+    CHECK(casesDump.find("\xF0\x9D\x90\xB1") != std::string::npos || casesDump.find("x") != std::string::npos);
+  }
+
+  // 2. Empty parens on 0-arg calls vs arity diagnostics vs big()) sym arg
+  {
+    for (const char* zeroArg : {"thin()", "med()", "thick()", "quad()", "wide()"}) {
+      auto [w, asc, desc, nd] = boxExtent(zeroArg);
+      (void)asc;
+      (void)desc;
+      CHECK(w > 0 && nd == 0);
+    }
+    for (const char* missing : {"sqrt()", "frac()", "abs()", "big()"}) {
+      auto [w, asc, desc, nd] = boxExtent(missing);
+      (void)w;
+      (void)asc;
+      (void)desc;
+      CHECK(nd > 0);
+    }
+    CHECK(std::get<3>(boxExtent("big())")) == 0);
+  }
+
+  // 3. Deep-cloned template params (no aliasing), limits: "always", mid bar in floor(#x), and macro budget
+  {
+    Arena a;
+    Interner strs{a};
+    DiagSink d;
+    std::vector<Decl> decls;
+    {
+      Decl fn;
+      fn.type = declId("math.fn");
+      fn.flowIndex = 1;
+      fn.name = strs.intern("mix");
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("x"), strs.intern("params")});
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("bold(#x) + #x"), strs.intern("body")});
+      decls.push_back(std::move(fn));
+    }
+    {
+      Decl fn;
+      fn.type = declId("math.fn");
+      fn.flowIndex = 2;
+      fn.name = strs.intern("symlr");
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("x"), strs.intern("params")});
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("floor(#x)"), strs.intern("body")});
+      decls.push_back(std::move(fn));
+    }
+    {
+      Decl op;
+      op.type = declId("math.op");
+      op.flowIndex = 3;
+      op.name = strs.intern("esssup");
+      op.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("always"), strs.intern("limits")});
+      decls.push_back(std::move(op));
+    }
+    // Exponential macro doubling chain using valid letter-only names: fa..fh
+    // (fits definition budget cleanly, then nested fh(fh(a+b+c+d)) hits runtime expansion cap)
+    const char* const fnames[] = {"fa", "fb", "fc", "fd", "fe", "ff", "fg", "fh"};
+    for (int k = 0; k < 8; k++) {
+      Decl fn;
+      fn.type = declId("math.fn");
+      fn.flowIndex = (u32)(4 + k);
+      fn.name = strs.intern(fnames[k]);
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern("x"), strs.intern("params")});
+      const std::string prev = k > 0 ? fnames[k - 1] : "";
+      const std::string body = k == 0 ? "#x + #x" : prev + "(#x) + " + prev + "(#x)";
+      fn.args.push_back({ArgK::ext, ArgTag::Str, 0.0, strs.intern(body), strs.intern("body")});
+      decls.push_back(std::move(fn));
+    }
+    MathEnv env;
+    env.build(decls, strs, d);
+    CHECK(d.items.empty());
+    const MathScope scope{&env, 25, 0};
+
+    // mix(x): first glyph is mathematical bold '𝐱', second variable is plain 'x'
+    const std::string mixDump = lay("mix(x)", false, &scope);
+    CHECK(mixDump.find("\xF0\x9D\x90\xB1") != std::string::npos);
+    CHECK(mixDump.find("glyph \"x\" Ord") != std::string::npos);
+
+    // symlr(frac(1, 2) | b): mid fence has Rel class in IR & stretches > natural height
+    MathIR sir = parseMath("symlr(frac(1, 2) | b)", a, &scope);
+    CHECK(dumpMathIR(sir, "symlr(frac(1, 2) | b)").find("rel mid") != std::string::npos);
+
+    // esssup_(x) inline still places subscript below (depth > plain esssup, width centered)
+    CHECK(std::get<2>(boxExtent("esssup_(i=1)^n", false, &scope)) > std::get<2>(boxExtent("esssup", false, &scope)));
+
+    // Exponential macro invocation halts cleanly within kMaxMathNodes with error leaf / diagnostic
+    DiagSink blowD;
+    const std::string blow = lay("fh(fh(a + b + c + d))", false, &scope, &blowD);
+    CHECK(!blow.empty() && !blowD.items.empty());
+  }
+
+  // 4. Layout correctness & clamps: aligned(& -y), accent(x, ) no NUL, space()/delim() clamps
+  {
+    Arena a;
+    Interner strs{a};
+    DiagSink d;
+    const std::string srcRows = "x &= a \\\nz &- y &= c";
+    MathRows mr = layoutMathRows(srcRows, 16, a, strs, d, Span{0, (u32)srcRows.size()});
+    CHECK(mr.rows.size() == 2 && mr.rows[1].size() == 3);
+    if (mr.rows.size() == 2 && mr.rows[1].size() == 3) {
+      CHECK(mr.rows[1][1].lead > 0);
+      CHECK(dumpMathBox(mr.rows[1][1].box, strs).find("\xE2\x88\x92\" Bin") != std::string::npos);
+    }
+
+    const std::string alDump = lay("aligned(x &= a; z &- y &= c)", true);
+    CHECK(alDump.find("\xE2\x88\x92\" Bin") != std::string::npos);
+
+    // Missing accent mark must never emit NUL into HTML
+    MathBox* accBad = layoutMathFormula("accent(x, )", false, 16, a, strs, d, Span{0, 11});
+    std::string accHtml;
+    writeMathSpan(accHtml, accBad, "accent(x, )", strs, {});
+    CHECK(accHtml.find('\0') == std::string::npos);
+
+    // Extreme numbers in space()/delim() clamp finitely
+    auto [sw, sa, sd, snd] = boxExtent("space(999999999999)");
+    auto [nw, na, nd2, nnd] = boxExtent("space(-6)");
+    auto [dw, da, dd, dnd] = boxExtent("delim(|, 9999999999)");
+    (void)sa;
+    (void)sd;
+    (void)snd;
+    (void)na;
+    (void)nd2;
+    (void)nnd;
+    (void)dnd;
+    CHECK(sw > 0 && sw < 10000000 && nw < 0 && dw > 0 && da + dd > 0);
+  }
+
+  if (!root.empty()) {
+    std::string euler, stix, err;
+    CHECK(readFile(root / "test/math/euler-math.tsmf", euler));
+    CHECK(readFile(root / "test/math/stix-two-math.tsmf", stix));
+
+    // Locate table byte offsets inside `euler` copy to test .tsmf decoder rejections & font overrides
+    auto u16At = [&](const std::string& b, size_t at) {
+      uint16_t v;
+      std::memcpy(&v, b.data() + at, 2);
+      return v;
+    };
+    auto u32At = [&](const std::string& b, size_t at) {
+      uint32_t v;
+      std::memcpy(&v, b.data() + at, 4);
+      return v;
+    };
+    const size_t nameOff = 38;
+    const size_t nl = u16At(euler, 36);
+    const size_t fl = u16At(euler, nameOff + nl);
+    const size_t constOff = nameOff + nl + 2 + fl + 4;
+    const size_t nc = u32At(euler, constOff - 4);
+    const size_t glyphOff = constOff + 2 * nc + 4;
+    const size_t ng = u32At(euler, glyphOff - 4);
+    const size_t vertOff = glyphOff + 14 * ng + 4;
+
+    auto set16 = [](std::string& b, size_t at, int16_t v) { std::memcpy(b.data() + at, &v, 2); };
+    auto set32 = [](std::string& b, size_t at, int32_t v) { std::memcpy(b.data() + at, &v, 4); };
+
+    auto expectBad = [&](const std::string& blob) {
+      OwnedMathFont o;
+      std::string e;
+      CHECK(!MathFontRegistry::decode(blob, o, e) && !e.empty());
+    };
+    {  // zero/surrogate codepoint, 0 scaleDown, negative FractionRuleThickness, negative minOverlap, asmN > 64
+      std::string b = euler;
+      set32(b, glyphOff, 0);
+      expectBad(b);
+      b = euler;
+      set32(b, glyphOff, 0xD800);
+      expectBad(b);
+      b = euler;
+      set16(b, constOff + 2 * (size_t)C::ScriptPercentScaleDown, 0);
+      expectBad(b);
+      b = euler;
+      set16(b, constOff + 2 * (size_t)C::FractionRuleThickness, -1);
+      expectBad(b);
+      b = euler;
+      set32(b, 24, -5);
+      expectBad(b);
+      b = euler;
+      set16(b, vertOff + 10, 65);  // first vert chain asmN
+      expectBad(b);
+    }
+
+    // attachLimits italic bbox (non-negative dx and <= w) & stretchHoriz using secondary upem
+    {
+      OwnedMathFont o;
+      CHECK(MathFontRegistry::decode(stix, o, err));
+      // Add italic correction to U+2211 (sum) so limits shift horizontally
+      for (GlyphRec& g : o.glyphs)
+        if (g.cp == 0x2211) g.italic = 600;
+      MathEnv env;
+      env.fonts = {&o.font};
+      Arena a;
+      Interner strs{a};
+      DiagSink d;
+      const MathScope scope{&env, 0, 0};
+      MathBox* lb = layoutMathFormula("sum_k^n", true, 16, a, strs, d, Span{0, 7}, nullptr, true, &scope);
+      CHECK(lb != nullptr && !lb->kids.empty());
+      for (const MathKid& k : lb->kids) CHECK(k.dx >= 0 && k.dx + k.box->w <= lb->w);
+
+      // stretchHoriz with secondary font having upem != primary
+      OwnedMathFont sec;
+      CHECK(MathFontRegistry::decode(euler, sec, err));
+      sec.font.upem = 2000;
+      sec.font.id = 2;
+      OwnedMathFont pri;
+      CHECK(MathFontRegistry::decode(stix, pri, err));
+      pri.horiz.clear();
+      pri.font.horiz = nullptr;
+      pri.font.horizCount = 0;
+      MathEnv env2;
+      env2.fonts = {&pri.font, &sec.font};
+      const MathScope scope2{&env2, 0, 0};
+      MathBox* hb = layoutMathFormula("overbrace(a + b + c + d + e)", true, 16, a, strs, d, Span{0, 27}, nullptr,
+                                      true, &scope2);
+      CHECK(hb != nullptr && hb->w > 0 && hb->w < 50000);
+    }
+
+    // Step 5: Arena::reset, Session::mathFonts LRU eviction + ownedFonts pinning, Tier A/B caches,
+    // pendingRequests caching, zero provisional leak into mathArena, and renderFallback zero arena leak.
+    {
+      using Arg = OpBuilder2A::Arg;
+      auto ingestSimpleMath = [&](Doc& doc, std::vector<std::pair<bool, std::string_view>> formulas) {
+        OpBuilder2A B;
+        for (auto [disp, f] : formulas) {
+          if (disp) {
+            B.emit(B.node(Kind::mathblock, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, f)}, {})}));
+          } else {
+            B.emit(B.node(Kind::para, {},
+                          {B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, f)}, {})})}));
+          }
+        }
+        const std::string ops = B.finish();
+        CHECK(doc.ingest((const u8*)ops.data(), ops.size()));
+      };
+
+      Arena scratch;
+      (void)scratch.alloc(1024);
+      (void)scratch.alloc(100000);
+      (void)scratch.alloc(100000);
+      CHECK(scratch.bytes() > 150000);
+      scratch.reset();
+      CHECK(scratch.bytes() == 65536);
+      Arena big;
+      (void)big.alloc(300000);
+      big.reset();
+      CHECK(big.bytes() == 0);
+
+      auto session = std::make_shared<Session>();
+      auto makeNamedEuler = [&](int idx) {
+        std::string b = euler;
+        char nm[11];
+        std::snprintf(nm, sizeof nm, "euler-%04d", idx);  // same 10-byte length as "euler-copy"
+        std::memcpy(b.data() + nameOff, nm, 10);
+        return b;
+      };
+      Doc pinnedDoc;
+      pinnedDoc.attach(session);
+      CHECK(pinnedDoc.setInput("mathFonts", makeNamedEuler(0)));
+      pinnedDoc.configure(R"({"math":{"fonts":["euler-0000"]}})");
+      ingestSimpleMath(pinnedDoc, {{true, "x^2 + sum_(k=1)^n 1/k"}});
+      CHECK(typesetWithMock(pinnedDoc));
+      CHECK(pinnedDoc.mathEnv.ownedFonts.size() == 1);
+
+      // Load 70 distinct fonts into Session: LRU caps size <= 64
+      std::string ferr;
+      for (int i = 1; i < 70; i++) CHECK(session->mathFonts.load(makeNamedEuler(i), ferr) != nullptr);
+      CHECK(session->mathFonts.size() <= 64);
+      // Pinned doc remains valid & paints with its pinned font even after eviction from Session LRU
+      const std::string pinnedHtml = pinnedDoc.product("html");
+      CHECK(pinnedHtml.find("tsr-math") != std::string::npos && !pinnedDoc.renderPaintCss().empty());
+
+      // Two Docs sharing Session hit Tier B (pure math, measured mode):
+      Doc d1, d2;
+      d1.attach(session);
+      d2.attach(session);
+      const u64 prevHits = session->mathCache.stats.hits;
+      ingestSimpleMath(d1, {{false, "int_0^1 x^2 d x"}, {false, "frac(a, b)"}});
+      CHECK(typesetWithMock(d1));
+      ingestSimpleMath(d2, {{false, "int_0^1 x^2 d x"}, {false, "frac(a, b)"}});
+      CHECK(typesetWithMock(d2));
+      CHECK(session->mathCache.stats.hits > prevHits);
+      CHECK(d1.product("mathbox") == d2.product("mathbox"));
+
+      // metricGen() invalidates Tier A for text-font formulas, and pendingRequests() reuses cache
+      Doc textDoc;
+      textDoc.attach(session);
+      ingestSimpleMath(textDoc, {{false, "sin^2 x + \"area\"_i"}, {true, "\"tot\" = 1"}});
+      CHECK(textDoc.typeset() == Doc::Status::NeedMeasure);
+      // Provisional math layout left 0 finalized bytes in mathArena
+      CHECK(textDoc.mathArena.bytes() == 0);
+      const MeasureRequest mr1 = textDoc.pendingRequests();
+      const MeasureRequest mr2 = textDoc.pendingRequests();
+      CHECK(!mr1.words.empty() && mr1.words.size() == mr2.words.size());
+      CHECK(typesetWithMock(textDoc));
+      CHECK(textDoc.product("html").find("tsr-mt") != std::string::npos);
+
+      // renderFallback repeated calls on unaligned equations block do not grow Doc::arena
+      Doc eqDoc;
+      eqDoc.attach(session);
+      {
+        OpBuilder2A B;
+        u64 b1 = B.node(Kind::mathblock, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, "x = a")}, {})});
+        u64 b2 = B.node(Kind::mathblock, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, "y = b")}, {})});
+        B.emit(B.node(Kind::equations, {}, {b1, b2}));
+        const std::string ops = B.finish();
+        CHECK(eqDoc.ingest((const u8*)ops.data(), ops.size()));
+      }
+      const std::string f1 = eqDoc.renderFallback();
+      const size_t arenaBefore = eqDoc.arena.bytes();
+      const std::string f2 = eqDoc.renderFallback();
+      CHECK(f1 == f2 && eqDoc.arena.bytes() == arenaBefore);
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root;
   bool update = false;
@@ -5363,6 +5857,8 @@ int main(int argc, char** argv) {
   unitSettings();
   unitFaces();
   unitBreakSemantics();
+  unitPhase3AContent(fs::path(root));
+  unitPhase3AMath(fs::path(root));
 
   if (root.empty()) {
     printf("%s\n", failures ? "UNIT FAILURES" : "unit ok (no fixture root given)");

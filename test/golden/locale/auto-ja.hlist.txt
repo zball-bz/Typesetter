@@ -101,8 +101,10 @@ top pid=2 units=2
   pen 0 r0
   glue word w=257su x=1 st=257su src r1 @[221,236)
   box Digit "1" w=513su r1 @[221,236)
+  pen INF r2
+  glue blank w=256su x=0 owned-by-next r2 @[221,236)
   box ColonW "：" w=513su blank=R r2 @[221,236)
-  glue blank w=512su x=0 r2 @[221,236)
+  glue blank w=256su x=0 r2 @[221,236)
   box Ideo "塔" w=1025su wt=0.6 r3 @[221,224)
   glue inter w=0su x=0.6 st=154su r3 @[221,224)
   box Kana "の" w=1025su wt=0.6 r3 @[224,227)

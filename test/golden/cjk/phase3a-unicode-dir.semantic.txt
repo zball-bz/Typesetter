@@ -1,0 +1,14 @@
+<div class="tsr-flow" dir="rtl">
+<p data-pid="0" data-s="28" data-e="189">RTL doc base with explicit <span dir="auto">שלום 世界：（）こんにちは</span> and <span dir="ltr">mixed café é text</span>.</p>
+<p data-pid="1" data-s="191" data-e="311">BiDi controls ‎ and ‏ beside emoji 👨‍👩‍👧 🇯🇵 👋🏽 and Korean 한국어 문장.</p>
+<p data-pid="2" data-s="313" data-e="388">Full-width close+open punctuation：（）《》与「引号」，结束。</p>
+<blockquote data-pid="3" data-s="390" data-e="502" dir="ltr">
+<p data-s="421" data-e="494"><span dir="ltr">Quoted LTR content with café vs café and figure spaces </span><span dir="ltr">1 2 3</span><span dir="ltr">.</span></p>
+</blockquote>
+<ul data-pid="4" data-s="504" data-e="667">
+<li><p data-s="506" data-e="558">List item containing a numbered wrapping code block:</p>
+<pre data-s="561" data-e="667"><code class="language-js">const family = &quot;👨‍👩‍👧 🇯🇵 é&quot;;
+const value = 42;</code></pre>
+</li>
+</ul>
+</div>

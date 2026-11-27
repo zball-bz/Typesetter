@@ -78,9 +78,15 @@ struct Pass {
       }
       bool dropAll = hasNonNl;
       if (!dropAll && lo > 0 && hi < s.v.size()) {
-        const CtxEntry& a = s.v[lo - 1];
-        const CtxEntry& b = s.v[hi];
-        dropAll = a.k == CtxEntry::Char && b.k == CtxEntry::Char && joinsWithoutSpace(a.cp, a.wide, b.cp, b.wide);
+        u32 li = lo;
+        while (li > 0 && s.v[li - 1].k == CtxEntry::Transparent) li--;
+        u32 ri = hi;
+        while (ri < s.v.size() && s.v[ri].k == CtxEntry::Transparent) ri++;
+        if (li > 0 && ri < s.v.size()) {
+          const CtxEntry& a = s.v[li - 1];
+          const CtxEntry& b = s.v[ri];
+          dropAll = a.k == CtxEntry::Char && b.k == CtxEntry::Char && joinsWithoutSpace(a.cp, a.wide, b.cp, b.wide);
+        }
       }
       for (u32 j = lo; j < hi; j++)
         if (s.isNl[j]) dropNl[j] = (dropAll || j != lo) ? 1 : 0;

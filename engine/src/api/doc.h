@@ -18,6 +18,7 @@
 #include "../emit/emit.h"
 #include "../layout/layout.h"
 #include "../layout/paginate.h"
+#include "../math/cache.h"
 #include "../math/env.h"
 #include "../model/cascade.h"
 #include "../render/html_writer.h"
@@ -77,6 +78,12 @@ struct Doc {
   u64 sessionMkEpoch_ = 0;
   BoxTree boxtree;  // the block structure (plan P1-18)
   MathEnv mathEnv;  // the document's math declarations, by epoch (plan P2-15)
+  Arena mathArena;      // finalized MathBox / MathRows allocations
+  Arena mathIrScratch;  // reusable scratch arena for math ASTs
+  DocMathCache mathCache;
+  MeasureRequest pendingMeasure_;
+  bool pendingMeasureValid_ = false;
+  u64 pendingMeasureGen_ = ~0ull;
   std::vector<TopBlock> tops;
   // measurement faces (plan P1-04): the metric key; bound in the constructor
   FaceTable faces;
@@ -145,6 +152,7 @@ struct Doc {
   bool setInput(std::string_view name, std::string_view bytes);
 
   std::string langSource = "host";
+  std::string docDir;
   void documentLanguage(bool reportInvalid = false);
   void stageResolve();
   void stageSoftBreak();

@@ -1,0 +1,21 @@
+top pid=0 leaves=1
+  stack root gap=1/1 @[132,337)
+    paragraph para unit=0 @[132,337)
+top pid=1 leaves=1
+  stack root gap=1/1 @[339,392)
+    replaced math math unit=0 centered @[339,392)
+top pid=2 leaves=1
+  stack root gap=1/1 @[394,492)
+    paragraph para unit=0 @[394,492)
+top pid=3 leaves=1
+  stack root gap=1/1 @[494,575)
+    paragraph para unit=0 @[494,575)
+top pid=4 leaves=1
+  stack root gap=1/1 @[577,613)
+    replaced math math unit=0 centered @[577,613)
+top pid=5 leaves=1
+  stack root gap=1/1 @[615,645)
+    replaced math math unit=0 centered @[615,645)
+top pid=6 leaves=1
+  stack root gap=1/1 @[647,737)
+    replaced math math unit=0 centered @[647,737)

@@ -1,0 +1,29 @@
+doc @[28,667) [base]
+  para @[28,189) [base]
+    text @[28,54) [base] str="RTL doc base with explicit " raw=0:0,27:26
+    styled @[55,129) [base dir=auto] dir="auto"
+      text @[89,128) [base dir=auto] str="שלום 世界：（）こんにちは"
+    text @[130,133) [base] str=" and " raw=0:0,1:0,5:3
+    styled @[134,188) [base dir=ltr] dir="ltr"
+      text @[167,187) [base dir=ltr] str="mixed café é text"
+    text @[188,189) [base] str="."
+  para @[191,311) [base]
+    text @[191,204) [base] str="BiDi controls " raw=0:0,14:13
+    text @[205,216) [base] str="‎"
+    text @[217,220) [base] str=" and " raw=0:0,1:0,5:3
+    text @[221,232) [base] str="‏"
+    text @[233,311) [base] str=" beside emoji 👨‍👩‍👧 🇯🇵 👋🏽 and Korean 한국어 문장." raw=0:0,1:0
+  para @[313,388) [base]
+    text @[313,388) [base] str="Full-width close+open punctuation：（）《》与「引号」，结束。"
+  group @[390,502) [base dir=ltr] role="quote"
+    para @[421,494) [base dir=ltr]
+      text @[421,478) [base dir=ltr] str="Quoted LTR content with café vs café and figure spaces " raw=0:0,58:57
+      text @[479,493) [base dir=ltr] str="1 2 3"
+      text @[493,494) [base dir=ltr] str="."
+  list @[504,667) [base] ordered=false start=1
+    item @[504,667) [base]
+      para @[506,558) [base]
+        text @[506,558) [base] str="List item containing a numbered wrapping code block:"
+      codeblock @[561,667) [CODEx0.85] lang="js" wrap=true lineNo=1
+        text @[592,661) [CODEx0.85] str="const family = \"👨‍👩‍👧 🇯🇵 é\";\nconst value = 42;"
+decl doc name="doc" flow=0 @[0,26) ext.dir="rtl"

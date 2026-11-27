@@ -101,6 +101,7 @@ struct BoxTreeSettings {
 };
 struct EmitSettings {
   const double& epsilonPerWordSu;  // host.epsilonSu
+  const std::string& lang;  // doc.lang
   const double& baseSizePx;  // doc.baseSize
   const double& lineHeight;  // doc.leading
   const double& cjkJustifyK;  // doc.cjkJustify

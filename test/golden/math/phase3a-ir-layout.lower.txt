@@ -1,0 +1,63 @@
+lower v2 abi c879abf3 docEnd 738 holes 1 module 18c0de5cbbca23f5
+piece 0 hole 0 js [75,212)
+block 0 stmt [0,130) user framed holes 0..1
+  STMT 0
+block 1 content [132,337)
+  CALL para [132,337)
+    TEXT "Styled primitives: " [132,150) raw=0:0,19:18
+    CALL math [151,171)
+      CALL mathsrc [152,170) src="bold(underline(x))"
+    TEXT ", " [171,172) raw=0:0,2:1
+    CALL math [173,192)
+      CALL mathsrc [174,191) src="bold(overline(y))"
+    TEXT ", " [192,193) raw=0:0,2:1
+    CALL math [194,210)
+      CALL mathsrc [195,209) src="bold(quad()) a"
+    TEXT ", " [210,211) raw=0:0,2:1
+    CALL math [212,228)
+      CALL mathsrc [213,227) src="bold(thin()) b"
+    TEXT ", " [228,229) raw=0:0,2:1
+    CALL math [230,256)
+      CALL mathsrc [231,255) src="bold(inline(frac(a, b)))"
+    TEXT ", " [256,257) raw=0:0,2:1
+    CALL math [258,280)
+      CALL mathsrc [259,279) src="bold(smash(x^2)) + 1"
+    TEXT ", " [280,281) raw=0:0,2:1
+    CALL math [282,307)
+      CALL mathsrc [283,306) src="bold(hphantom(x y)) + z"
+    TEXT ", " [307,308) raw=0:0,2:1
+    CALL math [309,336)
+      CALL mathsrc [310,335) src="bold(Big(|)) x big()) + 1"
+    TEXT "." [336,337)
+block 2 content [339,392)
+  CALL para [339,392)
+    CALL math [339,392) display=true
+      CALL mathsrc [341,390) src="bold(cases(x & \"if\" x >= 0; x y z & \"otherwise\"))"
+block 3 content [394,492)
+  CALL para [394,492)
+    TEXT "Empty calls and always-limits inline: " [394,431) raw=0:0,38:37
+    CALL math [432,491)
+      CALL mathsrc [433,490) src="thin() med() thick() quad() wide() + esssup_(x in X) f(x)"
+    TEXT "." [491,492)
+block 4 content [494,575)
+  CALL para [494,575)
+    TEXT "Deep-cloned template arguments and middle fence: " [494,542) raw=0:0,49:48
+    CALL math [543,555)
+      CALL mathsrc [544,554) src="mix(a + b)"
+    TEXT " and " [556,559) raw=0:0,1:0,5:3
+    CALL math [560,574)
+      CALL mathsrc [561,573) src="symlr(A | B)"
+    TEXT "." [574,575)
+block 5 content [577,613)
+  CALL para [577,613)
+    CALL math [577,613) display=true
+      CALL mathsrc [579,611) src="aligned(x &= a + b; z &- y &= c)"
+block 6 content [615,645)
+  CALL para [615,645)
+    CALL math [615,645) display=true
+      CALL mathsrc [617,629) src="x &= a + b \\"
+      CALL mathsrc [632,643) src="z &- y &= c"
+block 7 content [647,737)
+  CALL para [647,737)
+    CALL math [647,737) display=true
+      CALL mathsrc [649,735) src="attach(sum, t: n, b: k=1) + overbrace(a + b + c, k) + underbrace(x_1 + ldots + x_n, n)"

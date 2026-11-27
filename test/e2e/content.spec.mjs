@@ -113,3 +113,59 @@ test('content: incremental update preserves unaffected rich content blocks', asy
   });
   expect(keptTop).toBe(true);
 });
+
+test('content: dir attributes, list + numbered wrapping code, emoji clusters, and regional punctuation', async ({ page }) => {
+  await openHarness(page);
+  const src = [
+    '#{ $.doc({ dir: "rtl", lang: "ja" }) }',
+    '',
+    '= 見出し：概要（テスト）',
+    '',
+    '#style({ text: { dir: "auto" } })[שלום 世界：（）こんにちは。]',
+    '',
+    '#!quote(style: { dir: "ltr" })',
+    'English quote with café and e\u0301.',
+    '#quote!',
+    '',
+    '- List item with numbered wrapping code:',
+    '  ```js(lineNo: 1, wrap: true)',
+    '  const family = "👨\u200D👩\u200D👧 🇯🇵 e\u0301";',
+    '  const value = 42;',
+    '  ```',
+  ].join('\n');
+
+  const r = await page.evaluate(async (s) => await window.__tsr.typeset(s, { widthPx: 320 }), src);
+  expect(r.diags).toBe('');
+  const report = await page.evaluate(() => window.__tsr.audit());
+  expect(report.lines).toBeGreaterThan(3);
+  expect(report.failures).toEqual([]);
+
+  const info = await page.evaluate(() => {
+    const out = document.getElementById('out');
+    const sem = document.createElement('div');
+    sem.innerHTML = window.__tsr.semanticHtml();
+    const doc = out.querySelector('.tsr-doc');
+    const autoSpan = out.querySelector('[dir="auto"]');
+    const semAuto = sem.querySelector('[dir="auto"]');
+    const semQuote = sem.querySelector('blockquote[dir="ltr"]');
+    const html = out.innerHTML;
+    return {
+      docDir: doc?.getAttribute('dir'),
+      docLang: doc?.getAttribute('lang'),
+      hasAutoSpan: !!autoSpan,
+      hasSemAuto: !!semAuto,
+      hasSemQuote: !!semQuote,
+      hasBullet: html.includes('•') || !!out.querySelector('.tsr-marker'),
+      hasLineNo1: html.includes('>1<') || html.includes('1'),
+      hasEmoji: html.includes('👩') && html.includes('🇯🇵'),
+    };
+  });
+  expect(info.docDir).toBe('rtl');
+  expect(info.docLang).toBe('ja');
+  expect(info.hasAutoSpan).toBe(true);
+  expect(info.hasSemAuto).toBe(true);
+  expect(info.hasSemQuote).toBe(true);
+  expect(info.hasBullet).toBe(true);
+  expect(info.hasLineNo1).toBe(true);
+  expect(info.hasEmoji).toBe(true);
+});

@@ -4,6 +4,10 @@
 // bin→ord demotion (Rules 5–6), and the style-transition algebra.
 #include "math.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include "cache.h"
 #include "dict.h"
 #include "env.h"
 #include "font.h"
@@ -16,6 +20,7 @@ namespace {
 using mathfont::kNoTopAccent;
 
 std::string cpToUtf8(u32 cp) {
+  if (!validMathScalar(cp)) return "\xEF\xBF\xBD";
   std::string s;
   if (cp < 0x80) s += (char)cp;
   else if (cp < 0x800) {
@@ -51,7 +56,7 @@ inline std::string hexCp(u32 cp) {
 
 // the embedded math font (plan P1-23: a runtime object), the chain when a
 // document names none
-inline const MathFont& embeddedFont() { return MathFontRegistry::get().primary(); }
+inline const MathFont& embeddedFont() { return embeddedMathFont(); }
 
 // ---- inter-atom glue (TeXbook p.170; KaTeX spacingData) --------------------
 // value&3: 0 none / 1 thin(3mu) / 2 med(4mu) / 3 thick(5mu);
@@ -71,6 +76,7 @@ constexpr int kMuOf[4] = {0, 3, 4, 5};
 
 // ---- layout ----------------------------------------------------------------
 struct Layouter {
+  static constexpr int kMaxLayoutDepth = 256;
   Arena& arena;
   Interner& strs;
   DiagSink& diags;
@@ -79,9 +85,23 @@ struct Layouter {
   const MeasureNeeds* text = nullptr;  // text-font runs (nullptr = Euler only)
   StyleId textBase = 0;                // the formula's style (MathScope)
   const MathEnv* env = nullptr;        // (plan P5-01) its document's font chain
+  int depth = 0;
+  bool usedTextMetrics = false;
   std::vector<u32> uncovered;          // the code points warned about
   // the primary font: every MATH constant, every em-based measure
-  const MathFont& F = env && !env->fonts.empty() ? *env->fonts[0] : embeddedFont();
+  const MathFont& F;
+
+  Layouter(Arena& arena, Interner& strs, DiagSink& diags, Span span, double basePx,
+           const MeasureNeeds* text, StyleId textBase, const MathEnv* env)
+      : arena(arena),
+        strs(strs),
+        diags(diags),
+        span(span),
+        basePx(basePx),
+        text(text),
+        textBase(textBase),
+        env(env),
+        F(env && !env->fonts.empty() ? *env->fonts[0] : embeddedFont()) {}
 
   double styleScale(u8 st) const {
     if (st >= SS) return F.constant(C::ScriptScriptPercentScaleDown) / 100.0;
@@ -137,6 +157,11 @@ struct Layouter {
   // (plan P5-01) `in`: the font a size variant or part is in (its code
   // points are that font's own); else the first of the chain covering it
   MathBox* glyphBox(u32 cp, u8 cls, u8 st, const MathFont* in = nullptr) {
+    if (!validMathScalar(cp)) {
+      MathBox* sp = spacer(0);
+      sp->cls = sp->firstCls = sp->lastCls = cls;
+      return sp;
+    }
     // a code point no math font covers is a measured text leaf (plan
     // P1-25; design T8 coverage chain): never a stand-in box another font paints
     if (!in && !fontFor(cp) && text) {
@@ -153,6 +178,7 @@ struct Layouter {
     const GlyphRec* r = in ? in->glyph(cp) : rec(cp, &f);
     if (r && f) {
       b->font = f->id;
+      b->fontPtr = f;
       b->w = toSuIn(*f, r->adv, st);
       b->asc = toSuIn(*f, r->asc, st);
       b->desc = toSuIn(*f, r->desc, st);
@@ -160,6 +186,8 @@ struct Layouter {
       b->topAccent = r->topAccent != kNoTopAccent ? toSuIn(*f, r->topAccent, st)
                                                   : (b->w + b->italic) / 2;
     } else {
+      b->font = F.id;
+      b->fontPtr = &F;
       b->w = toSu(kMathPolicy.missingAdvU, st);
       b->asc = toSu(kMathPolicy.missingAscU, st);
       b->topAccent = b->w / 2;
@@ -191,7 +219,9 @@ struct Layouter {
     // math.referenceInk its reference ink — a cap height and a descender,
     // what a math-font letter's own ink is compared with
     const VMet& vm = text->referenceInk ? text->metrics->ink(sid) : text->metrics->vmet(sid);
+    usedTextMetrics = true;
     b->font = kTextFont;
+    b->fontPtr = nullptr;
     b->w = suCeilPx(wm.px);
     b->asc = vm.ascent;
     b->desc = vm.descent;
@@ -212,6 +242,7 @@ struct Layouter {
     b->px = (float)(basePx * styleScale(st));
     if (textFont && textFontBox(b, txt, st)) return b;
     b->font = F.id;  // measured in the primary: painted in it
+    b->fontPtr = &F;
     // (plan P5-01) a run the primary does not wholly cover that a later
     // font of the chain completes: its code points one by one, each in the
     // first font that has it (a code point none has stays the stand-in)
@@ -297,7 +328,7 @@ struct Layouter {
     double targetU = (double)target * G->upem /
                      (64.0 * basePx * styleScale(st));  // su → design units
     std::vector<const AsmPart*> list;
-    for (int r = 1; r <= kMathPolicy.maxAssemblyRepeats; r++) {
+    for (int r = 0; r <= kMathPolicy.maxAssemblyRepeats; r++) {
       list.clear();
       for (int k = 0; k < ch->asmN; k++) {
         int copies = parts[k].isExtender ? r : 1;
@@ -307,7 +338,7 @@ struct Layouter {
       double full = 0;
       for (const AsmPart* pp : list) full += pp->fullAdv;
       double maxH = full - (double)minOv * (double)(list.size() - 1);
-      if (maxH >= targetU || r == 64) {
+      if (maxH >= targetU || r == kMathPolicy.maxAssemblyRepeats) {
         // uniform overlap, clamped to every joint's connector capacity
         int maxOv = INT32_MAX;
         for (size_t k = 0; k + 1 < list.size(); k++) {
@@ -363,7 +394,7 @@ struct Layouter {
     const int minOv = G->minConnectorOverlap;
     const double targetU = (double)target * G->upem / (64.0 * basePx * styleScale(st));
     std::vector<const AsmPart*> list;
-    for (int r = 1; r <= kMathPolicy.maxAssemblyRepeats; r++) {
+    for (int r = 0; r <= kMathPolicy.maxAssemblyRepeats; r++) {
       list.clear();
       for (int k = 0; k < ch->asmN; k++)
         for (int c = 0, copies = parts[k].isExtender ? r : 1; c < copies; c++) list.push_back(&parts[k]);
@@ -387,7 +418,7 @@ struct Layouter {
         out->kids.push_back({toSuIn(*G, cursor, st), 0, g});
         cursor += pp->fullAdv - o;
       }
-      out->w = toSu(cursor + o, st);
+      out->w = toSuIn(*G, cursor + o, st);
       out->topAccent = out->w / 2;
       return out;
     }
@@ -428,6 +459,13 @@ struct Layouter {
   }
 
   MathBox* layout(MNode* n, u8 st) {
+    if (!n) return mkBox(MathKind::HBox);
+    struct DepthGuard {
+      int& d;
+      explicit DepthGuard(int& x) : d(++x) {}
+      ~DepthGuard() { --d; }
+    } guard(depth);
+    if (depth > kMaxLayoutDepth) return mkBox(MathKind::HBox);
     switch (n->k) {
       case MNode::Run: return layoutRun(n, st);
       case MNode::Sym:
@@ -487,8 +525,12 @@ struct Layouter {
     for (const MNode* row : rows ? rows->kids : std::vector<MNode*>{}) {
       std::vector<Cell>& r = grid.emplace_back();
       for (size_t c = 0; c < row->kids.size(); c++) {
-        MathBox* b = layout(row->kids[c], st);
-        const Su lead = pairRight(c) && !b->kids.empty() ? pairGlue(kOrd, b->firstCls, st) : 0;
+        const MNode* cellNode = row->kids[c];
+        const bool pr = pairRight(c);
+        MathBox* b = pr && cellNode->k == MNode::Run
+                         ? layoutSlice(cellNode->kids, 0, cellNode->kids.size(), st, /*startEdge=*/false, true)
+                         : layout(row->kids[c], st);
+        const Su lead = pr && !b->kids.empty() ? pairGlue(kOrd, b->firstCls, st) : 0;
         r.push_back({b, lead});
         if (colW.size() <= c) colW.resize(c + 1, 0);
         colW[c] = std::max(colW[c], lead + b->w);
@@ -858,28 +900,38 @@ struct Layouter {
     MathBox* sup = supN ? layout(supN, kSupStyle[st]) : nullptr;
     MathBox* sub = subN ? layout(subN, kSubStyle[st]) : nullptr;
     if (!sup && !sub) return base;
-    Su w = base->w;
-    if (sup && sup->w > w) w = sup->w;
-    if (sub && sub->w > w) w = sub->w;
+    const Su bLo = -base->w / 2, bHi = bLo + base->w;
+    Su minX = bLo, maxX = bHi;
+    Su supX = 0, subX = 0;
+    if (sup) {
+      supX = base->italic / 2 - sup->w / 2;
+      minX = std::min(minX, supX);
+      maxX = std::max(maxX, supX + sup->w);
+    }
+    if (sub) {
+      subX = -base->italic / 2 - sub->w / 2;
+      minX = std::min(minX, subX);
+      maxX = std::max(maxX, subX + sub->w);
+    }
     MathBox* out = mkBox(MathKind::HBox);
     out->cls = out->firstCls = out->lastCls = base->cls;
-    out->w = w;
+    out->w = maxX - minX;
     out->asc = base->asc;
     out->desc = base->desc;
-    Su cx = w / 2;
-    out->kids.push_back({cx - base->w / 2, 0, base});
+    const Su shift = -minX;
+    out->kids.push_back({bLo + shift, 0, base});
     if (sup) {
       Su rise = constSu(C::UpperLimitGapMin, st) + sup->desc;
       Su rise2 = constSu(C::UpperLimitBaselineRiseMin, st);
       Su dy = base->asc + (rise > rise2 ? rise : rise2);
-      out->kids.push_back({cx + base->italic / 2 - sup->w / 2, dy, sup});
+      out->kids.push_back({supX + shift, dy, sup});
       out->asc = dy + sup->asc;
     }
     if (sub) {
       Su drop = constSu(C::LowerLimitGapMin, st) + sub->asc;
       Su drop2 = constSu(C::LowerLimitBaselineDropMin, st);
       Su dy = base->desc + (drop > drop2 ? drop : drop2);
-      out->kids.push_back({cx - base->italic / 2 - sub->w / 2, -dy, sub});
+      out->kids.push_back({subX + shift, -dy, sub});
       out->desc = dy + sub->desc;
     }
     return out;
@@ -917,8 +969,8 @@ struct Layouter {
     MathBox* out = mkBox(MathKind::HBox);
     out->cls = out->firstCls = out->lastCls = kOrd;
     Su x = 0;
-    if (degN && !degN->kids.empty()) {
-      MathBox* deg = layoutRun(degN, SS);  // degree in scriptscript
+    if (degN && !(degN->k == MNode::Run && degN->kids.empty())) {
+      MathBox* deg = layout(degN, SS);  // degree in scriptscript
       Su kb = constSu(C::RadicalKernBeforeDegree, st);
       Su ka = constSu(C::RadicalKernAfterDegree, st);  // typically negative
       Su raise = (Su)((i64)surdH *
@@ -947,7 +999,8 @@ struct Layouter {
   // accents: TopAccentAttachment alignment (T fragment/glyph.rs), cramped
   // base; the accent rides at max(0, base.asc − AccentBaseHeight).
   MathBox* layoutAccent(u32 accCp, MNode* baseN, u8 st) {
-    MathBox* base = layoutRun(baseN, (u8)(st | 1));
+    MathBox* base = layout(baseN, (u8)(st | 1));
+    if (!validMathScalar(accCp)) return base;
     // a single-glyph base carries its glyph's TopAccentAttachment (pack
     // passes a lone atom's on, plan P3-25)
     const Su baseAttach = base->topAccent;
@@ -1018,7 +1071,7 @@ struct Layouter {
   // here too (user-visible contract): a Rule box renders as a plain div —
   // identical in every browser, unlike accent glyph shaping.
   MathBox* layoutHRule(MNode* baseN, u8 st, bool over) {
-    MathBox* base = layoutRun(baseN, (u8)(st | 1));  // cramped
+    MathBox* base = layout(baseN, (u8)(st | 1));  // cramped
     Su gap = constSu(over ? C::OverbarVerticalGap : C::UnderbarVerticalGap, st);
     Su thick = constSu(over ? C::OverbarRuleThickness : C::UnderbarRuleThickness, st);
     Su extra = constSu(over ? C::OverbarExtraAscender : C::UnderbarExtraDescender, st);
@@ -1120,7 +1173,9 @@ struct Layouter {
       case Prim::Space: {
         const MNode* m = arg(0);
         if (m && m->k == MNode::Run && m->kids.size() == 1) m = m->kids[0];
-        const double mu = m && m->k == MNode::Num ? std::strtod(m->txt.c_str(), nullptr) : 0;
+        double mu = m && m->k == MNode::Num ? std::strtod(m->txt.c_str(), nullptr) : 0;
+        if (!std::isfinite(mu)) mu = 0;
+        mu = std::clamp(mu, -1000.0, 1000.0);
         MathBox* b = spacer(toSu(mu * F.upem / 18.0, st));
         b->cls = b->firstCls = b->lastCls = kOrd;
         return b;
@@ -1149,7 +1204,9 @@ struct Layouter {
       case Prim::Delim: {
         const MNode* m = arg(1);
         if (m && m->k == MNode::Run && m->kids.size() == 1) m = m->kids[0];
-        const double em = m && m->k == MNode::Num ? std::strtod(m->txt.c_str(), nullptr) : 0;
+        double em = m && m->k == MNode::Num ? std::strtod(m->txt.c_str(), nullptr) : 0;
+        if (!std::isfinite(em)) em = 0;
+        em = std::clamp(em, 0.0, 20.0);
         const MNode* d = arg(0);
         if (!d || d->k != MNode::Sym) {
           std::vector<MathBox*> none;
@@ -1185,16 +1242,91 @@ struct Layouter {
   }
 };
 
+struct ArenaResetGuard {
+  Arena& a;
+  explicit ArenaResetGuard(Arena& arena) : a(arena) {}
+  ~ArenaResetGuard() { a.reset(); }
+};
+
+Key128 fontChainKey(const MathScope* scope) {
+  if (scope && scope->env) return scope->env->fontChainHash();
+  Hasher h;
+  const Key128 k = embeddedMathFont().blobHash;
+  h.word(k.lo);
+  h.word(k.hi);
+  return h.done();
+}
+
+std::vector<CachedMathDiag> toCachedDiags(const DiagSink& sink) {
+  std::vector<CachedMathDiag> out;
+  out.reserve(sink.items.size());
+  for (const Diag& d : sink.items) out.push_back({d.sev, d.code, d.msg});
+  return out;
+}
+
+void appendDiags(const DiagSink& src, DiagSink& dst) {
+  dst.items.insert(dst.items.end(), src.items.begin(), src.items.end());
+}
+
 }  // namespace
 
 MathBox* layoutMathFormula(std::string_view src, bool display, double sizePx,
                            Arena& arena, Interner& strs, DiagSink& diags,
-                           Span span, const MeasureNeeds* text, bool parseDiags, const MathScope* scope) {
-  // errors are local (plan P1-24): an Error leaf lays out in place
-  MathIR ir = parseMath(src, arena, scope);
+                           Span span, const MeasureNeeds* text, bool parseDiags, const MathScope* scope,
+                           MathCacheCtx* cache) {
+  const bool canCache = cache != nullptr && !parseDiags;
+  const Key128 baseKey = canCache
+                             ? mathCacheBaseKey(display ? MathCacheMode::FormulaDisplay : MathCacheMode::FormulaInline,
+                                                src, sizePx, fontChainKey(scope),
+                                                scope && scope->env ? scope->env->declDigest(scope->epoch) : Key128{},
+                                                text && text->referenceInk, text == nullptr)
+                             : Key128{};
+  const StyleId textStyle = scope ? scope->style : 0;
+  const u64 metricGen = (text && text->metrics) ? text->metrics->metricGen() : 0;
+  const MathFont* const* chain =
+      (scope && scope->env && !scope->env->fonts.empty()) ? scope->env->fonts.data() : nullptr;
+  const size_t nChain = chain ? scope->env->fonts.size() : 0;
+  if (canCache) {
+    std::vector<CachedMathDiag> saved;
+    if (cache->doc) {
+      if (const MathBox* hit = cache->doc->findFormula(baseKey, display, textStyle, metricGen, saved)) {
+        replayMathDiags(saved, diags, span);
+        return const_cast<MathBox*>(hit);
+      }
+    }
+    if (cache->session) {
+      if (MathBox* hit = cache->session->findFormula(baseKey, chain, nChain, arena, strs, saved)) {
+        if (cache->doc) cache->doc->putFormula(baseKey, display, hit, false, textStyle, metricGen, saved);
+        replayMathDiags(saved, diags, span);
+        return hit;
+      }
+    }
+  }
+  Arena localIr;
+  Arena& irArena = (cache && cache->irScratch) ? *cache->irScratch : localIr;
+  ArenaResetGuard irReset(irArena);
+  MathIR ir = parseMath(src, irArena, scope);
   if (parseDiags) reportMathDiags(ir, src, span, diags);
-  Layouter L{arena, strs, diags, span, sizePx, text, scope ? scope->style : 0, scope ? scope->env : nullptr};
-  return L.layout(ir.root, display ? D : T);
+  const bool useBoxScratch = text != nullptr && text->missing != nullptr;
+  const size_t missingBefore = useBoxScratch ? text->missing->size() : 0;
+  Arena boxScratch;
+  Arena& layArena = useBoxScratch ? boxScratch : arena;
+  DiagSink localDiags;
+  localDiags.origin = diags.origin;
+  localDiags.pid = diags.pid;
+  const bool splitDiags = canCache || useBoxScratch;
+  DiagSink& activeDiags = splitDiags ? localDiags : diags;
+  Layouter L{layArena, strs, activeDiags, span, sizePx, text, textStyle, scope ? scope->env : nullptr};
+  MathBox* box = L.layout(ir.root, display ? D : T);
+  if (useBoxScratch && text->missing->size() > missingBefore) return arena.make<MathBox>();
+  if (splitDiags) appendDiags(localDiags, diags);
+  if (useBoxScratch) box = cloneMathBox(box, arena);
+  if (canCache) {
+    std::vector<CachedMathDiag> saved = toCachedDiags(localDiags);
+    if (cache->doc) cache->doc->putFormula(baseKey, display, box, L.usedTextMetrics, textStyle, metricGen, saved);
+    if (!L.usedTextMetrics && cache->session) cache->session->putFormula(baseKey, box, strs, chain, nChain, saved);
+  }
+  return box;
 }
 
 // (plan P3-25; design T8 Lazy MathLayout: one math-list → item conversion)
@@ -1207,37 +1339,81 @@ std::vector<MathSeg> layoutMathSegments(std::string_view src, bool display,
                                         double sizePx, Arena& arena,
                                         Interner& strs, DiagSink& diags,
                                         Span span, const MathBreaks& breaks, const MeasureNeeds* text,
-                                        bool parseDiags, const MathScope* scope) {
+                                        bool parseDiags, const MathScope* scope, MathCacheCtx* cache) {
   std::vector<MathSeg> out;
-  MathIR ir = parseMath(src, arena, scope);
+  const bool canCache = cache != nullptr && !parseDiags;
+  const Key128 baseKey = canCache
+                             ? mathCacheBaseKey(MathCacheMode::Segments, src, sizePx, fontChainKey(scope),
+                                                scope && scope->env ? scope->env->declDigest(scope->epoch) : Key128{},
+                                                text && text->referenceInk, text == nullptr, &breaks)
+                             : Key128{};
+  const StyleId textStyle = scope ? scope->style : 0;
+  const u64 metricGen = (text && text->metrics) ? text->metrics->metricGen() : 0;
+  const MathFont* const* chain =
+      (scope && scope->env && !scope->env->fonts.empty()) ? scope->env->fonts.data() : nullptr;
+  const size_t nChain = chain ? scope->env->fonts.size() : 0;
+  if (canCache) {
+    std::vector<CachedMathDiag> saved;
+    if (cache->doc && cache->doc->findSegments(baseKey, textStyle, metricGen, out, saved)) {
+      replayMathDiags(saved, diags, span);
+      return out;
+    }
+    if (cache->session && cache->session->findSegments(baseKey, chain, nChain, arena, strs, out, saved)) {
+      if (cache->doc) cache->doc->putSegments(baseKey, out, false, textStyle, metricGen, saved);
+      replayMathDiags(saved, diags, span);
+      return out;
+    }
+  }
+  Arena localIr;
+  Arena& irArena = (cache && cache->irScratch) ? *cache->irScratch : localIr;
+  ArenaResetGuard irReset(irArena);
+  MathIR ir = parseMath(src, irArena, scope);
   if (parseDiags) reportMathDiags(ir, src, span, diags);
-  Layouter L{arena, strs, diags, span, sizePx, text, scope ? scope->style : 0, scope ? scope->env : nullptr};
+  const bool useBoxScratch = text != nullptr && text->missing != nullptr;
+  const size_t missingBefore = useBoxScratch ? text->missing->size() : 0;
+  Arena boxScratch;
+  Arena& layArena = useBoxScratch ? boxScratch : arena;
+  DiagSink localDiags;
+  localDiags.origin = diags.origin;
+  localDiags.pid = diags.pid;
+  const bool splitDiags = canCache || useBoxScratch;
+  DiagSink& activeDiags = splitDiags ? localDiags : diags;
+  Layouter L{layArena, strs, activeDiags, span, sizePx, text, textStyle, scope ? scope->env : nullptr};
   const u8 st = display ? D : T;
   const std::vector<MNode*>& kids = ir.root->kids;
   if (display || kids.empty()) {
     out.push_back({L.layout(ir.root, st), 0, 0});
-    return out;
+  } else {
+    std::vector<MathBox*> boxes;
+    boxes.reserve(kids.size());
+    for (MNode* k : kids)
+      if (k->k != MNode::Align && k->k != MNode::Break) boxes.push_back(L.layout(k, st));
+    L.demote(boxes, /*startEdge=*/true, /*endEdge=*/true);
+    std::vector<size_t> cuts{0};
+    std::vector<float> pens{0};
+    for (size_t i = 0; i + 1 < boxes.size(); i++) {
+      const u8 l = boxes[i]->lastCls, r = boxes[i + 1]->firstCls;
+      const double a = l < 8 ? breaks.after[l] : -1, b = r < 8 ? breaks.before[r] : -1;
+      const double p = a >= 0 && b >= 0 ? std::min(a, b) : a >= 0 ? a : b;
+      if (p < 0) continue;
+      cuts.push_back(i + 1);
+      pens.push_back((float)p);
+    }
+    cuts.push_back(boxes.size());
+    for (size_t c = 0; c + 1 < cuts.size(); c++) {
+      MathBox* b = L.pack(boxes, cuts[c], cuts[c + 1], st);
+      const Su glue = c ? L.pairGlue(boxes[cuts[c] - 1]->lastCls, boxes[cuts[c]]->firstCls, st) : 0;
+      out.push_back({b, glue, pens[c]});
+    }
   }
-  std::vector<MathBox*> boxes;
-  boxes.reserve(kids.size());
-  for (MNode* k : kids)
-    if (k->k != MNode::Align && k->k != MNode::Break) boxes.push_back(L.layout(k, st));
-  L.demote(boxes, /*startEdge=*/true, /*endEdge=*/true);
-  std::vector<size_t> cuts{0};
-  std::vector<float> pens{0};
-  for (size_t i = 0; i + 1 < boxes.size(); i++) {
-    const u8 l = boxes[i]->lastCls, r = boxes[i + 1]->firstCls;
-    const double a = l < 8 ? breaks.after[l] : -1, b = r < 8 ? breaks.before[r] : -1;
-    const double p = a >= 0 && b >= 0 ? std::min(a, b) : a >= 0 ? a : b;
-    if (p < 0) continue;
-    cuts.push_back(i + 1);
-    pens.push_back((float)p);
-  }
-  cuts.push_back(boxes.size());
-  for (size_t c = 0; c + 1 < cuts.size(); c++) {
-    MathBox* b = L.pack(boxes, cuts[c], cuts[c + 1], st);
-    const Su glue = c ? L.pairGlue(boxes[cuts[c] - 1]->lastCls, boxes[cuts[c]]->firstCls, st) : 0;
-    out.push_back({b, glue, pens[c]});
+  if (useBoxScratch && text->missing->size() > missingBefore) return {};
+  if (splitDiags) appendDiags(localDiags, diags);
+  if (useBoxScratch)
+    for (MathSeg& s : out) s.box = cloneMathBox(s.box, arena);
+  if (canCache) {
+    std::vector<CachedMathDiag> saved = toCachedDiags(localDiags);
+    if (cache->doc) cache->doc->putSegments(baseKey, out, L.usedTextMetrics, textStyle, metricGen, saved);
+    if (!L.usedTextMetrics && cache->session) cache->session->putSegments(baseKey, out, strs, chain, nChain, saved);
   }
   return out;
 }
@@ -1249,11 +1425,47 @@ bool MathRows::aligned() const { return rows.size() > 1 || (rows.size() == 1 && 
 // the Ord glue its first atom takes; a formula without row breaks or `&` is
 // one cell, laid out exactly as layoutMathFormula would
 MathRows layoutMathRows(std::string_view src, double sizePx, Arena& arena, Interner& strs, DiagSink& diags,
-                        Span span, const MeasureNeeds* text, bool parseDiags, const MathScope* scope) {
+                        Span span, const MeasureNeeds* text, bool parseDiags, const MathScope* scope,
+                        MathCacheCtx* cache) {
   MathRows out;
-  MathIR ir = parseMath(src, arena, scope);
+  const bool canCache = cache != nullptr && !parseDiags;
+  const Key128 baseKey = canCache
+                             ? mathCacheBaseKey(MathCacheMode::Rows, src, sizePx, fontChainKey(scope),
+                                                scope && scope->env ? scope->env->declDigest(scope->epoch) : Key128{},
+                                                text && text->referenceInk, text == nullptr)
+                             : Key128{};
+  const StyleId textStyle = scope ? scope->style : 0;
+  const u64 metricGen = (text && text->metrics) ? text->metrics->metricGen() : 0;
+  const MathFont* const* chain =
+      (scope && scope->env && !scope->env->fonts.empty()) ? scope->env->fonts.data() : nullptr;
+  const size_t nChain = chain ? scope->env->fonts.size() : 0;
+  if (canCache) {
+    std::vector<CachedMathDiag> saved;
+    if (cache->doc && cache->doc->findRows(baseKey, textStyle, metricGen, out, saved)) {
+      replayMathDiags(saved, diags, span);
+      return out;
+    }
+    if (cache->session && cache->session->findRows(baseKey, chain, nChain, arena, strs, out, saved)) {
+      if (cache->doc) cache->doc->putRows(baseKey, out, false, textStyle, metricGen, saved);
+      replayMathDiags(saved, diags, span);
+      return out;
+    }
+  }
+  Arena localIr;
+  Arena& irArena = (cache && cache->irScratch) ? *cache->irScratch : localIr;
+  ArenaResetGuard irReset(irArena);
+  MathIR ir = parseMath(src, irArena, scope);
   if (parseDiags) reportMathDiags(ir, src, span, diags);
-  Layouter L{arena, strs, diags, span, sizePx, text, scope ? scope->style : 0, scope ? scope->env : nullptr};
+  const bool useBoxScratch = text != nullptr && text->missing != nullptr;
+  const size_t missingBefore = useBoxScratch ? text->missing->size() : 0;
+  Arena boxScratch;
+  Arena& layArena = useBoxScratch ? boxScratch : arena;
+  DiagSink localDiags;
+  localDiags.origin = diags.origin;
+  localDiags.pid = diags.pid;
+  const bool splitDiags = canCache || useBoxScratch;
+  DiagSink& activeDiags = splitDiags ? localDiags : diags;
+  Layouter L{layArena, strs, activeDiags, span, sizePx, text, textStyle, scope ? scope->env : nullptr};
   const u8 st = D;
   out.em = L.toSu(L.F.upem, st);
   const std::vector<MNode*>& kids = ir.root->kids;
@@ -1263,13 +1475,23 @@ MathRows layoutMathRows(std::string_view src, double sizePx, Arena& arena, Inter
     const bool end = i == kids.size();
     if (!end && kids[i]->k != MNode::Align && kids[i]->k != MNode::Break) continue;
     const bool odd = row->size() % 2 == 1;
-    MathBox* b = L.layoutSlice(kids, a, i, st, true, true);
+    MathBox* b = L.layoutSlice(kids, a, i, st, /*startEdge=*/!odd, true);
     row->push_back({b, odd && !b->kids.empty() ? L.pairGlue(kOrd, b->firstCls, st) : 0});
     a = i + 1;
     if (!end && kids[i]->k == MNode::Break) row = &out.rows.emplace_back();
   }
   // a last row with nothing in it (a final `\`) is no row
   if (out.rows.size() > 1 && out.rows.back().size() == 1 && out.rows.back()[0].box->kids.empty()) out.rows.pop_back();
+  if (useBoxScratch && text->missing->size() > missingBefore) return {};
+  if (splitDiags) appendDiags(localDiags, diags);
+  if (useBoxScratch)
+    for (auto& r : out.rows)
+      for (MathCell& c : r) c.box = cloneMathBox(c.box, arena);
+  if (canCache) {
+    std::vector<CachedMathDiag> saved = toCachedDiags(localDiags);
+    if (cache->doc) cache->doc->putRows(baseKey, out, L.usedTextMetrics, textStyle, metricGen, saved);
+    if (!L.usedTextMetrics && cache->session) cache->session->putRows(baseKey, out, strs, chain, nChain, saved);
+  }
   return out;
 }
 

@@ -87,6 +87,9 @@ struct Fragment {
   u16 mathRow = 0;                   // (plan P3-29) Math: which row of its formula
   StrRef marker = 0;                 // a list marker / line number in the gutter
   StyleId markerStyle = 0;
+  StrRef marker2 = 0;                // list marker kept beside CodeRow line numbers
+  StyleId marker2Style = 0;
+  double marker2GapPx = 0;           // extra gap pushing marker2 left of line number
   // (plan P3-16; design T7 Placement) what the marker is, and where it
   // stands: a transitional encoding — its end edge at the line's start (CSS
   // right:100%, unmeasured; P3-26 measures it)

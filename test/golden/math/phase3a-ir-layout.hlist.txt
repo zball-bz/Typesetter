@@ -1,0 +1,155 @@
+top pid=0 units=1
+ unit text indent=0su
+  ju=257su
+  box Alpha "Styled" w=3073su r0 @[132,138)
+  glue word w=257su x=1 st=257su kern="d p" src r0 @[138,139)
+  box Alpha "prim" w=2049su r0 @[139,143)
+  disc pen=0.7 w=0su pre="-" 513su kern="mi" r0 @[143,143)
+  box Alpha "i" w=513su r0 @[143,144)
+  disc pen=0.7 w=0su pre="-" 513su kern="it" r0 @[144,144)
+  box Alpha "tives:" w=3073su r0 @[144,150)
+  glue word w=257su x=1 st=257su src r0 @[150,150)
+  box object o0 math part=0 asc=503su desc=217su "bold(underline(x))" w=563su r1 @[151,171)
+  box Infix "," w=513su r2 @[171,172)
+  glue word w=257su x=1 st=257su src r2 @[172,172)
+  box object o1 math part=0 asc=708su desc=238su "bold(overline(y))" w=686su r3 @[173,192)
+  box Infix "," w=513su r4 @[192,193)
+  glue word w=257su x=1 st=257su src r4 @[193,193)
+  box object o2 math part=0 asc=477su desc=12su "bold(quad()) a" w=1648su r5 @[194,210)
+  box Infix "," w=513su r6 @[210,211)
+  glue word w=257su x=1 st=257su src r6 @[211,211)
+  box object o3 math part=0 asc=700su desc=10su "bold(thin()) b" w=773su r7 @[212,228)
+  box Infix "," w=513su r8 @[228,229)
+  glue word w=257su x=1 st=257su src r8 @[229,229)
+  box object o4 math part=0 asc=760su desc=363su "bold(inline(frac(a, b)))" w=686su r9 @[230,256)
+  box Infix "," w=513su r10 @[256,257)
+  glue word w=257su x=1 st=257su src r10 @[257,257)
+  box object o5 math part=0 asc=600su desc=76su "bold(smash(x^2)) + 1" w=2009su r11 @[258,280)
+  pen 0.95 r12
+  glue objspace w=228su x=0 r12 @[258,280)
+  box object o5 math part=1 asc=727su desc=7su w=511su r13 @[258,280)
+  box Infix "," w=513su r14 @[280,281)
+  glue word w=257su x=1 st=257su src r14 @[281,281)
+  box object o6 math part=0 asc=600su desc=76su "bold(hphantom(x y)) + z" w=2250su r15 @[282,307)
+  pen 0.95 r16
+  glue objspace w=228su x=0 r16 @[282,307)
+  box object o6 math part=1 asc=473su desc=28su w=481su r17 @[282,307)
+  box Infix "," w=513su r18 @[307,308)
+  glue word w=257su x=1 st=257su src r18 @[308,308)
+  box object o7 math part=0 asc=1178su desc=666su "bold(Big(|)) x big()) + 1" w=2300su r19 @[309,336)
+  pen 0.95 r20
+  glue objspace w=228su x=0 r20 @[309,336)
+  box object o7 math part=1 asc=727su desc=7su w=511su r21 @[309,336)
+  box Infix "." w=513su r22 @[336,337)
+  obj o0 math parts=1 edges=Alpha/Alpha src="bold(underline(x))" [w=563su asc=503su desc=217su]
+  obj o1 math parts=1 edges=Alpha/Alpha src="bold(overline(y))" [w=686su asc=708su desc=238su]
+  obj o2 math parts=1 edges=Alpha/Alpha src="bold(quad()) a" [w=1648su asc=477su desc=12su]
+  obj o3 math parts=1 edges=Alpha/Alpha src="bold(thin()) b" [w=773su asc=700su desc=10su]
+  obj o4 math parts=1 edges=Alpha/Alpha src="bold(inline(frac(a, b)))" [w=686su asc=760su desc=363su]
+  obj o5 math parts=2 edges=Alpha/Alpha src="bold(smash(x^2)) + 1" [w=2009su asc=600su desc=76su] [w=511su asc=727su desc=7su glue=228su]
+  obj o6 math parts=2 edges=Alpha/Alpha src="bold(hphantom(x y)) + z" [w=2250su asc=600su desc=76su] [w=481su asc=473su desc=28su glue=228su]
+  obj o7 math parts=2 edges=Alpha/Alpha src="bold(Big(|)) x big()) + 1" [w=2300su asc=1178su desc=666su] [w=511su asc=727su desc=7su glue=228su]
+  run r0 plain
+  run r1 object
+  run r2 plain
+  run r3 object
+  run r4 plain
+  run r5 object
+  run r6 plain
+  run r7 object
+  run r8 plain
+  run r9 object
+  run r10 plain
+  run r11 object
+  run r12 plain
+  run r13 object
+  run r14 plain
+  run r15 object
+  run r16 plain
+  run r17 object
+  run r18 plain
+  run r19 object
+  run r20 plain
+  run r21 object
+  run r22 plain
+top pid=1 units=1
+ unit math indent=0su w=8927su asc=1485su desc=973su centered
+top pid=2 units=1
+ unit text indent=0su
+  ju=257su
+  box Alpha "Emp" w=1537su r0 @[394,397)
+  disc pen=0.7 w=0su pre="-" 513su kern="pt" r0 @[397,397)
+  box Alpha "ty" w=1025su r0 @[397,399)
+  glue word w=257su x=1 st=257su kern="y c" src r0 @[399,400)
+  box Alpha "calls" w=2561su r0 @[400,405)
+  glue word w=257su x=1 st=257su kern="s a" src r0 @[405,406)
+  box Alpha "and" w=1537su r0 @[406,409)
+  glue word w=257su x=1 st=257su kern="d a" src r0 @[409,410)
+  box Alpha "al" w=1025su r0 @[410,412)
+  disc pen=0.7 w=0su pre="-" 513su kern="lw" r0 @[412,412)
+  box Alpha "ways-" w=2561su r0 @[412,417)
+  disc pen=0.7 w=0su pre=none kern="-l" r0 @[417,417)
+  box Alpha "lim" w=1537su r0 @[417,420)
+  disc pen=0.7 w=0su pre="-" 513su kern="mi" r0 @[420,420)
+  box Alpha "its" w=1537su r0 @[420,423)
+  glue word w=257su x=1 st=257su kern="s i" src r0 @[423,424)
+  box Alpha "in" w=1025su r0 @[424,426)
+  disc pen=0.7 w=0su pre="-" 513su kern="nl" r0 @[426,426)
+  box Alpha "line:" w=2561su r0 @[426,431)
+  glue word w=257su x=1 st=257su src r0 @[431,431)
+  box object o0 math part=0 asc=600su desc=76su "thin() med() thick() quad() wide() + esssup_(x in X) f(x)" w=4756su r1 @[432,491)
+  pen 0.95 r2
+  glue objspace w=228su x=0 r2 @[432,491)
+  box object o0 math part=1 asc=721su desc=847su w=4883su r3 @[432,491)
+  box Infix "." w=513su r4 @[491,492)
+  obj o0 math parts=2 edges=Alpha/Alpha src="thin() med() thick() quad() wide() + esssup_(x in X) f(x)" [w=4756su asc=600su desc=76su] [w=4883su asc=721su desc=847su glue=228su]
+  run r0 plain
+  run r1 object
+  run r2 plain
+  run r3 object
+  run r4 plain
+top pid=3 units=1
+ unit text indent=0su
+  ju=257su
+  box Alpha "Deep-" w=2561su r0 @[494,499)
+  disc pen=0.7 w=0su pre=none kern="-c" r0 @[499,499)
+  box Alpha "cloned" w=3073su r0 @[499,505)
+  glue word w=257su x=1 st=257su kern="d t" src r0 @[505,506)
+  box Alpha "tem" w=1537su r0 @[506,509)
+  disc pen=0.7 w=0su pre="-" 513su kern="mp" r0 @[509,509)
+  box Alpha "plate" w=2561su r0 @[509,514)
+  glue word w=257su x=1 st=257su kern="e a" src r0 @[514,515)
+  box Alpha "ar" w=1025su r0 @[515,517)
+  disc pen=0.7 w=0su pre="-" 513su kern="rg" r0 @[517,517)
+  box Alpha "gu" w=1025su r0 @[517,519)
+  disc pen=0.7 w=0su pre="-" 513su kern="um" r0 @[519,519)
+  box Alpha "ments" w=2561su r0 @[519,524)
+  glue word w=257su x=1 st=257su kern="s a" src r0 @[524,525)
+  box Alpha "and" w=1537su r0 @[525,528)
+  glue word w=257su x=1 st=257su kern="d m" src r0 @[528,529)
+  box Alpha "mid" w=1537su r0 @[529,532)
+  disc pen=0.7 w=0su pre="-" 513su kern="dd" r0 @[532,532)
+  box Alpha "dle" w=1537su r0 @[532,535)
+  glue word w=257su x=1 st=257su kern="e f" src r0 @[535,536)
+  box Alpha "fence:" w=3073su r0 @[536,542)
+  glue word w=257su x=1 st=257su src r0 @[542,542)
+  box object o0 math part=0 asc=722su desc=76su "mix(a + b)" w=6282su r1 @[543,555)
+  pen 0 r1
+  glue word w=257su x=1 st=257su src r2 @[556,556)
+  box Alpha "and" w=1537su r2 @[556,559)
+  glue word w=257su x=1 st=257su src r2 @[559,559)
+  box object o1 math part=0 asc=721su desc=209su "symlr(A | B)" w=2839su r3 @[560,574)
+  box Infix "." w=513su r4 @[574,575)
+  obj o0 math parts=1 edges=Alpha/Alpha src="mix(a + b)" [w=6282su asc=722su desc=76su]
+  obj o1 math parts=1 edges=Alpha/Alpha src="symlr(A | B)" [w=2839su asc=721su desc=209su]
+  run r0 plain
+  run r1 object
+  run r2 plain
+  run r3 object
+  run r4 plain
+top pid=4 units=1
+ unit math indent=0su w=6916su asc=1637su desc=1126su centered
+top pid=5 units=1
+ unit math indent=0su w=6916su asc=700su desc=76su centered
+top pid=6 units=1
+ unit math indent=0su w=13092su asc=1865su desc=1309su centered

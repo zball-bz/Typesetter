@@ -1,0 +1,6 @@
+// 'zh-Hant' (Spec 04 §2.1): Traditional Chinese horizontal punctuation blanks.
+// Stops, commas, colons, exclamation/question marks sit centered (0.25em each side)
+// rather than left-aligned like zh-Hans (0/0.5em).
+BLANK(OpenW AmbOpenQuote, 0.5, 0)
+BLANK(CloseW AmbCloseQuote, 0, 0.5)
+BLANK(FullStopW CommaW ColonW ExclW MiddleDotW, 0.25, 0.25)

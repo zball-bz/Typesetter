@@ -70,11 +70,12 @@ function ucdColumn(file) {
 }
 function expand(path, seen = new Set()) {
   if (seen.has(path)) throw new Error(`${path}: INCLUDE cycle`);
-  seen.add(path);
+  const nextSeen = new Set(seen);
+  nextSeen.add(path);
   const out = [];
   for (const line of strip(readFileSync(path, 'utf8'))) {
     const m = /^INCLUDE\((.+)\)$/.exec(line);
-    if (m) out.push(...expand(join(dirname(path), m[1].trim()), seen));
+    if (m) out.push(...expand(join(dirname(path), m[1].trim()), nextSeen));
     else out.push(line);
   }
   return out;
@@ -106,6 +107,15 @@ export function buildRules(defPath = join(root, 'engine/rules/locale/default.def
     }
   };
   byLb(rowsOf(lines, 'LB'), true);
+  const emojiPresRows = rowsOf(lines, 'EMOJI_PRES');
+  if (emojiPresRows.length) {
+    const emojiPres = ucdProperty('emoji-data.txt', (v) => (v === 'Emoji_Presentation' ? 1 : undefined), 0);
+    for (const name of emojiPresRows) {
+      const c = ccIndex(name.trim());
+      for (let cp = 0; cp < MAX; cp++) if (emojiPres[cp]) cc[cp] = c;
+      for (let cp = 0x1F1E6; cp <= 0x1F1FF; cp++) cc[cp] = c;
+    }
+  }
   const wide = new Uint8Array(MAX);
   for (const spec of rowsOf(lines, 'WIDE'))
     for (const r of spec.split(/\s+/)) {
@@ -163,11 +173,25 @@ export function buildRules(defPath = join(root, 'engine/rules/locale/default.def
   }
   const consts = rowsOf(lines, 'CONST').map((r) => r.split(',').map((x) => x.trim()));
   // (plan P4-04) blanks per class, defined advances
-  const blanks = classes.map(() => [0, 0]);
-  for (const row of rowsOf(lines, 'BLANK')) {
-    const [members, l, r] = split(row);
-    for (const n of members.split(/\s+/)) blanks[ccIndex(n)] = [Number(l), Number(r)];
-  }
+  const parseBlanks = (lineList, base) => {
+    const out = base ? base.map(([l, r]) => [l, r]) : classes.map(() => [0, 0]);
+    for (const row of rowsOf(lineList, 'BLANK')) {
+      const [members, l, r] = split(row);
+      for (const n of members.split(/\s+/)) out[ccIndex(n)] = [Number(l), Number(r)];
+    }
+    return out;
+  };
+  const blanks = parseBlanks(lines, null);
+  const localePacks = [
+    ['ZhHans', null],
+    ['ZhHant', 'zh-Hant.def'],
+    ['Ja', 'ja.def'],
+    ['Ko', 'ko.def'],
+  ].map(([id, file]) => {
+    if (!file) return [id, blanks];
+    const p = join(dirname(defPath), file);
+    return [id, existsSync(p) ? parseBlanks(expand(p), blanks) : blanks];
+  });
   const advances = rowsOf(lines, 'ADVANCE').map((row) => {
     const [cps, em] = split(row);
     const seq = cps.split(/\s+/).map((h) => parseInt(h, 16));
@@ -193,34 +217,50 @@ export function buildRules(defPath = join(root, 'engine/rules/locale/default.def
     const c = cc[cp];
     const w = columns.wide[c], o = col('open', c, false), cl = col('close', c, false);
     const punct = col('punct', c, o || cl);
-    // (a class the shaper reads by name: an ambiguous mark, a space, a break control)
-    const named = /^(Amb|Space$|NbSpace$|NbRigid$|ZwSpace$|WordJoiner$|SoftHyphen$|NewLine$)/.test(classes[c]) ? classes[c] : '';
+    // (a class the shaper reads by name: an ambiguous mark, a space, a break control, emoji)
+    const named = /^(Amb|Space$|NbSpace$|NbRigid$|ZwSpace$|WordJoiner$|SoftHyphen$|NewLine$|BidiControl$|Emoji$)/.test(classes[c]) ? classes[c] : '';
     return [w && 'wide', punct && 'punct', o && 'open', cl && 'close', col('nostart', c, cl) && 'nostart',
       col('autospace', c, w && !punct) && 'autospace', col('ambwide', c, w) && 'ambwide', col('joins', c, false) && 'joins',
       kern[cp] && 'kern', blanks[c].some((x) => x) && `blank${blanks[c][0]}/${blanks[c][1]}`, named]
       .filter(Boolean).join('+') || '-';
   };
-  return { version, classes, cc, kern, columns, consts, blanks, advances, emergency, behaviour };
+  return { version, classes, cc, kern, columns, consts, blanks, localePacks, advances, emergency, behaviour };
 }
 
 // (plan P4-06) UnicodeData.txt: the letters (General_Category L*) as the
-// edges of their ranges, and the simple lowercase mappings (field 13)
+// edges of their ranges, simple lowercase mappings (field 13), canonical
+// combining classes (field 3), and NFC canonical composition pairs (field 5)
 function unicodeData() {
   const letter = new Uint8Array(MAX);
+  const ccc = new Uint8Array(MAX);
   const lower = [];
+  const candidates = [];
   let first = -1;
   for (const line of readFileSync(join(ucdDir, 'UnicodeData.txt'), 'utf8').split('\n')) {
     if (!line) continue;
     const f = line.split(';');
     const cp = parseInt(f[0], 16);
     const isL = f[2][0] === 'L';
+    const cv = parseInt(f[3], 10) || 0;
     if (f[1].endsWith(', First>')) {
       first = cp;
       continue;
     }
-    for (let c = f[1].endsWith(', Last>') ? first : cp; c <= cp; c++) letter[c] = isL ? 1 : 0;
+    for (let c = f[1].endsWith(', Last>') ? first : cp; c <= cp; c++) {
+      letter[c] = isL ? 1 : 0;
+      if (cv) ccc[c] = cv;
+    }
     if (f[13]) lower.push([cp, parseInt(f[13], 16)]);
+    if (f[5] && !f[5].startsWith('<')) {
+      const parts = f[5].trim().split(/\s+/).map((h) => parseInt(h, 16));
+      if (parts.length === 2) candidates.push([parts[0], parts[1], cp]);
+    }
   }
+  const nfcPairs = candidates
+    .filter(([a, b, out]) => ccc[a] === 0 && String.fromCodePoint(a, b).normalize('NFC') === String.fromCodePoint(out))
+    .sort((x, y) => (x[0] !== y[0] ? x[0] - y[0] : x[1] - y[1]));
+  const cccList = [];
+  for (let cp = 0; cp < MAX; cp++) if (ccc[cp]) cccList.push([cp, ccc[cp]]);
   const edges = [];
   for (let cp = 0, in_ = 0; cp <= MAX; cp++) {
     const v = cp < MAX ? letter[cp] : 0;
@@ -229,7 +269,7 @@ function unicodeData() {
       in_ = v;
     }
   }
-  return { edges, lower };
+  return { edges, lower, nfcPairs, cccList };
 }
 
 function generate() {
@@ -254,7 +294,7 @@ function generate() {
     }
     index.push(blockIds.get(key));
   }
-  if (blocks.length > 256) throw new Error('the class table needs more than 256 blocks');
+  const indexType = blocks.length > 256 ? 'std::uint16_t' : 'std::uint8_t';
   const ucdRanges = [];
   for (let cp = 0; cp < MAX; cp++) {
     const v = gcb[cp] | (eaw[cp] << 4) | (ext[cp] << 7);
@@ -271,6 +311,7 @@ function generate() {
   const h = `// GENERATED by tools/ucdc.mjs from engine/rules (classes.def, locale/default.def) and the
 // pinned UCD ${UNICODE_VERSION} — do not edit. API: engine/src/shape/textrules.h.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 namespace tsr {
@@ -291,7 +332,7 @@ enum class EAW : std::uint8_t { ${EAW.join(', ')} };
 
 // (plan P4-05) class << 1 | kern-eligible, two levels: kCCIndex[cp >> 7]
 // names the block of 128 that holds cp
-constexpr std::uint8_t kCCIndex[${index.length}] = {
+constexpr ${indexType} kCCIndex[${index.length}] = {
 ${wrap(index, 32)}
 };
 constexpr std::uint8_t kCCBlocks[${blocks.length}][128] = {
@@ -306,9 +347,13 @@ ${wrap(ucdRanges.map(([a, v]) => `{${hex(a)}, ${v}}`), 6)}
 // the rules' constants (em; a count where its name says so)
 ${R.consts.map(([n, v]) => `constexpr double kRule_${n} = ${v};`).join('\n')}
 
-// (plan P4-04) each class's punctuation blanks (em): leading, trailing
+// (plan P4-04; Spec 04 §2.1) regional punctuation blanks (em): leading, trailing
 struct Blank { float l, r; };
-constexpr Blank kBlanks[] = {${R.blanks.map(([l, r]) => `{${l}, ${r}}`).join(', ')}};
+enum class PunctLocale : std::uint8_t { ${R.localePacks.map(([id]) => id).join(', ')}, N };
+constexpr Blank kLocaleBlanks[(std::size_t)PunctLocale::N][(std::size_t)CC::N] = {
+${R.localePacks.map(([, b]) => '    {' + b.map(([l, r]) => `{${l}, ${r}}`).join(', ') + '},').join('\n')}
+};
+inline constexpr const Blank (&kBlanks)[(std::size_t)CC::N] = kLocaleBlanks[0];
 // (plan P4-04) defined advances: a sequence set at a defined width (em),
 // longest first
 struct DefinedAdvance { std::uint32_t seq[3]; std::uint8_t len; float em; };
@@ -331,6 +376,15 @@ ${wrap(U.edges.map(hex), 10)}
 struct CaseMap { std::uint32_t from, to; };
 constexpr CaseMap kLower[] = {
 ${wrap(U.lower.map(([a, b]) => `{${hex(a)}, ${hex(b)}}`), 6)}
+};
+// UAX #15 canonical combining classes (> 0) and NFC composition pairs
+struct CccEntry { std::uint32_t cp; std::uint8_t ccc; };
+constexpr CccEntry kCcc[] = {
+${wrap(U.cccList.map(([cp, c]) => `{${hex(cp)}, ${c}}`), 8)}
+};
+struct NfcPair { std::uint32_t a, b, out; };
+constexpr NfcPair kNfcPairs[] = {
+${wrap(U.nfcPairs.map(([a, b, out]) => `{${hex(a)}, ${hex(b)}, ${hex(out)}}`), 4)}
 };
 
 }  // namespace tsr

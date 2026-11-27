@@ -22,6 +22,7 @@ top pid=0 units=1
   pen INF r3
   glue inter w=0su x=0.6 st=154su r3 @[24,27)
   box ColonW "：" w=513su blank=R r4 @[27,30)
+  pen 0 r4
   box OpenW "（" w=513su blank=L r5 @[30,33)
   box Ideo "括" w=1025su wt=0.6 r6 @[33,36)
   glue inter w=0su x=0.6 st=154su r6 @[33,36)
@@ -64,6 +65,7 @@ top pid=0 units=1
   pen INF r12
   glue inter w=0su x=0.6 st=154su r12 @[84,87)
   box ColonW "：" w=513su blank=R r13 @[87,90)
+  pen 0 r13
   box OpenW "《" w=513su blank=L r14 @[90,93)
   box Ideo "书" w=1025su wt=0.6 r15 @[93,96)
   glue inter w=0su x=0.6 st=154su r15 @[93,96)

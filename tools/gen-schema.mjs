@@ -436,7 +436,14 @@ ph += `}\n// the style keys by name (plan P3-01: rules in JSON read them as\n// 
 // the typeset serializer's run attributes and declarations
 let css = `// ${HDR}\n// A typeset run's attributes and style declarations (schema "props"; plan\n// P1-02). Values were validated at decode; text values are attribute-escaped.\n#pragma once\n#include <cstdio>\n#include <cstring>\n\n#include "../model/style.h"\n#include "html_writer.h"\n\nnamespace tsr {\n\n` +
   `inline void runCss(Tag& t, const Styling& st, double basePx, const Interner& strs) {\n`;
-for (const [, r] of props) if (r.html) css += `  if (st.${r.field}) t.attr("${r.html}", strs.get(st.${r.field}));\n`;
+for (const [, r] of props) if (r.html) {
+  if (r.type === 'enum') {
+    css += `  if (st.${r.field}) {\n    static const char* const kH[] = {${r.values.map((v) => JSON.stringify(v)).join(', ')}};\n` +
+      `    if (st.${r.field} <= ${r.values.length}) t.attrSafe("${r.html}", kH[st.${r.field} - 1]);\n  }\n`;
+  } else {
+    css += `  if (st.${r.field}) t.attr("${r.html}", strs.get(st.${r.field}));\n`;
+  }
+}
 for (const [, r] of props.filter(([, r]) => r.css).sort((a, b) => a[1].cssOrder - b[1].cssOrder)) {
   if (r.cssValue === 'emPx') {
     const conds = props.filter(([, x]) => isFloat(x))

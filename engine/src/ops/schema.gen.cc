@@ -3,9 +3,14 @@
 
 namespace tsr {
 namespace {
+const char* const kM_doc_dir[] = {"ltr", "rtl", "auto"};
+const AttrSpec kA_doc[] = {
+    {113, "dir", Dom::Enum, 0, 0, kM_doc_dir, nullptr, 3, false, false, 0, 17, 0, false}};
+const char* const kM_para_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_para_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_para[] = {
     {105, "cont", Dom::Bool, 0, 0, nullptr, nullptr, 0, false, false, 0, 14, 0, true},
+    {113, "dir", Dom::Enum, 0, 0, kM_para_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
@@ -15,10 +20,12 @@ const AttrSpec kA_para[] = {
     {35, "ext", Dom::Ext, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
     {55, "attach", Dom::Enum, 0, 0, kM_para_attach, nullptr, 3, false, false, 0, 11, 0, false}};
+const char* const kM_heading_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_heading_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_heading[] = {
     {1, "level", Dom::Int, 1, 6, nullptr, nullptr, 0, false, true, 1, 6, 0, false},
     {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 6, 0, false},
+    {113, "dir", Dom::Enum, 0, 0, kM_heading_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {32, "syn", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
@@ -27,11 +34,13 @@ const AttrSpec kA_heading[] = {
     {35, "ext", Dom::Ext, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
     {55, "attach", Dom::Enum, 0, 0, kM_heading_attach, nullptr, 3, false, false, 0, 11, 0, false}};
+const char* const kM_list_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_list_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_list[] = {
     {2, "ordered", Dom::Bool, 0, 0, nullptr, nullptr, 0, false, true, 0, 6, 0, false},
     {3, "start", Dom::Int, -1073741824, 1073741824, nullptr, nullptr, 0, false, true, 1, 6, 0, false},
     {41, "numbering", Dom::Str, 0, 0, nullptr, nullptr, 0, false, false, 0, 13, 0, false},
+    {113, "dir", Dom::Enum, 0, 0, kM_list_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
@@ -52,8 +61,10 @@ const AttrSpec kA_item[] = {
     {35, "ext", Dom::Ext, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
     {55, "attach", Dom::Enum, 0, 0, kM_item_attach, nullptr, 3, false, false, 0, 11, 0, false}};
+const char* const kM_quote_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_quote_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_quote[] = {
+    {113, "dir", Dom::Enum, 0, 0, kM_quote_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
@@ -95,12 +106,14 @@ const AttrSpec kA_rule[] = {
     {35, "ext", Dom::Ext, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
     {55, "attach", Dom::Enum, 0, 0, kM_rule_attach, nullptr, 3, false, false, 0, 11, 0, false}};
+const char* const kM_group_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_group_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_group[] = {
     {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 6, 0, false},
     {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 6, 0, false},
     {9, "name", Dom::Str, 0, 0, nullptr, nullptr, 0, false, false, 0, 6, 0, false},
     {75, "kind", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 13, 0, false},
+    {113, "dir", Dom::Enum, 0, 0, kM_group_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {32, "syn", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {33, "copy", Dom::Text, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 8, false},
@@ -109,6 +122,7 @@ const AttrSpec kA_group[] = {
     {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
     {55, "attach", Dom::Enum, 0, 0, kM_group_attach, nullptr, 3, false, false, 0, 11, 0, false}};
 const char* const kM_table_rules[] = {"grid", "booktabs", "none"};
+const char* const kM_table_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_table_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_table[] = {
     {7, "cols", Dom::Int, 1, 64, nullptr, nullptr, 0, false, false, 0, 6, 0, false},
@@ -117,6 +131,7 @@ const AttrSpec kA_table[] = {
     {95, "tracks", Dom::Text, 0, 0, nullptr, nullptr, 0, false, false, 0, 14, 14, false},
     {96, "rules", Dom::Enum, 0, 0, kM_table_rules, nullptr, 3, false, false, 0, 14, 0, false},
     {97, "header", Dom::Int, 0, 64, nullptr, nullptr, 0, false, false, 0, 14, 0, false},
+    {113, "dir", Dom::Enum, 0, 0, kM_table_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {32, "syn", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
@@ -238,6 +253,7 @@ const char* const kM_styled_textWrap[] = {"wrap", "nowrap"};
 const char* const kM_styled_autospace[] = {"none", "normal"};
 const char* const kM_styled_hyphens[] = {"none", "manual", "auto"};
 const char* const kM_styled_overflowWrap[] = {"normal", "separators", "anywhere"};
+const char* const kM_styled_dir[] = {"ltr", "rtl", "auto"};
 const char* const kM_styled_attach[] = {"prev", "next", "both"};
 const AttrSpec kA_styled[] = {
     {21, "font", Dom::Font, 0, 0, nullptr, nullptr, 0, false, false, 0, 6, 0, false},
@@ -292,6 +308,7 @@ const AttrSpec kA_styled[] = {
     {109, "autospace", Dom::Enum, 0, 0, kM_styled_autospace, nullptr, 2, false, false, 0, 16, 0, false},
     {110, "hyphens", Dom::Enum, 0, 0, kM_styled_hyphens, nullptr, 3, false, false, 0, 16, 0, false},
     {111, "overflowWrap", Dom::Enum, 0, 0, kM_styled_overflowWrap, nullptr, 3, false, false, 0, 16, 0, false},
+    {113, "dir", Dom::Enum, 0, 0, kM_styled_dir, nullptr, 3, false, false, 0, 17, 0, false},
     {103, "placeWidth", Dom::Text, 0, 0, nullptr, nullptr, 0, false, false, 0, 14, 3, false},
     {104, "placeGap", Dom::Text, 0, 0, nullptr, nullptr, 0, false, false, 0, 14, 12, false},
     {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
@@ -580,16 +597,16 @@ const std::uint16_t kS_term[] = {4};
 }  // namespace
 
 const KindInfo kKinds[KIND_COUNT] = {
-    {"doc", Level::Block, Body::Blocks, InlineShape::Unsupported, 6, nullptr, 0},
-    {"para", Level::Block, Body::Inline, InlineShape::Container, 6, kA_para, 10},
-    {"heading", Level::Block, Body::Inline, InlineShape::Unsupported, 6, kA_heading, 10},
-    {"list", Level::Block, Body::Items, InlineShape::Unsupported, 6, kA_list, 12},
+    {"doc", Level::Block, Body::Blocks, InlineShape::Unsupported, 6, kA_doc, 1},
+    {"para", Level::Block, Body::Inline, InlineShape::Container, 6, kA_para, 11},
+    {"heading", Level::Block, Body::Inline, InlineShape::Unsupported, 6, kA_heading, 11},
+    {"list", Level::Block, Body::Items, InlineShape::Unsupported, 6, kA_list, 13},
     {"item", Level::Block, Body::Blocks, InlineShape::Unsupported, 6, kA_item, 9},
-    {"quote", Level::Block, Body::Blocks, InlineShape::Unsupported, 6, kA_quote, 9},
+    {"quote", Level::Block, Body::Blocks, InlineShape::Unsupported, 6, kA_quote, 10},
     {"codeblock", Level::Block, Body::Code, InlineShape::Unsupported, 6, kA_codeblock, 19},
     {"rule", Level::Block, Body::None, InlineShape::Unsupported, 6, kA_rule, 9},
-    {"group", Level::Adaptive, Body::Position, InlineShape::Container, 6, kA_group, 11},
-    {"table", Level::Block, Body::Rows, InlineShape::Unsupported, 6, kA_table, 14},
+    {"group", Level::Adaptive, Body::Position, InlineShape::Container, 6, kA_group, 12},
+    {"table", Level::Block, Body::Rows, InlineShape::Unsupported, 6, kA_table, 15},
     {"trow", Level::Block, Body::Cells, InlineShape::Unsupported, 6, kA_trow, 9},
     {"tcell", Level::Block, Body::Blocks, InlineShape::Unsupported, 6, kA_tcell, 13},
     {"term", Level::Adaptive, Body::Inline, InlineShape::Unsupported, 6, kA_term, 10},
@@ -598,7 +615,7 @@ const KindInfo kKinds[KIND_COUNT] = {
     {"error", Level::Adaptive, Body::None, InlineShape::Error, 6, kA_error, 11},
     {"comment", Level::Trivia, Body::Text, InlineShape::Skip, 6, kA_comment, 9},
     {"text", Level::Inline, Body::None, InlineShape::Text, 6, nullptr, 0},
-    {"styled", Level::Transparent, Body::Position, InlineShape::Container, 6, kA_styled, 63},
+    {"styled", Level::Transparent, Body::Position, InlineShape::Container, 6, kA_styled, 64},
     {"link", Level::Inline, Body::Inline, InlineShape::Container, 6, kA_link, 12},
     {"code", Level::Inline, Body::Text, InlineShape::Code, 6, kA_code, 9},
     {"ref", Level::Inline, Body::None, InlineShape::Container, 6, kA_ref, 13},

@@ -1,0 +1,9 @@
+doc @[0,738)
+  code-block @[0,130) js="\n  $.math.op('esssup', {limits: 'always'})\n  $.math.fn('mix', ['x'], 'bold(#x) + #x')\n  $.math.fn('symlr', ['x'], 'floor(#x)')\n"
+  para @[132,337) lines=1
+  para @[339,392) lines=1
+  para @[394,492) lines=1
+  para @[494,575) lines=1
+  para @[577,613) lines=1
+  para @[615,645) lines=2
+  para @[647,737) lines=1

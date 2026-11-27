@@ -12,6 +12,10 @@ namespace tsr {
 
 inline void runCss(Tag& t, const Styling& st, double basePx, const Interner& strs) {
   if (st.lang) t.attr("lang", strs.get(st.lang));
+  if (st.dir) {
+    static const char* const kH[] = {"ltr", "rtl", "auto"};
+    if (st.dir <= 3) t.attrSafe("dir", kH[st.dir - 1]);
+  }
   if (st.sizeMul != 1.0f || st.sizePx > 0) t.px("font-size", emPx(basePx, st));
   if (st.fontFamily) t.declEsc("font-family", strs.get(st.fontFamily));
   if (st.color) t.declEsc("color", strs.get(st.color));

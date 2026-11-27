@@ -29,6 +29,7 @@ struct Styling {
   u8 autospace = 0;  // text.autospace
   u8 hyphens = 0;  // text.hyphens
   u8 overflowWrap = 0;  // text.overflowWrap
+  u8 dir = 0;  // text.dir
   StrRef classes = 0;  // text.classes
   u8 script = 0;  // engine.script
   bool operator==(const Styling& o) const {
@@ -50,6 +51,7 @@ struct Styling {
            autospace == o.autospace &&
            hyphens == o.hyphens &&
            overflowWrap == o.overflowWrap &&
+           dir == o.dir &&
            classes == o.classes &&
            script == o.script;
   }
@@ -79,6 +81,9 @@ constexpr u8 HYPHENS_AUTO = 3;
 constexpr u8 OVERFLOWWRAP_NORMAL = 1;
 constexpr u8 OVERFLOWWRAP_SEPARATORS = 2;
 constexpr u8 OVERFLOWWRAP_ANYWHERE = 3;
+constexpr u8 DIR_LTR = 1;
+constexpr u8 DIR_RTL = 2;
+constexpr u8 DIR_AUTO = 3;
 
 // a hash over the canonical bits of every field
 struct StylingHash {
@@ -111,6 +116,7 @@ struct StylingHash {
     mix((u64)s.autospace);
     mix((u64)s.hyphens);
     mix((u64)s.overflowWrap);
+    mix((u64)s.dir);
     mix((u64)s.classes);
     mix((u64)s.script);
     return (size_t)h;
@@ -208,6 +214,12 @@ inline void applyStyleArg(Styling& st, const ArgVal& a, Intern intern, View view
     if (v == "separators") st.overflowWrap = 2;
     if (v == "anywhere") st.overflowWrap = 3;
   }
+  if (a.key == ArgK::dir && a.tag == ArgTag::Str) {
+    const std::string_view v = view(a.ref);
+    if (v == "ltr") st.dir = 1;
+    if (v == "rtl") st.dir = 2;
+    if (v == "auto") st.dir = 3;
+  }
 }
 
 // the value part of the tree and block dumps, in row order (each dump keeps
@@ -241,6 +253,11 @@ inline void appendStyleFields(std::string& out, const Styling& s, const Interner
     static const char* const kV[] = {"full", "book", "none"};
     out += " punct=";
     out += kV[s.punct - 1];
+  }
+  if (s.dir) {
+    static const char* const kV[] = {"ltr", "rtl", "auto"};
+    out += " dir=";
+    out += kV[s.dir - 1];
   }
 }
 
@@ -628,6 +645,8 @@ inline constexpr StyleKeyRow kStyleKeys[] = {
     {"text.hyphens", ArgK::hyphens},
     {"overflowWrap", ArgK::overflowWrap},
     {"text.overflowWrap", ArgK::overflowWrap},
+    {"dir", ArgK::dir},
+    {"text.dir", ArgK::dir},
 };
 // whether an attribute patches a block property
 inline bool isNodeArg(ArgK k) {
@@ -639,6 +658,22 @@ inline bool isNodeArg(ArgK k) {
 // attrs) or the one it is declared an alias of (`aliasOf`: an image's side
 // is its place.float)
 inline bool propAlias(Kind k, ArgK a, ArgK& to) {
+  if (k == Kind::para && a == ArgK::dir) {
+    to = ArgK::dir;
+    return true;
+  }
+  if (k == Kind::heading && a == ArgK::dir) {
+    to = ArgK::dir;
+    return true;
+  }
+  if (k == Kind::list && a == ArgK::dir) {
+    to = ArgK::dir;
+    return true;
+  }
+  if (k == Kind::quote && a == ArgK::dir) {
+    to = ArgK::dir;
+    return true;
+  }
   if (k == Kind::codeblock && a == ArgK::snapKerning) {
     to = ArgK::snapKerning;
     return true;
@@ -657,6 +692,14 @@ inline bool propAlias(Kind k, ArgK a, ArgK& to) {
   }
   if (k == Kind::codeblock && a == ArgK::overlays) {
     to = ArgK::overlays;
+    return true;
+  }
+  if (k == Kind::group && a == ArgK::dir) {
+    to = ArgK::dir;
+    return true;
+  }
+  if (k == Kind::table && a == ArgK::dir) {
+    to = ArgK::dir;
     return true;
   }
   if (k == Kind::image && a == ArgK::side) {
@@ -716,6 +759,7 @@ enum class PropId : u8 {
   textAutospace,
   textHyphens,
   textOverflowWrap,
+  textDir,
   textClasses,
   engineScript,
   None
@@ -834,6 +878,7 @@ inline constexpr PropId kPropOfArg[] = {  // by ArgK id
     PropId::textHyphens,  // hyphens
     PropId::textOverflowWrap,  // overflowWrap
     PropId::None,  // epoch
+    PropId::textDir,  // dir
 };
 inline PropId propOf(ArgK k) { return (size_t)k < sizeof kPropOfArg / sizeof kPropOfArg[0] ? kPropOfArg[(size_t)k] : PropId::None; }
 
