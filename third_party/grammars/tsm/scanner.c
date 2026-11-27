@@ -163,9 +163,103 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool at_line_start, bool want_ma
         lexer->advance(lexer, false);
         continue;
       }
-      /* Stop before obvious block starters on continuation lines */
-      if (c == '=' || c == '>' || c == '`') return false;
       after_nl = false;
+      /* Mirror C++ linepass startsBlock: stop inline math before block starters on continuation lines. */
+      if (c == '>') {
+        lexer->advance(lexer, false);
+        if (lexer->eof(lexer) || is_blank(lexer->lookahead) || lexer->lookahead == '\n' || lexer->lookahead == '\r') {
+          return false;
+        }
+        prev = '>';
+        continue;
+      }
+      if (c == '=') {
+        unsigned eqs = 0;
+        while (!lexer->eof(lexer) && lexer->lookahead == '=') {
+          lexer->advance(lexer, false);
+          eqs++;
+        }
+        if (eqs >= 1 && eqs <= 6 && lexer->lookahead == ' ') return false;
+        prev = '=';
+        continue;
+      }
+      if (c == '`') {
+        unsigned ticks = 0;
+        while (!lexer->eof(lexer) && lexer->lookahead == '`') {
+          lexer->advance(lexer, false);
+          ticks++;
+        }
+        if (ticks >= 3) return false;
+        prev = '`';
+        continue;
+      }
+      if (c == '-') {
+        lexer->advance(lexer, false);
+        if (lexer->lookahead == ' ') return false;
+        if (lexer->lookahead == '-') {
+          lexer->advance(lexer, false);
+          if (lexer->lookahead == '-') return false;
+        }
+        prev = '-';
+        continue;
+      }
+      if (c == '+') {
+        lexer->advance(lexer, false);
+        if (lexer->lookahead == ' ') return false;
+        prev = '+';
+        continue;
+      }
+      if (c == '%') {
+        lexer->advance(lexer, false);
+        if (lexer->lookahead == '-') {
+          lexer->advance(lexer, false);
+          if (lexer->lookahead == '-') return false;
+          prev = '-';
+          continue;
+        }
+        prev = '%';
+        continue;
+      }
+      if (is_digit(c)) {
+        while (!lexer->eof(lexer) && is_digit(lexer->lookahead)) {
+          prev = lexer->lookahead;
+          lexer->advance(lexer, false);
+        }
+        if (lexer->lookahead == '.') {
+          lexer->advance(lexer, false);
+          if (lexer->lookahead == ' ') return false;
+          prev = '.';
+        }
+        continue;
+      }
+      if (c == '#') {
+        lexer->advance(lexer, false);
+        if (lexer->lookahead == '!' || lexer->lookahead == '{') return false;
+        /* Check #let, #export, or #<ident>! */
+        if ((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
+            (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') || lexer->lookahead == '_') {
+          char wbuf[8];
+          unsigned wlen = 0;
+          while (!lexer->eof(lexer) && (is_alnum(lexer->lookahead) || lexer->lookahead == '_')) {
+            if (wlen < 7) wbuf[wlen] = (char)lexer->lookahead;
+            wlen++;
+            prev = lexer->lookahead;
+            lexer->advance(lexer, false);
+          }
+          if (wlen == 3 && wbuf[0] == 'l' && wbuf[1] == 'e' && wbuf[2] == 't') return false;
+          if (wlen == 6 && wbuf[0] == 'e' && wbuf[1] == 'x' && wbuf[2] == 'p' &&
+              wbuf[3] == 'o' && wbuf[4] == 'r' && wbuf[5] == 't') return false;
+          if (lexer->lookahead == '!') {
+            lexer->advance(lexer, false);
+            while (!lexer->eof(lexer) && is_blank(lexer->lookahead)) lexer->advance(lexer, false);
+            if (lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r') return false;
+            prev = '!';
+          }
+          continue;
+        }
+        prev = '#';
+        continue;
+      }
     }
     if (c == '\\') {
       lexer->advance(lexer, false);

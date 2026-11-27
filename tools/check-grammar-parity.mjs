@@ -194,10 +194,47 @@ const CASES = [
     expectTm: (src) => !tmTest(tmMatchOf('markup.italic.tsm'), src),
   },
   {
-    name: 'multiline inline math (Here $a +\\nb$ end.)',
+    name: 'multiline inline math (Here $a +\\nb$ end.) in all 3 frontends',
     src: 'Here $a +\nb$ end.\n',
     expectEng: (t) => t.some((x) => x.tag === 'type' && x.s === 5 && x.e === 12),
     expectTs: (ns) => ns.some((x) => x.type === 'math_span' && x.s === 5 && x.e === 12),
+    expectTm: (src) => {
+      const rule = tmInline.find((p) => p.name === 'string.other.math.tsm' && p.begin && p.end);
+      if (!rule) return false;
+      const lines = src.split('\n');
+      const m0 = new RegExp(rule.begin).exec(lines[0]);
+      if (!m0 || m0[0] !== '$a +') return false;
+      const m1 = new RegExp(rule.end).exec(lines[1]);
+      return Boolean(m1 && m1[0] === 'b$');
+    },
+  },
+  {
+    name: 'multiline inline math allows >100 continuation in all 3 frontends',
+    src: 'Here $a +\n>100$ end.\n',
+    expectEng: (t) => t.some((x) => x.tag === 'type' && x.s === 5 && x.e === 15),
+    expectTs: (ns) => ns.some((x) => x.type === 'math_span' && x.s === 5 && x.e === 15),
+    expectTm: (src) => {
+      const rule = tmInline.find((p) => p.name === 'string.other.math.tsm' && p.begin && p.end);
+      const lines = src.split('\n');
+      const m0 = rule && new RegExp(rule.begin).exec(lines[0]);
+      const m1 = rule && new RegExp(rule.end).exec(lines[1]);
+      return Boolean(m0 && m1 && m1[0] === '>100$');
+    },
+  },
+  {
+    name: 'multiline inline math stops at list item (- item) and region (#!aside) in all 3 frontends',
+    src: 'Here $a +\n- item$\n\nHere $a +\n#!aside\n$\n',
+    expectEng: (t) => !t.some((x) => x.tag === 'type'),
+    expectTs: (ns) => !ns.some((x) => x.type === 'math_span'),
+    expectTm: () => {
+      const rule = tmInline.find((p) => p.name === 'string.other.math.tsm' && p.begin && p.end);
+      if (!rule) return false;
+      const endRe = new RegExp(rule.end);
+      // Both continuation lines must trigger the zero-width abort at column 0 before matching `$`
+      const mList = endRe.exec('- item$');
+      const mReg = endRe.exec('#!aside');
+      return Boolean(mList && mList.index === 0 && mList[0] === '' && mReg && mReg.index === 0 && mReg[0] === '');
+    },
   },
   {
     name: 'mid-line triple backticks (a ```not fence) do not open a fenced block',
@@ -219,8 +256,8 @@ const CASES = [
     },
   },
   {
-    name: 'invalid bracketed references (@[a\\u00A0b] and @[bad;id]) rejected in all 3 frontends',
-    src: 'Invalid @[a\u00A0b] and @[bad;id] stay prose, while @[a\\,b] works.\n',
+    name: 'invalid bracketed references (@[a\\u00A0b], @[a\\u0085b], @[a\\x7fb], @[bad;id], @[,a,,]) rejected in all 3 frontends',
+    src: 'Invalid @[a\u00A0b] @[a\u0085b] @[a\x7fb] @[bad;id] @[,a,,] stay prose, while @[a\\,b] works.\n',
     expectEng: (t) => t.filter((x) => x.tag === 'constant').length === 1,
     expectTs: (ns) => ns.filter((x) => x.type === 'reference').length === 1,
     expectTm: (src) => {

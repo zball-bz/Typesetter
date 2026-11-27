@@ -166,28 +166,32 @@ export function migrateSource(filePath, rawBuf, ast, { fixEmphasis = false } = {
           (k) => k.kind === 'call' && k.sugar === 'math' && k.display && isStandaloneLine(k.span[0], k.span[1])
         );
         if (!allStandaloneDisplay) {
-          // Group adjacent display-math rows separated only by blanks + a single newline so
-          // `Before $ a&=1 $\n$ b&=2 $ after.` preserves one aligned equations block!
-          const onlySingleBreakBetween = (aEnd, bStart) => {
-            if (bStart < aEnd) return false;
+          // Group adjacent display-math rows separated only by blanks and at most one newline so
+          // both `Before $ a&=1 $\n$ b&=2 $ after.` and `Before $ a&=1 $ $ b&=2 $ after.` preserve
+          // a single aligned equations block under v2.
+          const betweenBlankBreaks = (aEnd, bStart) => {
+            if (bStart < aEnd) return -1;
             let nls = 0;
             for (let p = aEnd; p < bStart; p++) {
               if (rawBuf[p] === 0x0a) nls++;
-              else if (!isBlankByte(rawBuf[p])) return false;
+              else if (!isBlankByte(rawBuf[p])) return -1;
             }
-            return nls === 1;
+            return nls <= 1 ? nls : -1;
           };
           for (let idx = 0; idx < substantive.length; idx++) {
             const k = substantive[idx];
             if (!(k.kind === 'call' && k.sugar === 'math' && k.display)) continue;
             let runEnd = idx;
+            const sameLineGaps = [];
             while (
               runEnd + 1 < substantive.length &&
               substantive[runEnd + 1].kind === 'call' &&
               substantive[runEnd + 1].sugar === 'math' &&
-              substantive[runEnd + 1].display &&
-              onlySingleBreakBetween(substantive[runEnd].span[1], substantive[runEnd + 1].span[0])
+              substantive[runEnd + 1].display
             ) {
+              const gapNls = betweenBlankBreaks(substantive[runEnd].span[1], substantive[runEnd + 1].span[0]);
+              if (gapNls < 0) break;
+              if (gapNls === 0) sameLineGaps.push([substantive[runEnd].span[1], substantive[runEnd + 1].span[0]]);
               runEnd++;
             }
             const ms = substantive[idx].span[0];
@@ -206,6 +210,7 @@ export function migrateSource(filePath, rawBuf, ast, { fixEmphasis = false } = {
             const hasBefore = pre > s;
             const hasAfter = post < e;
             if (hasBefore) addEdit(pre, ms, eol + eol, 'split-display-math-before');
+            for (const [gs, ge] of sameLineGaps) addEdit(gs, ge, eol, 'split-display-math-row');
             if (hasAfter) addEdit(me, post, eol + eol, 'split-display-math-after');
             idx = runEnd;
           }

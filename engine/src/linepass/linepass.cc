@@ -753,12 +753,10 @@ struct LinePass {
         ownUntil = sliceLine[k];
         ownResume = raw;
         resumeAtBody = end == kNone;
-        if (resumeAtBody) {
-          chainNext = l2.chain;
-          if (chainIndent == kNone) {
-            for (size_t li = 0; li < leafLines.size(); li++)
-              if (leafLines[li] == L) chainIndent = leafCols[li];
-          }
+        chainNext = l2.chain;
+        if ((resumeAtBody || l2.chain) && chainIndent == kNone) {
+          for (size_t li = 0; li < leafLines.size(); li++)
+            if (leafLines[li] == L) chainIndent = leafCols[li];
         }
         return true;
       }
@@ -834,7 +832,19 @@ struct LinePass {
     pushLeafLine(ln, {pos, e}, col);
     if (last) {
       owning = false;
-      scanLine(ln, ownResume, e);
+      const bool wasChain = chainNext;
+      scanLine(ln, ownResume, e, /*args=*/wasChain);
+      if (!owning && !pendingChain && wasChain && endsLine(all.substr(0, e), ownResume) && ln + 1 < nlines) {
+        u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
+        if (!isBlank(nls, nle) && matchContainers(nle, np, nc, false) == open.size()) {
+          skipBlanks(nle, np, nc);
+          std::string_view nr = all.substr(np, nle - np);
+          if (starts(nr, "else") && (nr.size() == 4 || !isSpliceCont(nr[4]))) {
+            pendingChain = true;
+            chainNext = true;
+          }
+        }
+      }
       if (!owning && !pendingChain) chainIndent = kNone;
     }
     return ln + 1;

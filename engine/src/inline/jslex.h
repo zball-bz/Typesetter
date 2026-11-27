@@ -269,7 +269,7 @@ inline i32 scanContentBracket(std::string_view src, u32 open, int depthLimit = 0
 inline JsScan scanJs(std::string_view src, u32 pos, bool balancedMode, int depthLimit) {
   using namespace jslex_detail;
   JsScan r;
-  if (depthLimit > 32) { r.err = "unterminated"; r.end = (u32)src.size(); return r; }
+  if (depthLimit > 256) { r.err = "unterminated"; r.end = (u32)src.size(); return r; }
   std::vector<u8> st;
   u32 i = pos;
   const u32 n = (u32)src.size();

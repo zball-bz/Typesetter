@@ -851,7 +851,7 @@ struct InlineParser {
       size_t a = 0, b = id.size();
       while (a < b && !part.esc[a] && (id[a] == ' ' || id[a] == '\t')) a++;
       while (b > a && !part.esc[b - 1] && (id[b - 1] == ' ' || id[b - 1] == '\t')) b--;
-      if (b == a) continue;
+      if (b == a) return false;
       // Spec 01 §3.4: validate every unescaped character against LabelChar + Unicode whitespace
       // (rejecting NBSP, control bytes, ';', '<', '>', '[', ']', '@', etc., while allowing escaped `\,`).
       for (size_t q = a; q < b;) {
