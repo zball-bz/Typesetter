@@ -890,6 +890,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
     }
 
     std::vector<size_t> lifted, nextCarried, sunk, nextBottom, pageFloats;
+    bool hasBottomFloatNotes = !preBottomFloatGroups.empty();
     i64 insH = preCarriedH;
     bool anyIns = preCarriedCount > 0;
     if (preFloatInsH > 0) {
@@ -917,6 +918,7 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
               if (fInsNeed > 0) {
                 insH += fInsNeed + fSkip;
                 anyIns = true;
+                hasBottomFloatNotes = true;
               }
             } else {
               nextBottom.push_back(k);
@@ -957,7 +959,9 @@ PageResult paginate(const LayoutResult& lr, const PageSpec& spec, DiagSink* diag
           }
           continue;
         }
-        if (firstNewBox != ~0u) {
+        // Do not split a body footnote on a sheet that also holds a bottom float's footnote:
+        // splitting would carry the bottom float's entire note onto the next sheet.
+        if (firstNewBox != ~0u && !hasBottomFloatNotes) {
           const i64 minFootBottom = end + lift + sink + insH + (!anyIns ? insSkip : 0) + ins[firstNewBox].h();
           if (minFootBottom <= H) {
             // Long footnote splits across sheets: marker line + prefix stay here; stop adding more flow.

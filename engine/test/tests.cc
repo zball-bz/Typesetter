@@ -6950,17 +6950,19 @@ static void unitPhase3B(const fs::path& root) {
         CHECK(hasDiagCode(unm.diags, "paged-unmeasured"));
       }
 
-      // (f) Deferred top float with footnote waits for older carriedInserts so float and note land together with zero overflow
+      // (f) Deferred top float (already in `carried` on sheet 2) with footnote waits for older carriedInserts
+      // so float and note land together on sheet 3 with zero overflow.
       {
         LayoutResult lr;
         ParaFrame pf;
-        pf.insertRefs = {1, 2};
-        Fragment l0 = frag(0, 80);
-        l0.insertRef0 = 0;
-        l0.insertRefN = 1;  // long note 1 splits across sheets
-        Fragment fl = frag(80, 130, PenTier::Normal, kPagedMovable);
-        fl.insertRef0 = 1;
-        fl.insertRefN = 2;  // 130-unit float owns 10-unit note 2
+        pf.insertRefs = {2, 1};
+        Fragment lPre = frag(0, 50);
+        Fragment fl = frag(50, 130, PenTier::Normal, kPagedMovable);
+        fl.insertRef0 = 0;
+        fl.insertRefN = 1;  // 130-unit top float doesn't fit on sheet 1 (50+130 > 170) -> carried to sheet 2; owns note 2
+        Fragment l0 = frag(180, 30);
+        l0.insertRef0 = 1;
+        l0.insertRefN = 2;  // 30-unit flow fits in sheet 1 after fl's hole -> note 1 splits (n1b, n1c in carriedInserts)
         Fragment n1a = frag(500, 70, PenTier::Normal, kPagedInsert);
         n1a.insertId = 1;
         Fragment n1b = frag(570, 70, PenTier::Normal, kPagedInsert);
@@ -6969,21 +6971,23 @@ static void unitPhase3B(const fs::path& root) {
         n1c.insertId = 1;
         Fragment n2a = frag(710, 10, PenTier::Normal, kPagedInsert);
         n2a.insertId = 2;
-        pf.lines = {l0, fl, n1a, n1b, n1c, n2a};
+        pf.lines = {lPre, fl, l0, n1a, n1b, n1c, n2a};
         lr.paras.push_back(std::move(pf));
         PageSpec ps;
         ps.h = 170;
         ps.footnoteSkip = 10;
         const PageResult pr = paginate(lr, ps);
-        int flPage = -1, n2Page = -1;
+        int flPage = -1, n2Page = -1, n1cPage = -1;
         for (size_t pi = 0; pi < pr.pages.size(); pi++) {
           CHECK(pr.pages[pi].overflow == 0);
           for (const PageBand& bd : pr.pages[pi].bands) {
             if (bd.lo == 1) flPage = (int)pi;
-            if (bd.lo == 5) n2Page = (int)pi;
+            if (bd.lo == 5) n1cPage = (int)pi;
+            if (bd.lo == 6) n2Page = (int)pi;
           }
         }
-        CHECK(flPage >= 0 && flPage == n2Page);
+        // Sheet 2 drains older {n1b, n1c}; sheet 3 places fl + n2a together with zero overflow
+        CHECK(n1cPage == 1 && flPage == 2 && n2Page == 2);
       }
 
       // (g) kPagedFrame inside an oversized table header preserves header atomicity without repeating header cell as body
@@ -7020,7 +7024,8 @@ static void unitPhase3B(const fs::path& root) {
         CHECK(p1h1Rep == 1 && p1h1Body == 0 && p1r1 == 1);
       }
 
-      // (h) Partial-carry routes kPagedPage to floatSheet (not top-float queue), and carriedBottom footnote follows flow note
+      // (h) Partial-carry branch routes kPagedPage to dedicated floatSheet (never merged with l2),
+      // carriedBottom footnote follows flow note, and a split body note never pushes a carriedBottom float's note off its sheet.
       {
         LayoutResult lr;
         ParaFrame pf;
@@ -7028,21 +7033,31 @@ static void unitPhase3B(const fs::path& root) {
         Fragment l0 = frag(0, 80);
         l0.insertRef0 = 0;
         l0.insertRefN = 1;
-        Fragment pgFl = frag(80, 90, PenTier::Normal, kPagedMovable | kPagedPage);
-        Fragment l1 = frag(170, 50);
+        // Sheet 2 starts at pgFl (h=20) + l1 (h=20): firstFlowH=40 -> budgetWithFlow=130 >= 80 -> partial-carry takes n1b + l1!
+        Fragment pgFl = frag(80, 20, PenTier::Normal, kPagedMovable | kPagedPage);
+        Fragment l1 = frag(100, 20);
+        Fragment l2 = frag(120, 40);
         Fragment n1a = frag(500, 70, PenTier::Normal, kPagedInsert);
         n1a.insertId = 1;
         Fragment n1b = frag(570, 70, PenTier::Normal, kPagedInsert);
         n1b.insertId = 1;
         Fragment n1c = frag(640, 70, PenTier::Normal, kPagedInsert);
         n1c.insertId = 1;
-        pf.lines = {l0, pgFl, l1, n1a, n1b, n1c};
+        pf.lines = {l0, pgFl, l1, l2, n1a, n1b, n1c};
         lr.paras.push_back(std::move(pf));
         PageSpec ps;
         ps.h = 170;
         ps.footnoteSkip = 10;
         const PageResult pr = paginate(lr, ps);
-        // pgFl must land on its own dedicated float sheet (bands.size() == 1), never merged with flow
+        // Verify sheet 2 actually took partial carry (l1 + n1b together, not n1c)
+        bool l1OnP2 = false, n1bOnP2 = false, n1cOnP2 = false;
+        for (const PageBand& bd : pr.pages[1].bands) {
+          if (bd.lo == 2) l1OnP2 = true;
+          if (bd.lo == 5) n1bOnP2 = true;
+          if (bd.lo == 6) n1cOnP2 = true;
+        }
+        CHECK(l1OnP2 && n1bOnP2 && !n1cOnP2);
+        // pgFl must land on its own dedicated float sheet (bands.size() == 1), never merged with l2
         int pgFlPage = -1;
         for (size_t pi = 0; pi < pr.pages.size(); pi++)
           for (const PageBand& bd : pr.pages[pi].bands)
@@ -7075,6 +7090,41 @@ static void unitPhase3B(const fs::path& root) {
         for (const PageBand& bd : pr2.pages[1].bands)
           if (bd.lo >= 3) p2Ins.push_back(bd.lo);
         CHECK((p2Ins == std::vector<u32>{4, 3}));  // flow note (4) before bottom-float note (3)
+
+        // Split body footnote must NOT push a carried bottom float's note onto the next sheet
+        LayoutResult lr3;
+        ParaFrame pf3;
+        pf3.insertRefs = {10, 20};
+        Fragment c0 = frag(0, 120);
+        Fragment cbFl = frag(120, 60, PenTier::Normal, kPagedMovable | kPagedBottom);
+        cbFl.insertRef0 = 0;
+        cbFl.insertRefN = 1;  // carried bottom float (h=60) + note 10 (h=20)
+        Fragment c1 = frag(180, 40);
+        c1.insertRef0 = 1;
+        c1.insertRefN = 2;  // flow box with multi-box note 20 (40 + 40 = 80)
+        Fragment cbNote = frag(500, 20, PenTier::Normal, kPagedInsert);
+        cbNote.insertId = 10;
+        Fragment cNoteA = frag(520, 40, PenTier::Normal, kPagedInsert);
+        cNoteA.insertId = 20;
+        Fragment cNoteB = frag(560, 40, PenTier::Normal, kPagedInsert);
+        cNoteB.insertId = 20;
+        pf3.lines = {c0, cbFl, c1, cbNote, cNoteA, cNoteB};
+        lr3.paras.push_back(std::move(pf3));
+        PageSpec ps3;
+        ps3.h = 170;
+        ps3.footnoteSkip = 10;
+        const PageResult pr3 = paginate(lr3, ps3);
+        int cbFlPage = -1, cbNotePage = -1, c1Page = -1, cNoteAPage = -1;
+        for (size_t pi = 0; pi < pr3.pages.size(); pi++) {
+          CHECK(pr3.pages[pi].overflow == 0);
+          for (const PageBand& bd : pr3.pages[pi].bands) {
+            if (bd.lo == 1) cbFlPage = (int)pi;
+            if (bd.lo == 2) c1Page = (int)pi;
+            if (bd.lo == 3) cbNotePage = (int)pi;
+            if (bd.lo == 4) cNoteAPage = (int)pi;
+          }
+        }
+        CHECK(cbFlPage == 1 && cbNotePage == 1 && c1Page == 2 && cNoteAPage == 2);
       }
 
       // (i) Repeated {section} and >4096-byte section titles preserve both {page} and {pages}
