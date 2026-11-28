@@ -48,10 +48,10 @@ module.exports = {
   escapedDollar: '\\$\\$|\\\\\\$',
   mathDisplay: '^[ \\t]*\\$[ \\t]+(?=(?:\\\\\\$|[^$\\n \\t]))(?:\\\\\\$|[^$\\n])*[ \\t]+\\$(?=[ \\t]*(?:<' + labelInner + '>)?[ \\t]*$)',
   mathInline: '\\$(?![ \\t$])(?:\\\\\\$|[^$\\n])*?(?<![ \\t\\\\])\\$(?![0-9])',
-  // Multiline inline math for TextMate: exclude currency amounts ($5, $50/yr., $1,000.00, $10M) so failed
-  // currency expressions never open a cross-line scope and bleed into subsequent prose lines.
-  mathInlineOpen: '\\$(?![ \\t$\\n]|$)(?![0-9]+(?:[.,][0-9]+)*(?:[KMBkmb%]|/[A-Za-z]+)?(?:[.,;:!?)\\]\'"]*(?:[ \\t]|$)))(?:\\\\\\$|[^$\\n])*$',
-  mathInlineClose: '^(?=[ \\t]*(?:$|={1,6} |>(?:[ \\t]|$)|`{3,}|(?:[-+]|[0-9]+\\.) |#(?:!|(?:let|export)(?:[ \\t]|$)|\\{|[A-Za-z_][A-Za-z0-9_]*![ \\t]*$)|%--|---))|(?:\\\\\\$|[^$\\n])*?(?<![ \\t\\\\])\\$(?![0-9])',
+  // Multiline inline math for TextMate: exclude currency amounts ($5, $50/yr., $1,000.00, $50 per year)
+  // while keeping valid digit-led math ($2 +\nx$); close at first valid unescaped `$` or abort before first invalid `$`.
+  mathInlineOpen: '\\$(?![ \\t$\\n]|$)(?![0-9]+(?:[.,][0-9]+)*(?:(?:[KMBkmb%]|/[A-Za-z]+)[.,;:!?)\\]\'"]*(?:[ \\t]|$)|[.,;:!?)\\]\'"]*(?:$|[ \\t]+[A-Za-z])))(?:\\\\[^\\n]|[^$\\\\\\n])*$',
+  mathInlineClose: '^(?=[ \\t]*(?:$|={1,6} |>(?:[ \\t]|$)|`{3,}|(?:[-+]|[0-9]+\\.) |#(?:!|(?:let|export)(?:[ \\t]|$)|\\{|[A-Za-z_][A-Za-z0-9_]*![ \\t]*$)|%--|---))|^(?:\\\\[^\\n]|[^$\\\\\\n])*(?:(?<![ \\t])(?<!^)\\$(?![0-9])|(?=\\$))',
   note: `${esc(inline.note.open)}[^\\]\\n]*${esc(inline.note.close)}`,
   strong: '(?<![A-Za-z0-9)\\]}])\\*(?![ \\t*\\n])(?:\\\\.|[^*\\n])*?(?<![ \\t\\\\])\\*(?![A-Za-z0-9(\\[])',
   em: '(?<![A-Za-z0-9<>*+#./-])_(?![ \\t_\\n])(?:\\\\.|[^_\\n])*?(?<![ \\t\\\\])_(?![A-Za-z0-9<>*+#./-])',

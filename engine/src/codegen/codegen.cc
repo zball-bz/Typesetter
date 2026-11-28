@@ -1515,7 +1515,10 @@ struct Gen {
       appendJs(t, inner);
       t += " = __v; }";
       holes[h] = std::move(t);
-      return done(at, blockBody(n));
+      astNestDepth++;
+      const bool res = blockBody(n);
+      astNestDepth--;
+      return done(at, res);
     }
     bool aw = jsMentions(inner, "await");
     const u32 h = newHole();

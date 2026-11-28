@@ -7496,6 +7496,10 @@ static void unitPhase4() {
     mixedWrap += "\n";
     auto oMix = compileSrc(mixedWrap);
     CHECK(hasDiagCode(oMix->doc.diags, "nest-limit"));
+
+    // `#let x = [...]` body counts toward the shared nesting limit (1 + 64 = 65 > kMaxNesting -> nest-limit)
+    auto oLetMix = compileSrc("#let x = [\n" + makeDeepWrap(64) + "]\n");
+    CHECK(hasDiagCode(oLetMix->doc.diags, "nest-limit"));
   }
 
   // §5.1 Non-#!table region `|` removed; `#!table` `|` preserved as Arena U32Slice

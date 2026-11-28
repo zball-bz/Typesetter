@@ -251,13 +251,26 @@ const CASES = [
     expectTm: (src) => !tmTest(tmMatchOf('markup.italic.tsm'), src),
   },
   {
-    name: 'multiline inline math (Here $a +\\nb$ end.) in all 3 frontends',
-    src: 'Here $a +\nb$ end.\n',
-    expectEng: (t) => t.some((x) => x.tag === 'type' && x.s === 5 && x.e === 12),
-    expectTs: (ns) => ns.some((x) => x.type === 'math_span' && x.s === 5 && x.e === 12),
+    name: 'multiline inline math (Here $a +\\nb$ end. and Here $2 +\\nx$ end.) in all 3 frontends',
+    src: 'Here $a +\nb$ end.\n\nHere $2 +\nx$ end.\n',
+    expectEng: (t) => t.filter((x) => x.tag === 'type').length === 2,
+    expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 2,
     expectTm: (src) => {
       const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
-      return ms.length === 2 && ms[0].line === 0 && ms[0].text === '$a +' && ms[1].line === 1 && ms[1].text === 'b$';
+      return ms.length === 4 &&
+        ms[0].line === 0 && ms[0].text === '$a +' && ms[1].line === 1 && ms[1].text === 'b$' &&
+        ms[2].line === 3 && ms[2].text === '$2 +' && ms[3].line === 4 && ms[3].text === 'x$';
+    },
+  },
+  {
+    name: 'multiline inline math aborts before first invalid closer (Here $a +\\nb $c$ end.) in all 3 frontends',
+    src: 'Here $a +\nb $c$ end.\n',
+    expectEng: (t) => t.filter((x) => x.tag === 'type').length === 1 && t.some((x) => x.tag === 'type' && x.s === 12 && x.e === 15),
+    expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 1 && ns.some((x) => x.type === 'math_span' && x.s === 12 && x.e === 15),
+    expectTm: (src) => {
+      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
+      // TextMate must abort before `$c$` on line 1 so `$c$` itself is cleanly scoped as math (not swallowed)
+      return ms.some((x) => x.line === 1 && x.text === '$c$') && !ms.some((x) => x.line === 1 && x.text !== '$c$' && x.text.includes('$c$'));
     },
   },
   {
