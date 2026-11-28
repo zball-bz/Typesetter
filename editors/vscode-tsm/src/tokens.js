@@ -11,6 +11,9 @@ const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { TYPE_OF, LEGEND } = require('./hl.gen.js');
 
+const PLAIN_TYPE = 'tsmPlain';
+const SEMANTIC_LEGEND = Object.freeze([...LEGEND, PLAIN_TYPE]);
+
 let loading = null;
 function load(assetRoot) {
   return (loading ??= (async () => {
@@ -26,7 +29,7 @@ function load(assetRoot) {
   })());
 }
 
-// → [{ s, e, type }] non-overlapping, ascending, UTF-16 indices
+// → [{ s, e, tag }] non-overlapping, ascending, UTF-16 indices (retains `embedded` ranges)
 async function tsmTokens(assetRoot, text) {
   const { mod, lang, query, core } = await load(assetRoot);
   const parser = new mod.Parser();
@@ -36,15 +39,45 @@ async function tsmTokens(assetRoot, text) {
   for (const m of query.matches(tree.rootNode)) {
     for (const c of m.captures) {
       const tag = core.tagOf(c.name);
-      const type = tag >= 0 ? TYPE_OF[core.TOKEN_TAGS[tag]] : null;
-      if (!type) continue;
-      caps.push({ s: c.node.startIndex, e: c.node.endIndex, pat: m.patternIndex, type });
+      const tagName = tag >= 0 ? core.TOKEN_TAGS[tag] : null;
+      if (!tagName) continue;
+      caps.push({ s: c.node.startIndex, e: c.node.endIndex, pat: m.patternIndex, tag: tagName });
     }
   }
-  const out = core.resolveCaptures(caps).map(({ s, e, type }) => ({ s, e, type }));
+  const out = core.resolveCaptures(caps).map(({ s, e, tag }) => ({ s, e, tag }));
   tree.delete();
   parser.delete();
   return out;
 }
 
-module.exports = { tsmTokens, LEGEND, TYPE_OF };
+// Convert sorted non-overlapping raw tokens [{ s, e, tag }] into VS Code semantic spans [{ s, e, type }].
+// Emits `tsmPlain` (mapped to `source.tsm` in package.json) on non-whitespace prose gaps outside `embedded`
+// code blocks so stale single-line first-paint TextMate scopes (e.g. `$foo$` after a multiline math closer
+// in `Here $a +\nb$foo$x$ end.`) are cleanly overridden back to plain prose while preserving embedded languages.
+function semanticSpans(text, rawToks) {
+  const out = [];
+  const pushPlainGap = (from, to) => {
+    let p = from;
+    while (p < to) {
+      let nl = text.indexOf('\n', p);
+      if (nl < 0 || nl > to) nl = to;
+      let a = p;
+      let b = nl;
+      while (a < b && (text[a] === ' ' || text[a] === '\t' || text[a] === '\r')) a++;
+      while (b > a && (text[b - 1] === ' ' || text[b - 1] === '\t' || text[b - 1] === '\r')) b--;
+      if (b > a) out.push({ s: a, e: b, type: PLAIN_TYPE });
+      p = nl + 1;
+    }
+  };
+  let cur = 0;
+  for (const t of rawToks) {
+    if (t.s > cur) pushPlainGap(cur, t.s);
+    const type = t.tag === 'embedded' ? null : (TYPE_OF[t.tag] ?? null);
+    if (type && t.e > t.s) out.push({ s: t.s, e: t.e, type });
+    if (t.e > cur) cur = t.e;
+  }
+  if (cur < text.length) pushPlainGap(cur, text.length);
+  return out;
+}
+
+module.exports = { tsmTokens, semanticSpans, LEGEND, SEMANTIC_LEGEND, TYPE_OF, PLAIN_TYPE };

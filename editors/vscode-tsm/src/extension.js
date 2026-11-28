@@ -7,7 +7,7 @@
 const vscode = require('vscode');
 const engine = require('./engine');
 const { headingTree, foldingRanges, regionNames, labelNames } = require('./features');
-const { tsmTokens, LEGEND, TYPE_OF } = require('./tokens');
+const { tsmTokens, semanticSpans, SEMANTIC_LEGEND } = require('./tokens');
 const { assetRoot } = require('./paths');
 const { TsmPreview } = require('./preview');
 
@@ -34,7 +34,7 @@ function activate(context) {
 
   // --- semantic tokens -------------------------------------------------------
   if (root) {
-    const legend = new vscode.SemanticTokensLegend(LEGEND);
+    const legend = new vscode.SemanticTokensLegend(SEMANTIC_LEGEND);
     context.subscriptions.push(
       vscode.languages.registerDocumentSemanticTokensProvider(
         { language: 'tsm' },
@@ -42,9 +42,10 @@ function activate(context) {
           onDidChangeSemanticTokens: tokensChanged.event,
           async provideDocumentSemanticTokens(doc) {
             const text = doc.getText();
-            const toks = engine.ready()
-              ? engine.tokens(text).map((t) => ({ s: t.s, e: t.e, type: TYPE_OF[t.tag] })).filter((t) => t.type)
+            const raw = engine.ready()
+              ? engine.tokens(text)
               : await tsmTokens(root, text);  // cold start
+            const toks = semanticSpans(text, raw);
             const builder = new vscode.SemanticTokensBuilder(legend);
             for (const t of toks) {
               // VSCode tokens must not cross lines — split multi-line spans

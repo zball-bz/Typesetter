@@ -1,16 +1,28 @@
 #!/usr/bin/env node
 // Cross-frontend grammar parity check (Spec 01 §1.3):
 // Verifies C++ engine (`tsrc --stage=tokens`), Tree-sitter (`web-tree-sitter` + `tree-sitter-tsm.wasm`),
-// and TextMate (`editors/vscode-tsm/syntaxes/tsm.tmLanguage.json`) agree on key v2 syntax constructs
-// AND on incomplete/in-progress edit fragments without crashing or diverging on delimiter scopes.
+// TextMate (`editors/vscode-tsm/syntaxes/tsm.tmLanguage.json`), and VS Code's semantic-token override path
+// (`editors/vscode-tsm/src/tokens.js`) across key v2 constructs, incomplete edit fragments, and ALL corpus
+// files in `test/fixtures/` + `test/corpus/`.
+//
+// First-paint TextMate contract (documented & enforced here):
+// - TextMate is a strictly line-oriented zero-rollback grammar covering block structures (`block-comment`,
+//   `fence`, `heading`, `region`, `code-statement`, `code-block`, `rule`) and single-line inline spans.
+// - Multiline inline spans and cross-line rollback (e.g. `Here $a +\nb$foo$x$ end.`) are resolved by the
+//   C++ engine (`tsr_syntax_tokens`) and Tree-sitter external scanner (`scanner.c`); VS Code's semantic token
+//   provider (`semanticSpans`) emits `tsmPlain` (`source.tsm`) over non-embedded prose gaps to clear any stale
+//   first-paint TextMate scope while preserving embedded fenced language highlighting.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SYNTAX } from '../runtime/src/shared/syntax.gen.mjs';
 
+const require = createRequire(import.meta.url);
 const ROOT = resolve(join(dirname(fileURLToPath(import.meta.url)), '..'));
+const { semanticSpans, PLAIN_TYPE } = require(join(ROOT, 'editors/vscode-tsm/src/tokens.js'));
 const TSRC = join(ROOT, 'engine/build/tsrc');
 const TM_PATH = join(ROOT, 'editors/vscode-tsm/syntaxes/tsm.tmLanguage.json');
 const HL_DIR = join(ROOT, 'runtime/assets/hl');
@@ -89,62 +101,154 @@ function tmTest(pattern, str) {
   }
 }
 
-// Stateful line-by-line TextMate simulator for `inline.patterns` (handles both `match` and `begin`/`end` rules
-// across line boundaries, matching TextMate/Oniguruma's per-line scope carry-over).
-function tmInlineScopes(src) {
-  const rules = tmInline.map((p) => ({
-    name: p.name ?? null,
-    match: p.match ? new RegExp(p.match.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
-    begin: p.begin ? new RegExp(p.begin.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
-    end: p.end ? new RegExp(p.end.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
-  }));
+// Stateful document-level TextMate simulator following `tm.patterns` priority order
+// (`#block-comment`, `#fence-*`/`#fence`, `#heading`, `#region`, `#code-statement`, `#code-block`, `#rule`, `#inline`).
+const tmInlineCompiled = tmInline.map((p) => ({
+  name: p.name ?? null,
+  match: p.match ? new RegExp(p.match.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
+  begin: p.begin ? new RegExp(p.begin.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
+  end: p.end ? new RegExp(p.end.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
+}));
+const tmBlockCommentOpen = new RegExp(tm.repository['block-comment'].begin, 'g');
+const tmBlockCommentClose = new RegExp(tm.repository['block-comment'].end, 'g');
+const tmFenceBegin = new RegExp(tm.repository.fence.begin);
+const tmHeadingRe = new RegExp(tm.repository.heading.match);
+const tmRegionRe = new RegExp(tm.repository.region.match);
+const tmStmtRe = new RegExp(tm.repository['code-statement'].match);
+const tmRuleRe = new RegExp(tm.repository.rule.match);
+const tmCodeBlockOne = new RegExp(tm.repository['code-block'].patterns[0].match);
+const tmCodeBlockBegin = new RegExp(tm.repository['code-block'].patterns[1].begin);
+const tmCodeBlockEnd = new RegExp(tm.repository['code-block'].patterns[1].end);
+
+function tmTokenizeDoc(src) {
   const scopes = [];
-  let active = null;
   const lines = src.split('\n');
+  let mode = null; // null | { kind: 'comment' } | { kind: 'fence', endRe } | { kind: 'codeblock' }
+  let lineByteOff = 0;
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
-    let pos = 0;
-    while (pos <= line.length) {
-      if (active) {
-        active.end.lastIndex = pos;
-        const m = active.end.exec(line);
-        if (m) {
-          const endPos = m.index + m[0].length;
-          if (endPos > pos) scopes.push({ line: li, s: pos, e: endPos, name: active.name, text: line.slice(pos, endPos) });
-          pos = endPos;
-          active = null;
-          if (m[0].length === 0 && pos >= line.length) break;
-          continue;
-        }
-        if (pos < line.length) scopes.push({ line: li, s: pos, e: line.length, name: active.name, text: line.slice(pos) });
-        break;
+    const lineBytes = Buffer.byteLength(line, 'utf8');
+    const pushScope = (s, e, name) => {
+      if (!name || e <= s) return;
+      const bS = lineByteOff + Buffer.byteLength(line.slice(0, s), 'utf8');
+      const bE = lineByteOff + Buffer.byteLength(line.slice(0, e), 'utf8');
+      scopes.push({ line: li, s, e, byteS: bS, byteE: bE, name, text: line.slice(s, e) });
+    };
+    if (mode?.kind === 'fence') {
+      if (mode.endRe.test(line)) {
+        pushScope(0, line.length, 'punctuation.definition.markdown.tsm');
+        mode = null;
+      } else {
+        pushScope(0, line.length, 'markup.raw.block.tsm');
       }
-      if (pos >= line.length) break;
-      let best = null;
-      for (const r of rules) {
+      lineByteOff += lineBytes + 1;
+      continue;
+    }
+    if (mode?.kind === 'codeblock') {
+      if (tmCodeBlockEnd.test(line)) {
+        pushScope(0, 1, 'punctuation.section.embedded.end.tsm');
+        mode = null;
+      } else {
+        pushScope(0, line.length, 'meta.embedded.block.javascript');
+      }
+      lineByteOff += lineBytes + 1;
+      continue;
+    }
+    let pos = 0;
+    if (mode?.kind === 'comment') {
+      tmBlockCommentClose.lastIndex = 0;
+      const cm = tmBlockCommentClose.exec(line);
+      if (cm) {
+        pushScope(0, cm.index + cm[0].length, 'comment.block.tsm');
+        pos = cm.index + cm[0].length;
+        mode = null;
+      } else {
+        pushScope(0, line.length, 'comment.block.tsm');
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+    }
+    if (pos === 0) {
+      const fm = tmFenceBegin.exec(line);
+      if (fm) {
+        pushScope(0, line.length, 'punctuation.definition.markdown.tsm');
+        const endPat = tm.repository.fence.end.replace('\\1', fm[1]);
+        mode = { kind: 'fence', endRe: new RegExp(endPat) };
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+      const hm = tmHeadingRe.exec(line);
+      if (hm) {
+        pushScope(0, hm[1].length, 'punctuation.definition.heading.tsm');
+        pushScope(0, line.length, 'markup.heading.tsm');
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+      const rm = tmRegionRe.exec(line);
+      if (rm) {
+        pushScope(0, rm[1].length, 'keyword.control.region.tsm');
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+      if (tmStmtRe.test(line)) {
+        pushScope(0, line.length, 'keyword.control.let.tsm');
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+      if (tmCodeBlockOne.test(line)) {
+        pushScope(0, line.length, 'meta.embedded.block.javascript');
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+      if (tmCodeBlockBegin.test(line)) {
+        pushScope(0, 2, 'punctuation.section.embedded.begin.tsm');
+        mode = { kind: 'codeblock' };
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+      if (tmRuleRe.test(line)) {
+        pushScope(0, line.length, 'meta.separator.tsm');
+        lineByteOff += lineBytes + 1;
+        continue;
+      }
+    }
+    // Inline + inline block-comment scan
+    while (pos < line.length) {
+      tmBlockCommentOpen.lastIndex = pos;
+      const co = tmBlockCommentOpen.exec(line);
+      let best = co ? { kind: 'comment', m: co } : null;
+      for (const r of tmInlineCompiled) {
         const re = r.match || r.begin;
         if (!re) continue;
         re.lastIndex = pos;
         const m = re.exec(line);
         if (!m) continue;
-        if (!best || m.index < best.m.index) best = { r, m };
+        if (!best || m.index < best.m.index) best = { kind: 'inline', r, m };
       }
       if (!best) break;
-      const { r, m } = best;
-      const endPos = m.index + m[0].length;
-      if (r.match) {
-        if (r.name) scopes.push({ line: li, s: m.index, e: endPos, name: r.name, text: m[0] });
-        pos = Math.max(endPos, pos + 1);
+      if (best.kind === 'comment') {
+        tmBlockCommentClose.lastIndex = best.m.index + best.m[0].length;
+        const cc = tmBlockCommentClose.exec(line);
+        if (cc) {
+          pushScope(best.m.index, cc.index + cc[0].length, 'comment.block.tsm');
+          pos = cc.index + cc[0].length;
+        } else {
+          pushScope(best.m.index, line.length, 'comment.block.tsm');
+          mode = { kind: 'comment' };
+          break;
+        }
       } else {
-        if (r.name) scopes.push({ line: li, s: m.index, e: endPos, name: r.name, text: m[0] });
-        active = r;
-        pos = endPos;
-        if (pos >= line.length) break;
+        const { r, m } = best;
+        const endPos = m.index + m[0].length;
+        if (r.name) pushScope(m.index, endPos, r.name);
+        pos = Math.max(endPos, pos + 1);
       }
     }
+    lineByteOff += lineBytes + 1;
   }
   return scopes;
 }
+const tmInlineScopes = tmTokenizeDoc;
 
 let failures = 0;
 const check = (cond, msg) => {
@@ -262,6 +366,23 @@ const CASES = [
     },
   },
   {
+    name: 'multiline closer followed by prose and inline math (Here $a +\\nb$foo$x$ end.): engine + tree-sitter + VS Code tsmPlain override',
+    src: 'Here $a +\nb$foo$x$ end.\n',
+    expectEng: (t) => {
+      const maths = t.filter((x) => x.tag === 'type');
+      if (maths.length !== 2 || maths[0].s !== 5 || maths[0].e !== 12 || maths[1].s !== 15 || maths[1].e !== 18) return false;
+      // Verify VS Code semantic token provider clears TextMate's false `$foo$` math scope with `tsmPlain`
+      const sem = semanticSpans('Here $a +\nb$foo$x$ end.\n', t);
+      return sem.some((sp) => sp.type === 'type' && sp.s === 5 && sp.e === 12) &&
+        sem.some((sp) => sp.type === PLAIN_TYPE && sp.s === 12 && sp.e === 15) &&
+        sem.some((sp) => sp.type === 'type' && sp.s === 15 && sp.e === 18);
+    },
+    expectTs: (ns) => {
+      const maths = ns.filter((x) => x.type === 'math_span');
+      return maths.length === 2 && maths[0].s === 5 && maths[0].e === 12 && maths[1].s === 15 && maths[1].e === 18;
+    },
+  },
+  {
     name: 'multiline inline math rolls back rejected candidate before invalid closer (Here $a +\\nb $c$ end.) in all 3 frontends',
     src: 'Here $a +\nb $c$ end.\n',
     expectEng: (t) => t.filter((x) => x.tag === 'type').length === 1 && t.some((x) => x.tag === 'type' && x.s === 12 && x.e === 15),
@@ -361,100 +482,163 @@ const INCOMPLETE = [
 for (const frag of INCOMPLETE) {
   const et = engineTokens(frag);
   check(Array.isArray(et), `[engine incomplete] ${JSON.stringify(frag)}`);
-  if (tsParser) {
-    const tn = tsNodes(frag);
-    check(Array.isArray(tn), `[tree-sitter incomplete] ${JSON.stringify(frag)}`);
-    // Unclosed $x + y must NOT produce a closed math_span in either engine or tree-sitter
-    if (frag === 'Typing $x + y') {
-      check(!et.some((x) => x.tag === 'type') && !tn.some((x) => x.type === 'math_span'),
-        `incomplete math should stay unclosed in both frontends`);
-    }
-    if (frag === 'Typing *unclosed bold') {
-      check(!et.some((x) => x.tag === 'attribute') && !tn.some((x) => x.type === 'strong'),
-        `incomplete strong should stay unclosed in both frontends`);
-    }
-    if (frag === 'Typing `unclosed code') {
-      check(!et.some((x) => x.tag === 'string') && !tn.some((x) => x.type === 'code_span'),
-        `incomplete code span should stay unclosed in both frontends`);
-    }
+  const tmS = tmTokenizeDoc(frag);
+  check(Array.isArray(tmS), `[textmate incomplete] ${JSON.stringify(frag)}`);
+  const tn = tsParser ? tsNodes(frag) : [];
+  if (tsParser) check(Array.isArray(tn), `[tree-sitter incomplete] ${JSON.stringify(frag)}`);
+  // Unclosed inline islands must NOT produce closed scopes in ANY of the 3 frontends
+  if (frag === 'Typing $x + y') {
+    check(!et.some((x) => x.tag === 'type') && !tn.some((x) => x.type === 'math_span') &&
+      !tmS.some((x) => x.name === 'string.other.math.tsm'),
+      `incomplete math should stay unclosed in all 3 frontends`);
+  }
+  if (frag === 'Typing *unclosed bold') {
+    check(!et.some((x) => x.tag === 'attribute') && !tn.some((x) => x.type === 'strong') &&
+      !tmS.some((x) => x.name === 'markup.bold.tsm'),
+      `incomplete strong should stay unclosed in all 3 frontends`);
+  }
+  if (frag === 'Typing _unclosed em') {
+    check(!et.some((x) => x.tag === 'attribute') && !tn.some((x) => x.type === 'emphasis') &&
+      !tmS.some((x) => x.name === 'markup.italic.tsm'),
+      `incomplete emphasis should stay unclosed in all 3 frontends`);
+  }
+  if (frag === 'Typing `unclosed code') {
+    check(!et.some((x) => x.tag === 'string') && !tn.some((x) => x.type === 'code_span') &&
+      !tmS.some((x) => x.name === 'markup.inline.raw.tsm'),
+      `incomplete code span should stay unclosed in all 3 frontends`);
+  }
+  if (frag === 'Typing @[a\\,b') {
+    check(!et.some((x) => x.tag === 'constant') && !tn.some((x) => x.type === 'reference') &&
+      !tmS.some((x) => x.name === 'constant.other.reference.tsm'),
+      `incomplete bracketed reference should stay unclosed in all 3 frontends`);
+  }
+  if (frag === 'Typing = Heading <unclosed') {
+    check(!et.some((x) => x.tag === 'label') && !tn.some((x) => x.type === 'label') &&
+      !tmS.some((x) => x.name === 'entity.name.label.tsm'),
+      `incomplete label should stay unclosed in all 3 frontends`);
   }
 }
 
-// 3. Corpus-wide C++ vs Tree-sitter WASM (`tsm.scm`) byte-level range parity + TextMate checks across all test/fixtures/*.tsm (Spec 01 §1.3)
+// 3. Corpus-wide C++ vs Tree-sitter WASM (`tsm.scm`) + Stateful TextMate scope parity across
+// BOTH `test/fixtures/` and `test/corpus/` (Spec 01 §1.3).
 function* walkTsm(dir) {
+  if (!existsSync(dir)) return;
   for (const name of readdirSync(dir).sort()) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) yield* walkTsm(p);
     else if (name.endsWith('.tsm')) yield p;
   }
 }
-let corpusFiles = 0;
-let corpusMatchedBytes = 0;
-let corpusTotalBytes = 0;
-let corpusTaggedMatched = 0;
-let corpusTaggedTotal = 0;
-const tmLabelRe = new RegExp(tmMatchOf('entity.name.label.tsm'), 'g');
+const TM_TO_TAG = {
+  'string.other.math.tsm': 'type',
+  'markup.inline.raw.tsm': 'string',
+  'markup.bold.tsm': 'attribute',
+  'markup.italic.tsm': 'attribute',
+  'constant.other.reference.tsm': 'constant',
+  'entity.name.label.tsm': 'label',
+  'comment.block.tsm': 'comment',
+  'punctuation.definition.markdown.tsm': 'keyword',
+  'punctuation.definition.heading.tsm': 'keyword',
+  'markup.heading.tsm': 'function',
+  'keyword.control.region.tsm': 'function',
+  'keyword.control.let.tsm': 'function',
+  'keyword.control.flow.tsm': 'keyword',
+  'entity.name.function.splice.tsm': 'function',
+  'markup.underline.link.tsm': 'property',
+  'string.other.link.title.tsm': 'property',
+  'markup.raw.block.tsm': 'embedded',
+  'meta.embedded.block.javascript': 'embedded',
+  'meta.separator.tsm': 'punctuation',
+};
 const tmFenceBeginRe = new RegExp(tm.repository.fence.begin);
-for (const file of walkTsm(join(ROOT, 'test/fixtures'))) {
-  const src = readFileSync(file, 'utf8');
-  const buf = Buffer.from(src, 'utf8');
-  const tree = tsParser.parse(src);
-  check(tree && tree.rootNode && tree.rootNode.type === 'document', `[corpus] failed to parse ${file}`);
-  // Build byte-level tag map from C++ engine tokens and WASM Tree-sitter `tsm.scm` captures
-  const engTags = new Map();
-  const out = execFileSync(TSRC, ['--stage=tokens', file], { encoding: 'utf8' });
-  const engLabels = [];
-  for (const line of out.split('\n')) {
-    const m = /^\[(\d+),(\d+)\) (\w+) /.exec(line);
-    if (!m) continue;
-    const s = Number(m[1]), e = Number(m[2]), tag = m[3];
-    for (let b = s; b < e; b++) engTags.set(b, tag);
-    if (tag === 'label') engLabels.push({ s, e, text: buf.subarray(s, e).toString('utf8') });
-  }
-  const tsTags = new Map();
-  for (const cap of tsQuery.captures(tree.rootNode)) {
-    const n = cap.node;
-    const sb = Buffer.byteLength(src.slice(0, n.startIndex), 'utf8');
-    const eb = Buffer.byteLength(src.slice(0, n.endIndex), 'utf8');
-    for (let b = sb; b < eb; b++) if (!tsTags.has(b)) tsTags.set(b, cap.name);
-  }
-  tree.delete();
-  for (let b = 0; b < buf.length; b++) {
-    const ch = buf[b];
-    if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) continue;
-    corpusTotalBytes++;
-    const et = engTags.get(b) ?? '';
-    const tt = tsTags.get(b) ?? '';
-    if (et === tt) corpusMatchedBytes++;
-    if (et !== '' || tt !== '') {
-      corpusTaggedTotal++;
-      if (et === tt) corpusTaggedMatched++;
+
+function auditCorpusDir(dirRel, minOverall, minTagged, minTmSingleLine) {
+  let files = 0;
+  let matchedBytes = 0;
+  let totalBytes = 0;
+  let taggedMatched = 0;
+  let taggedTotal = 0;
+  let tmMatched = 0;
+  let tmTotal = 0;
+  for (const file of walkTsm(join(ROOT, dirRel))) {
+    const src = readFileSync(file, 'utf8');
+    const buf = Buffer.from(src, 'utf8');
+    const tree = tsParser.parse(src);
+    check(tree && tree.rootNode && tree.rootNode.type === 'document', `[corpus] failed to parse ${file}`);
+    const engTags = new Map();
+    const engSpans = [];
+    const out = execFileSync(TSRC, ['--stage=tokens', file], { encoding: 'utf8' });
+    for (const line of out.split('\n')) {
+      const m = /^\[(\d+),(\d+)\) (\w+) /.exec(line);
+      if (!m) continue;
+      const s = Number(m[1]), e = Number(m[2]), tag = m[3];
+      for (let b = s; b < e; b++) engTags.set(b, tag);
+      engSpans.push({ s, e, tag });
     }
-  }
-  // Verify TextMate label regex matches every C++ engine `<label>` IN ITS FULL LINE CONTEXT
-  for (const lbl of engLabels) {
-    let ls = lbl.s;
-    while (ls > 0 && buf[ls - 1] !== 0x0a) ls--;
-    let le = lbl.e;
-    while (le < buf.length && buf[le] !== 0x0a) le++;
-    const fullLine = buf.subarray(ls, le).toString('utf8');
-    tmLabelRe.lastIndex = 0;
-    const hits = [...fullLine.matchAll(tmLabelRe)].map((m) => m[0]);
-    check(hits.includes(lbl.text), `[corpus textmate] missed label ${lbl.text} in line ${JSON.stringify(fullLine)} (${file})`);
-  }
-  // Verify TextMate fence opener regex never false-fires on mid-line backticks in full lines
-  for (const line of src.split('\n')) {
-    if (line.startsWith('```') && line.indexOf('`', 3) >= 0 && !/^`+[^`]*$/.test(line)) {
-      check(!tmFenceBeginRe.test(line), `[corpus textmate] fence opener matched line with interior backtick: ${line}`);
+    const tsTags = new Map();
+    for (const cap of tsQuery.captures(tree.rootNode)) {
+      const n = cap.node;
+      const sb = Buffer.byteLength(src.slice(0, n.startIndex), 'utf8');
+      const eb = Buffer.byteLength(src.slice(0, n.endIndex), 'utf8');
+      for (let b = sb; b < eb; b++) if (!tsTags.has(b)) tsTags.set(b, cap.name);
     }
+    tree.delete();
+    for (let b = 0; b < buf.length; b++) {
+      const ch = buf[b];
+      if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) continue;
+      totalBytes++;
+      const et = engTags.get(b) ?? '';
+      const tt = tsTags.get(b) ?? '';
+      if (et === tt) matchedBytes++;
+      if (et !== '' || tt !== '') {
+        taggedTotal++;
+        if (et === tt) taggedMatched++;
+      }
+    }
+    // Run full stateful TextMate document tokenizer and check emitted scopes against single-line contract
+    const tmScopes = tmTokenizeDoc(src);
+    const tmTags = new Map();
+    for (const sc of tmScopes) {
+      const mapped = TM_TO_TAG[sc.name];
+      if (!mapped) continue;
+      for (let b = sc.byteS; b < sc.byteE; b++) if (!tmTags.has(b)) tmTags.set(b, mapped);
+    }
+    // Check single-line engine spans (labels, refs, math, code, comments, regions, headings) against actual TextMate scopes
+    for (const sp of engSpans) {
+      if (sp.tag === 'embedded' || sp.tag === 'operator' || sp.tag === 'punctuation') continue;
+      const slice = buf.subarray(sp.s, sp.e);
+      if (slice.includes(0x0a)) continue; // multiline spans belong to engine/Tree-sitter per first-paint contract
+      if (sp.tag === 'type' || sp.tag === 'constant' || sp.tag === 'label' || sp.tag === 'string' || sp.tag === 'comment') {
+        tmTotal++;
+        let hit = false;
+        for (let b = sp.s; b < sp.e; b++) {
+          const tt = tmTags.get(b);
+          if (tt === sp.tag || (sp.tag === 'label' && tt === 'function')) { hit = true; break; }
+        }
+        if (hit) tmMatched++;
+      }
+    }
+    // Verify TextMate fence opener regex never false-fires on mid-line backticks in full lines
+    for (const line of src.split('\n')) {
+      if (line.startsWith('```') && line.indexOf('`', 3) >= 0 && !/^`+[^`]*$/.test(line)) {
+        check(!tmFenceBeginRe.test(line), `[corpus textmate] fence opener matched line with interior backtick: ${line}`);
+      }
+    }
+    files++;
   }
-  corpusFiles++;
+  const pct = totalBytes ? (100 * matchedBytes / totalBytes) : 100;
+  const taggedPct = taggedTotal ? (100 * taggedMatched / taggedTotal) : 100;
+  const tmPct = tmTotal ? (100 * tmMatched / tmTotal) : 100;
+  check(pct >= minOverall, `[${dirRel}] C++ vs Tree-sitter overall agreement ${pct.toFixed(1)}% < ${minOverall}%`);
+  check(taggedPct >= minTagged, `[${dirRel}] C++ vs Tree-sitter tagged-only agreement ${taggedPct.toFixed(1)}% < ${minTagged}%`);
+  check(tmPct >= minTmSingleLine, `[${dirRel}] C++ vs TextMate single-line scope agreement ${tmPct.toFixed(1)}% < ${minTmSingleLine}%`);
+  console.log(`check-grammar-parity: ${dirRel} — Tree-sitter ${pct.toFixed(1)}% overall / ${taggedPct.toFixed(1)}% tagged-only, TextMate single-line ${tmPct.toFixed(1)}% (${tmMatched}/${tmTotal}) across ${files} files`);
+  return files;
 }
-const pct = corpusTotalBytes ? (100 * corpusMatchedBytes / corpusTotalBytes) : 100;
-const taggedPct = corpusTaggedTotal ? (100 * corpusTaggedMatched / corpusTaggedTotal) : 100;
-check(pct >= 95.0, `[corpus] C++ vs WASM Tree-sitter overall byte agreement ${pct.toFixed(1)}% < 95.0%`);
-check(taggedPct >= 94.0, `[corpus] C++ vs WASM Tree-sitter tagged-only byte agreement ${taggedPct.toFixed(1)}% < 94.0%`);
-console.log(`check-grammar-parity: corpus agreement ${pct.toFixed(1)}% overall / ${taggedPct.toFixed(1)}% tagged-only across ${corpusFiles} fixtures (${corpusTaggedTotal} tagged / ${corpusTotalBytes} non-blank bytes)`);
+
+const fixtureFiles = auditCorpusDir('test/fixtures', 95.0, 94.0, 90.0);
+const typstCorpusFiles = auditCorpusDir('test/corpus', 85.0, 75.0, 85.0);
+const corpusFiles = fixtureFiles + typstCorpusFiles;
 
 tsQuery.delete();
 tsParser.delete();

@@ -53,6 +53,22 @@
         ]
       }
     ],
+    "semanticTokenTypes": [
+      {
+        "id": "tsmPlain",
+        "description": "Plain prose text that overrides coarse single-line first-paint TextMate scopes."
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "tsm",
+        "scopes": {
+          "tsmPlain": [
+            "source.tsm"
+          ]
+        }
+      }
+    ],
     "commands": [
       {
         "command": "tsm.openPreview",

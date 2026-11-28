@@ -11,6 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
 const engine = require(join(root, 'editors/vscode-tsm/src/engine.js'));
 const features = require(join(root, 'editors/vscode-tsm/src/features.js'));
+const { tsmTokens, semanticSpans, PLAIN_TYPE } = require(join(root, 'editors/vscode-tsm/src/tokens.js'));
 
 const SRC = [
   '= 标题 <intro>',
@@ -71,4 +72,19 @@ test('editor: engine tokens and outline in UTF-16', async ({}, testInfo) => {
   expect(FM.slice(fo.frontMatter.span[0], fo.frontMatter.span[1])).toBe('---\ntitle: "Post"\n---');
   expect(fo.headings.map((h) => h.title)).toEqual(['After']);
   expect(engine.tokens(FM)[0]).toEqual({ s: 0, e: fo.frontMatter.span[1], tag: 'comment' });
+
+  // Semantic token provider overrides false TextMate math scope (`$foo$` in `Here $a +\nb$foo$x$ end.`)
+  // back to `tsmPlain` (`source.tsm`) in both warm engine and cold-start Tree-sitter paths, while
+  // leaving embedded fenced code blocks untouched for VS Code's embedded language grammars.
+  const ML = 'Here $a +\nb$foo$x$ end.\n\n```js\nconst x = 1;\n```\n';
+  for (const raw of [engine.tokens(ML), await tsmTokens(root, ML)]) {
+    const spans = semanticSpans(ML, raw);
+    const has = (type, sub) => spans.some((sp) => sp.type === type && ML.slice(sp.s, sp.e) === sub);
+    expect(has('type', '$a +\nb$')).toBe(true);
+    expect(has(PLAIN_TYPE, 'foo')).toBe(true);
+    expect(has('type', '$x$')).toBe(true);
+    const embStart = ML.indexOf('const x = 1;');
+    const embEnd = embStart + 'const x = 1;'.length;
+    expect(spans.some((sp) => sp.s < embEnd && sp.e > embStart)).toBe(false);
+  }
 });
