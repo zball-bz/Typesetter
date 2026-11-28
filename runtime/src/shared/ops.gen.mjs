@@ -1,7 +1,7 @@
 // GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit.
-export const OPS_VERSION = 17;
+export const OPS_VERSION = 18;
 export const OPS_MIN_COMPAT = 11;
-export const SCHEMA_HASH = 'cb4b1af8';
+export const SCHEMA_HASH = '4121297f';
 export const SINCE = Object.freeze({
   "op": {
     "1": 6,
@@ -59,7 +59,8 @@ export const SINCE = Object.freeze({
     "36": 12,
     "37": 12,
     "38": 15,
-    "39": 17
+    "39": 17,
+    "40": 18
   },
   "attr": {
     "0": {
@@ -615,6 +616,22 @@ export const SINCE = Object.freeze({
       "54": 11,
       "55": 11,
       "112": 17
+    },
+    "40": {
+      "0": 9,
+      "6": 9,
+      "18": 18,
+      "19": 18,
+      "28": 18,
+      "29": 18,
+      "31": 9,
+      "32": 9,
+      "33": 9,
+      "34": 9,
+      "35": 9,
+      "54": 11,
+      "55": 11,
+      "114": 18
     }
   }
 });
@@ -674,7 +691,8 @@ export const KIND = Object.freeze(Object.assign(Object.create(null), {
   "equations": 36,
   "fill": 37,
   "terms": 38,
-  "decl_mark": 39
+  "decl_mark": 39,
+  "graphic": 40
 }));
 export const ARGK = Object.freeze(Object.assign(Object.create(null), {
   "label": 0,
@@ -790,7 +808,8 @@ export const ARGK = Object.freeze(Object.assign(Object.create(null), {
   "hyphens": 110,
   "overflowWrap": 111,
   "epoch": 112,
-  "dir": 113
+  "dir": 113,
+  "spec": 114
 }));
 export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
   "doc": {
@@ -1621,6 +1640,29 @@ export const SCHEMA = Object.freeze(Object.assign(Object.create(null), {
     "inline": "skip",
     "attrs": {
       "epoch": "int:0:1073741824",
+      "label": "label",
+      "role": "ident",
+      "slot": "ident",
+      "syn": "ident",
+      "copy": "copy",
+      "class": "classlist",
+      "ext": "ext",
+      "style": "delta",
+      "attach": "enum:prev|next|both"
+    },
+    "resolved": []
+  },
+  "graphic": {
+    "id": 40,
+    "level": "block",
+    "body": "data",
+    "inline": "unsupported",
+    "attrs": {
+      "w": "num:1:100000",
+      "h": "num:1:100000",
+      "scale": "num:0:100",
+      "alt": "str",
+      "spec": "str",
       "label": "label",
       "role": "ident",
       "slot": "ident",

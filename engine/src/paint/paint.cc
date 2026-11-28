@@ -420,6 +420,7 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
   out.gapAfterPx = p + 1 < lr.paras.size() ? (double)((i64)lr.paras[p + 1].y - ((i64)fr.y + fr.h)) / 64.0 : -1;
   out.nodes.clear();
   out.runs.clear();
+  out.graphics.clear();
   // Source anchors are PARA-RELATIVE (base in data-s0 on the container): an
   // edit then leaves every untouched paragraph byte-identical in serialized
   // form, so the editing loop patches exactly the damaged paragraphs
@@ -486,6 +487,54 @@ void paintBlock(const LayoutResult& lr, size_t p, const std::vector<TopBlock>& t
         n.src = l.placeholder ? 0 : im.src;  // (plan P3-32) layout's: a failed image is its alt box
         n.alt = im.alt;
         n.heightPx = suToPx(l.height);
+        break;
+      }
+      case FragKind::Graphic: {
+        const GraphicData& gd = std::get<GraphicData>(u.data);
+        n.alt = gd.alt;
+        n.heightPx = suToPx(l.height);
+        if (gd.spec && l.graphicIdx < lr.graphics.size()) {
+          const LaidGraphic& lg = lr.graphics[l.graphicIdx];
+          DLGraphic dg;
+          dg.spec = gd.spec.get();
+          dg.unitIdx = l.unitIdx;
+          dg.logicalW = lg.logicalW;
+          dg.logicalH = lg.logicalH;
+          dg.scale = lg.scale;
+          dg.alt = gd.alt;
+          dg.resolved = lg.resolved;
+          dg.labels.resize(gd.spec->labels.size());
+          for (size_t li = 0; li < gd.spec->labels.size(); li++) {
+            DLGraphicLabel& gl = dg.labels[li];
+            if (li < lg.resolved.size()) gl.matrix = lg.resolved[li].overlayMatrix;
+            gl.color = gd.spec->labels[li].color;
+            if (li >= lg.labelLines.size() || li >= u.cells.size()) continue;
+            const HList& hl = u.cells[li].hl;
+            for (const Fragment& lf : lg.labelLines[li]) {
+              DLNode ln;
+              ln.kind = FragKind::Line;
+              ln.y = lf.y;
+              ln.left = lf.left;
+              ln.width = lf.width;
+              ln.baseline = lf.baseline;
+              ln.span = lf.srcSpan;
+              ln.ragged = true;
+              ln.h = &hl;
+              ln.runBegin = (u32)out.runs.size();
+              lineRuns(lf, hl, strs, out.runs, cfg.runWidths);
+              if (cfg.a11yMathLabel)
+                for (size_t k = ln.runBegin; k < out.runs.size(); k++)
+                  if (out.runs[k].k == DLRun::K::Math) out.runs[k].mathLabel = true;
+              if (styles && metrics)
+                for (size_t r = ln.runBegin; r < out.runs.size(); r++)
+                  out.runs[r].lh = runLineHeight(styles->get(out.runs[r].face), out.runs[r].face, cfg, *metrics);
+              ln.runEnd = (u32)out.runs.size();
+              gl.lines.push_back(ln);
+            }
+          }
+          n.graphicIdx = (u32)out.graphics.size();
+          out.graphics.push_back(std::move(dg));
+        }
         break;
       }
       case FragKind::CodeRow: {
@@ -745,6 +794,46 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
         ref(im.alt);
         break;
       }
+      case FragKind::Graphic: {
+        const GraphicData& gd = std::get<GraphicData>(u.data);
+        h.dbl(suToPx(l.height));
+        ref(gd.specStr);
+        ref(gd.alt);
+        if (gd.spec && l.graphicIdx < lr.graphics.size()) {
+          const LaidGraphic& lg = lr.graphics[l.graphicIdx];
+          h.dbl(lg.logicalW);
+          h.dbl(lg.logicalH);
+          h.dbl(lg.scale);
+          u32Val((u32)lg.labelLines.size());
+          for (size_t li = 0; li < lg.labelLines.size() && li < u.cells.size(); li++) {
+            if (li < lg.resolved.size()) {
+              const Affine2D& xf = lg.resolved[li].overlayMatrix;
+              h.dbl(xf.a); h.dbl(xf.b); h.dbl(xf.c); h.dbl(xf.d); h.dbl(xf.e); h.dbl(xf.f);
+            }
+            const HList& hl = u.cells[li].hl;
+            for (const Fragment& lf : lg.labelLines[li]) {
+              runsBuf.clear();
+              lineRuns(lf, hl, strs, runsBuf, cfg.runWidths);
+              u32Val((u32)runsBuf.size());
+              for (const DLRun& d : runsBuf) {
+                u32Val((u32)d.k);
+                styling(d.face);
+                linkTarget(d.link);
+                const float lh = runLineHeight(styles.get(d.face), d.face, cfg, metrics);
+                h.dbl((double)lh);
+                if (d.k == DLRun::K::Math) {
+                  hashMathBox(hashMathBox, d.math);
+                  if (css) internMathBoxCss(d.math, *css);
+                } else if (css) {
+                  dummy.clear();
+                  css->internRun(styles.get(d.face), cfg.baseSizePx, lh, false, false, strs, dummy);
+                }
+              }
+            }
+          }
+        }
+        break;
+      }
       case FragKind::CodeRow: {
         const GridData& g = std::get<GridData>(u.data);
         u32Val(l.codeHl ? 1u : 0u);
@@ -919,7 +1008,7 @@ Key128 blockSignature(const LayoutResult& lr, size_t p, const std::vector<TopBlo
 
 std::string dumpDisplayList(const LayoutResult& lr, const std::vector<TopBlock>& tops, const StyleTable& styles,
                             const Interner& strs, const PaintSettings& cfg) {
-  static const char* const kKind[] = {"line", "rule", "code", "raw", "math", "image", "frame"};
+  static const char* const kKind[] = {"line", "rule", "code", "raw", "math", "image", "frame", "graphic"};
   static_assert(std::size(kKind) == kFragKindCount, "kKind must match FragKind");
   static const char* const kRun[] = {"words", "chars", "glyph", "hyphen", "spacer",
                                      "math",  "image", "raw",   "code",   "cont"};

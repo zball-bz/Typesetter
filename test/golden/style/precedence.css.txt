@@ -9,6 +9,7 @@
 :where(ul,ol){padding-inline-start:1.5em}
 :where(blockquote){padding-inline-start:1em}
 :where(img){text-align:center;break-after:avoid}
+:where(.tsr-graphic-s){text-align:center;break-after:avoid}
 :where(p.tsr-mathblock){text-align:center}
 :where(.tsr-err){font-family:var(--tsr-font-mono, monospace);text-align:start}
 :where(:not(pre) > code){color:#0000aa}

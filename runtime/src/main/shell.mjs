@@ -70,6 +70,11 @@ const LAYOUT_CSS = `
 .tsr-imgph { position: absolute; border: 1px dashed currentColor; opacity: 0.5;
              display: flex; align-items: center; justify-content: center;
              font-size: 0.85em; box-sizing: border-box; }
+/* declarative vector graphics (docs/v2/graphic-design.md) */
+.tsr-graphic { position: absolute; overflow: hidden; text-indent: 0; }
+.tsr-gsvg { display: block; width: 100%; height: 100%; }
+.tsr-glabels { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
+.tsr-glabel { position: absolute; transform-origin: 0 0; pointer-events: auto; }
 /* (plan P3-28) raw content, block or inline, is laid out in one context —
    the document's font, wrapping, normal line-height (a line's 0 must not
    reach it) — the one measureHtml measures it in */

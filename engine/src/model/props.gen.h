@@ -879,6 +879,7 @@ inline constexpr PropId kPropOfArg[] = {  // by ArgK id
     PropId::textOverflowWrap,  // overflowWrap
     PropId::None,  // epoch
     PropId::textDir,  // dir
+    PropId::None,  // spec
 };
 inline PropId propOf(ArgK k) { return (size_t)k < sizeof kPropOfArg / sizeof kPropOfArg[0] ? kPropOfArg[(size_t)k] : PropId::None; }
 

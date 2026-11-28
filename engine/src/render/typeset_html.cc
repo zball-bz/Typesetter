@@ -218,6 +218,62 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
       }
       return;
     }
+    case FragKind::Graphic: {  // declarative vector graphic + native inline label overlay
+      {
+        Tag t(out, "div");
+        t.attrSafe("class", "tsr-graphic");
+        t.attrSafe("data-syn", "graphic");
+        anchor(t);
+        lineSpan(t);
+        pos3(t).px("height", n.heightPx);
+        t.open();
+      }
+      anchor2();
+      if (n.graphicIdx < blk.graphics.size()) {
+        const DLGraphic& dg = blk.graphics[n.graphicIdx];
+        if (dg.spec) {
+          const std::string pfx =
+              AnchorNamer::current().prefix + "g" + std::to_string(blk.pid) + "-" + std::to_string(dg.unitIdx);
+          writeGraphicSvg(out, *dg.spec, &dg.resolved, pfx, dg.alt ? strs.get(dg.alt) : std::string_view{});
+          if (!dg.labels.empty()) {
+            {
+              Tag ov(out, "div");
+              ov.attrSafe("class", "tsr-glabels");
+              ov.px("width", dg.logicalW).px("height", dg.logicalH);
+              if (std::fabs(dg.scale - 1.0) > 1e-4) {
+                char sbuf[48];
+                std::snprintf(sbuf, sizeof sbuf, "scale(%.6f)", dg.scale);
+                ov.decl("transform", sbuf);
+              }
+              ov.open();
+            }
+            for (const DLGraphicLabel& gl : dg.labels) {
+              if (gl.lines.empty()) continue;
+              {
+                Tag lt(out, "div");
+                lt.attrSafe("class", "tsr-glabel");
+                if (gl.matrix.isPureTranslation()) {
+                  lt.px("left", gl.matrix.e).px("top", gl.matrix.f);
+                } else {
+                  char mbuf[160];
+                  std::snprintf(mbuf, sizeof mbuf, "matrix(%.6f,%.6f,%.6f,%.6f,%.4f,%.4f)", gl.matrix.a, gl.matrix.b,
+                                gl.matrix.c, gl.matrix.d, gl.matrix.e, gl.matrix.f);
+                  lt.decl("left", "0").decl("top", "0").decl("transform", mbuf);
+                }
+                if (!gl.color.empty()) lt.declEsc("color", gl.color);
+                lt.open();
+              }
+              for (const DLNode& ln : gl.lines)
+                writeNode(out, blk, ln, 0, srcBase, styles, strs, basePx, css);
+              out += "</div>";
+            }
+            out += "</div>";
+          }
+        }
+      }
+      out += "</div>\n";
+      return;
+    }
     case FragKind::Line:
     case FragKind::CodeRow:
       break;

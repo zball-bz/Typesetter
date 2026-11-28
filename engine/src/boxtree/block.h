@@ -20,7 +20,7 @@ namespace tsr {
 // or a display formula → Replaced; block children → Stack
 enum class LayouterId : u8 { Paragraph, Stack, Replaced, Grid, Table };
 // what a Replaced block paints
-enum class Painter : u8 { None, Rule, Image, Raw, MathRow };
+enum class Painter : u8 { None, Rule, Image, Raw, MathRow, Graphic };
 
 // (plan P3-07; design T6/T7 Sep) what joins a line to the next in content
 // text — copy's separator: a break's (Space: a consumed source space; None:
@@ -106,7 +106,7 @@ struct BoxModel {
 // what a block is (its layouter's case; the dumps' name)
 enum class TraitsId : u8 {
   Root, Para, Caption, Heading, List, Item, Quote, Group, Figure, Code, Table, Image, Float, Math, Raw,
-  Rule, Error, Marker, Cell, Equations, N
+  Rule, Error, Marker, Cell, Equations, Graphic, N
 };
 
 // (plan P3-10; design T6 TableSpec) a table's tracks: Fr(1) columns, or a

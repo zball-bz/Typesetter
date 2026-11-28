@@ -23,6 +23,7 @@ inline constexpr const char* kStdNames[] = {
     "figure",
     "fill",
     "glossary",
+    "graphic",
     "group",
     "heading",
     "image",

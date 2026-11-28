@@ -590,6 +590,22 @@ const AttrSpec kA_decl_mark[] = {
     {35, "ext", Dom::Ext, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
     {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
     {55, "attach", Dom::Enum, 0, 0, kM_decl_mark_attach, nullptr, 3, false, false, 0, 11, 0, false}};
+const char* const kM_graphic_attach[] = {"prev", "next", "both"};
+const AttrSpec kA_graphic[] = {
+    {18, "w", Dom::Num, 1, 100000, nullptr, nullptr, 0, false, false, 0, 18, 0, false},
+    {19, "h", Dom::Num, 1, 100000, nullptr, nullptr, 0, false, false, 0, 18, 0, false},
+    {28, "scale", Dom::Num, 0, 100, nullptr, nullptr, 0, false, false, 0, 18, 0, false},
+    {29, "alt", Dom::Str, 0, 0, nullptr, nullptr, 0, false, false, 0, 18, 0, false},
+    {114, "spec", Dom::Str, 0, 0, nullptr, nullptr, 0, false, false, 0, 18, 0, false},
+    {0, "label", Dom::Label, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
+    {6, "role", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
+    {31, "slot", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
+    {32, "syn", Dom::Ident, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
+    {33, "copy", Dom::Text, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 8, false},
+    {34, "class", Dom::Text, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 9, false},
+    {35, "ext", Dom::Ext, 0, 0, nullptr, nullptr, 0, false, false, 0, 9, 0, false},
+    {54, "style", Dom::Delta, 0, 0, nullptr, nullptr, 0, false, false, 0, 11, 0, false},
+    {55, "attach", Dom::Enum, 0, 0, kM_graphic_attach, nullptr, 3, false, false, 0, 11, 0, false}};
 const std::uint16_t kS_margin[] = {6};
 const std::uint16_t kS_extra[] = {21};
 const std::uint16_t kS_caption[] = {8};
@@ -636,7 +652,8 @@ const KindInfo kKinds[KIND_COUNT] = {
     {"equations", Level::Block, Body::Blocks, InlineShape::Unsupported, 12, kA_equations, 9},
     {"fill", Level::Inline, Body::None, InlineShape::Fill, 12, kA_fill, 9},
     {"terms", Level::Block, Body::Items, InlineShape::Unsupported, 15, kA_terms, 9},
-    {"decl_mark", Level::Trivia, Body::None, InlineShape::Skip, 17, kA_decl_mark, 10}};
+    {"decl_mark", Level::Trivia, Body::None, InlineShape::Skip, 17, kA_decl_mark, 10},
+    {"graphic", Level::Block, Body::Data, InlineShape::Unsupported, 18, kA_graphic, 14}};
 
 const DeclInfo kDecls[DECL_COUNT] = {
     {nullptr, false, 0},

@@ -13,7 +13,7 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 BUILD=engine/build-fuzz
-TARGETS=(fuzz_linepass fuzz_inline fuzz_opreader fuzz_settings fuzz_resanswer fuzz_lower fuzz_fragment fuzz_inputs fuzz_tsmf fuzz_math fuzz_hyphen fuzz_registry_cascade fuzz_paginate_grid fuzz_typeset_full)
+TARGETS=(fuzz_linepass fuzz_inline fuzz_opreader fuzz_settings fuzz_resanswer fuzz_lower fuzz_fragment fuzz_inputs fuzz_tsmf fuzz_math fuzz_hyphen fuzz_registry_cascade fuzz_paginate_grid fuzz_typeset_full fuzz_graphic)
 
 if [ ! -f "$BUILD/CMakeCache.txt" ]; then
   GEN="Unix Makefiles"; command -v ninja >/dev/null && GEN=Ninja
@@ -33,6 +33,10 @@ seed() {
   [ "$t" = fuzz_opreader ] && ext=ops
   [ "$t" = fuzz_paginate_grid ] && ext=ops
   [ "$t" = fuzz_typeset_full ] && ext=ops
+  if [ "$t" = fuzz_graphic ]; then
+    printf '{"w":400,"h":160,"prims":[{"t":"rect","x":10,"y":10,"w":80,"h":40,"rx":4,"fill":"hatch-c1","stroke":"ink"},{"t":"line","x1":90,"y1":30,"x2":180,"y2":30,"arrowEnd":"stealth","dash":[4,3]},{"t":"path","d":"M 10 100 Q 80 40 160 100 A 20 20 0 0 1 200 100 Z","fill":"c2-soft"},{"t":"group","translate":[200,20],"rotate":15,"clip":{"x":0,"y":0,"w":150,"h":100},"kids":[{"t":"label","idx":0,"x":40,"y":30,"rotate":-90,"size":0.72,"anchor":"baseline-center","box":{"pad":4,"rx":3,"fill":"paper","stroke":"c1"}}]}]}' > "$dir/seed-graphic.json"
+    return
+  fi
   if [ "$t" = fuzz_math ]; then
     cp -n test/fixtures/math/*.tsm "$dir/" 2>/dev/null || true
     printf 'sum_(i=1)^n x_i = frac(n(n+1), 2)' > "$dir/seed-sum.txt"

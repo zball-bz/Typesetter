@@ -97,8 +97,24 @@ struct DLNode {
   // Image: src (0 = placeholder) and alt; Raw: markup
   StrRef src = 0, alt = 0;
   const BoxModel* box = nullptr;  // (plan P3-14) Frame: its block's padding, border, colours
-  const HList* h = nullptr;     // Line: the stream its Words / Chars runs read
-  u32 runBegin = 0, runEnd = 0;  // into DLBlock::runs
+  u32 graphicIdx = ~0u;           // Graphic: index into DLBlock::graphics
+  const HList* h = nullptr;       // Line: the stream its Words / Chars runs read
+  u32 runBegin = 0, runEnd = 0;   // into DLBlock::runs
+};
+
+struct DLGraphicLabel {
+  Affine2D matrix;
+  std::string color;
+  std::vector<DLNode> lines;
+};
+
+struct DLGraphic {
+  const GraphicSpec* spec = nullptr;
+  u32 unitIdx = 0;
+  double logicalW = 0, logicalH = 0, scale = 1.0;
+  StrRef alt = 0;
+  std::vector<GResolvedLabel> resolved;
+  std::vector<DLGraphicLabel> labels;
 };
 
 struct DLBlock {
@@ -111,6 +127,7 @@ struct DLBlock {
   std::string_view role;    // (plan P3-23; D-R02) its node's role: data-role
   std::vector<DLNode> nodes;  // fragment order
   std::vector<DLRun> runs;
+  std::vector<DLGraphic> graphics;
 };
 
 // the document root's render contract (plan P1-04)

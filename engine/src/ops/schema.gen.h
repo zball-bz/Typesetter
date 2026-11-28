@@ -4,11 +4,11 @@
 
 namespace tsr {
 
-constexpr std::uint8_t OPS_VERSION = 17;
+constexpr std::uint8_t OPS_VERSION = 18;
 constexpr std::uint8_t OPS_MIN_COMPAT = 11;
-constexpr const char* SCHEMA_HASH = "cb4b1af8";
-constexpr std::uint16_t KIND_COUNT = 40;
-constexpr std::uint16_t ARGK_COUNT = 114;
+constexpr const char* SCHEMA_HASH = "4121297f";
+constexpr std::uint16_t KIND_COUNT = 41;
+constexpr std::uint16_t ARGK_COUNT = 115;
 
 enum class Level : std::uint8_t { Block, Inline, Adaptive, Transparent, Trivia };
 enum class Body : std::uint8_t { None, Inline, Blocks, Items, Code, Position, Rows, Cells, Data, Text };

@@ -110,6 +110,7 @@ struct Writer {
       case (u16)Kind::trow: out = {"tr"}; break;
       case (u16)Kind::tcell: out = {"td"}; break;
       case (u16)Kind::image: out = {"img"}; break;
+      case (u16)Kind::graphic: out = {".tsr-graphic-s"}; break;
       case (u16)Kind::link:
       case (u16)Kind::ref: out = {"a"}; break;
       case (u16)Kind::mathblock: out = {"p.tsr-mathblock"}; break;

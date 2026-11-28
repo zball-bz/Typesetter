@@ -17,6 +17,7 @@
   [{"slot": "term"}, {"weight": 700}],
   [{"kind": "quote"}, {"blockIndent": {"setting": "quote.indent", "unit": "em"}}],
   [{"kind": "image"}, {"parAlign": "center", "keepWithNext": true}],
+  [{"kind": "graphic"}, {"parAlign": "center", "keepWithNext": true}],
   [{"kind": "image", "side": "left"}, {"parAlign": "justify", "keepWithNext": false}],
   [{"kind": "image", "side": "right"}, {"parAlign": "justify", "keepWithNext": false}],
   [{"kind": "mathblock"}, {"parAlign": "center"}],

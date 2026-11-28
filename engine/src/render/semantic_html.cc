@@ -9,6 +9,7 @@
 #include "../code/overlay.h"
 #include "../model/cascade.h"
 #include "../elements/registry.h"
+#include "../graphic/graphic.h"
 #include "../math/env.h"
 #include "../math/math.h"
 #include "math_html.h"
@@ -37,6 +38,7 @@ struct Sem {
   // a title as a contents entry copies it (renderSemanticTitles): a link or
   // reference as its text, a marker left out
   bool titleCopy = false;
+  u32 graphicSeq = 0;
 
   const ArgVal* arg(const ContentNode* n, ArgK k) {
     for (const ArgVal& a : n->args)
@@ -407,7 +409,7 @@ struct Sem {
       case Kind::tcell: case Kind::term: case Kind::collect: case Kind::mathblock: case Kind::raw:
       case Kind::seq: case Kind::image: case Kind::note: case Kind::field: case Kind::event: case Kind::slot:
       case Kind::when: case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::equations:
-      case Kind::fill: case Kind::terms: case Kind::decl_mark:
+      case Kind::fill: case Kind::terms: case Kind::decl_mark: case Kind::graphic:
         // an inline object of the shaper's flatten table (plan P1-13) is
         // painted, never dropped; other kinds keep their content (block
         // kinds in inline position are the placement rules', P2-11/P3-17)
@@ -747,6 +749,92 @@ struct Sem {
           t.open();
           out += "\n";
         }
+        return;
+      }
+      case Kind::graphic: {
+        const std::string_view alt = argS(n, ArgK::alt);
+        if (!math.boxes) {  // feed profile fallback
+          out += "<p class=\"tsr-graphic-alt\">";
+          if (!alt.empty()) {
+            out += "[";
+            esc(out, alt);
+            out += "]";
+          }
+          out += "</p>\n";
+          return;
+        }
+        GraphicSpec sp;
+        std::string gerr;
+        const std::string_view specStr = argS(n, ArgK::spec);
+        parseGraphicSpec(specStr.empty() ? std::string_view("{}") : specStr, argN(n, ArgK::w, 320.0),
+                         argN(n, ArgK::h, 180.0), (u32)n->kids.size(), sp, gerr);
+        const double sc = argN(n, ArgK::scale, 0.0);
+        {
+          Tag t(out, "div");
+          t.attrSafe("class", "tsr-graphic-s");
+          attrs(t, n, pid);
+          if (sc > 0 && sc <= 1.0) {
+            char wbuf[32];
+            std::snprintf(wbuf, sizeof wbuf, "%.2f%%", sc * 100.0);
+            t.decl("width", wbuf);
+          } else {
+            t.px("max-width", sp.w);
+          }
+          char arbuf[64];
+          std::snprintf(arbuf, sizeof arbuf, "%.4f / %.4f", sp.w, sp.h);
+          t.decl("aspect-ratio", arbuf);
+          t.open();
+        }
+        const std::string pfx = AnchorNamer::current().prefix + "gs" + std::to_string(graphicSeq++);
+        writeGraphicSvg(out, sp, nullptr, pfx, alt);
+        if (!n->kids.empty()) {
+          out += "<div class=\"tsr-glabels-s\">";
+          for (size_t i = 0; i < n->kids.size() && i < sp.labels.size(); i++) {
+            const GLabelMeta& m = sp.labels[i];
+            const auto [gx, gy] = m.groupTransform.apply(m.x + m.dx, m.y + m.dy);
+            const double leftPct = sp.w > 0 ? (gx / sp.w) * 100.0 : 0.0;
+            const double topPct = sp.h > 0 ? (gy / sp.h) * 100.0 : 0.0;
+            const char* tx = m.ax == GAlignX::Start ? "0%" : m.ax == GAlignX::End ? "-100%" : "-50%";
+            const char* ty = m.ay == GAlignY::Top ? "0%" : m.ay == GAlignY::Bottom ? "-100%"
+                             : m.ay == GAlignY::Baseline ? "-75%" : "-50%";
+            const double totalRot = m.groupRotateDeg + m.rotate;
+            {
+              Tag lt(out, "span");
+              lt.attrSafe("class", m.hasBox ? "tsr-glabel-s tsr-glabel-box" : "tsr-glabel-s");
+              char posBuf[32];
+              std::snprintf(posBuf, sizeof posBuf, "%.4f%%", leftPct);
+              lt.decl("left", posBuf);
+              std::snprintf(posBuf, sizeof posBuf, "%.4f%%", topPct);
+              lt.decl("top", posBuf);
+              char xfBuf[96];
+              if (std::fabs(totalRot) > 1e-4)
+                std::snprintf(xfBuf, sizeof xfBuf, "rotate(%.3fdeg) translate(%s,%s)", totalRot, tx, ty);
+              else
+                std::snprintf(xfBuf, sizeof xfBuf, "translate(%s,%s)", tx, ty);
+              lt.decl("transform", xfBuf);
+              if (!m.color.empty()) lt.declEsc("color", m.color);
+              if (m.hasBox) {
+                char padBuf[48];
+                std::snprintf(padBuf, sizeof padBuf, "%.2fpx %.2fpx", m.box.padY, m.box.padX);
+                lt.decl("padding", padBuf);
+                if (m.box.rx > 0) lt.px("border-radius", m.box.rx);
+                const std::string bgCss = resolveGraphicColorCss(m.box.fill);
+                if (!bgCss.empty() && bgCss.size() != 4) lt.declEsc("background", bgCss);
+                const std::string brCss = resolveGraphicColorCss(m.box.stroke);
+                if (!brCss.empty() && brCss.size() != 4 && m.box.strokeWidth > 0) {
+                  char bbuf[128];
+                  std::snprintf(bbuf, sizeof bbuf, "%.2fpx solid %s", m.box.strokeWidth, brCss.c_str());
+                  lt.declEsc("border", bbuf);
+                }
+              }
+              lt.open();
+            }
+            inl(n->kids[i]);
+            out += "</span>";
+          }
+          out += "</div>";
+        }
+        out += "</div>\n";
         return;
       }
       case Kind::group: {

@@ -1,7 +1,7 @@
 <!-- GENERATED from engine/schema/schema.json by tools/gen-schema.mjs — do not edit. -->
 # Ops vocabulary (generated)
 
-The kind table of document-model §2.1, generated from `engine/schema/schema.json`. Ops version 17, min compat 11.
+The kind table of document-model §2.1, generated from `engine/schema/schema.json`. Ops version 18, min compat 11.
 
 | id | kind | level | body | inline | attributes (writer order: domain) | constructor |
 |---|---|---|---|---|---|---|
@@ -45,6 +45,7 @@ The kind table of document-model §2.1, generated from `engine/schema/schema.jso
 | 37 | `fill` | inline | none | fill | `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | `fill({options}, …)` (nullary) |
 | 38 | `terms` | block | items | unsupported | `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | `terms({options}, …)` |
 | 39 | `decl_mark` | trivia | none | skip | `epoch`: int:0:1073741824; `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | — |
+| 40 | `graphic` | block | data | unsupported | `w`: num:1:100000; `h`: num:1:100000; `scale`: num:0:100; `alt`: str; `spec`: str; `label`: label; `role`: ident; `slot`: ident; `syn`: ident; `copy`: copy; `class`: classlist; `ext`: ext; `style`: delta; `attach`: enum:prev\|next\|both | `graphic({options}, …)` (sealed) |
 
 Derived constructors (`stdlib.ctors`): `strong({options}, …)`, `em({options}, …)`, `style({options}, …)`, `figure(body, {options}, …)`, `toc({options}, …)` (nullary), `glossary({options}, …)` (nullary), `lof({options}, …)` (nullary), `lot({options}, …)` (nullary), `index({options}, …)` (nullary), `notes({options}, …)` (nullary), `pagebreak({options}, …)` (nullary), `linebreak({options}, …)` (nullary), `attach(attach, {options}, …)`, `bibliography(src, {options}, …)`, `counterUpdate(counter, {options}, …)`, `node(kind, {options}, …)` (sealed). Std functions: `val`, `m`, `plain`, `use`, `template`.
 

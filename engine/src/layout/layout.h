@@ -4,6 +4,7 @@
 #pragma once
 #include "../boxtree/block.h"
 #include "../break/break.h"
+#include "../graphic/graphic.h"
 #include "../resource/box.h"
 
 namespace tsr {
@@ -25,8 +26,9 @@ enum class FragKind : u8 {
   Math,     // a display formula's row
   Image,    // an image (or its placeholder)
   Frame,    // (plan P3-14) a framed block's padding, border and background, under its content
+  Graphic,  // declarative vector graphic with native inline labels (docs/v2/graphic-design.md)
 };
-inline constexpr size_t kFragKindCount = (size_t)FragKind::Frame + 1;
+inline constexpr size_t kFragKindCount = (size_t)FragKind::Graphic + 1;
 // (plan P3-12; design T6 VList penalties, D-Y04) the tier of a page break
 // just before a fragment — the layouters declare it, pagination relaxes it in
 // this order when a page cannot be filled otherwise: KeepTogether, then
@@ -91,6 +93,7 @@ struct Fragment {
   bool hostBox = false;              // (plan P3-28) a raw box the host measures at its width
   bool placeholder = false;          // (plan P3-32) an image without its size (failed): paint writes its alt box
   u16 mathRow = 0;                   // (plan P3-29) Math: which row of its formula
+  u32 graphicIdx = ~0u;              // Graphic: index into LayoutResult::graphics
   StrRef marker = 0;                 // a list marker / line number in the gutter
   StyleId markerStyle = 0;
   StrRef marker2 = 0;                // list marker kept beside CodeRow line numbers
@@ -132,11 +135,19 @@ struct UnitBreaks {
   BreakResult r;
 };
 
+struct LaidGraphic {
+  double logicalW = 0, logicalH = 0;
+  double scale = 1.0;
+  std::vector<GResolvedLabel> resolved;
+  std::vector<std::vector<Fragment>> labelLines;
+};
+
 struct LayoutResult {
   i64 docHeightSu = 0;
   Su gutterSu = 0;  // (plan P3-16) how far the line numbers stand left of the measure (paged sheets show it)
   std::vector<ParaFrame> paras;
   std::vector<UnitBreaks> breaks;  // every stream, in order
+  std::vector<LaidGraphic> graphics;
 };
 
 // Breaks and lays out (plan P1-15: breaking is layout's; the float

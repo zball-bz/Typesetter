@@ -217,6 +217,10 @@
   "decl_mark": [
    39,
    17
+  ],
+  "graphic": [
+   40,
+   18
   ]
  },
  "keys": {
@@ -333,7 +337,8 @@
   "hyphens": 110,
   "overflowWrap": 111,
   "epoch": 112,
-  "dir": 113
+  "dir": 113,
+  "spec": 114
  },
  "attrs": {
   "doc.dir": 17,
@@ -811,7 +816,21 @@
   "decl_mark.class": 9,
   "decl_mark.ext": 9,
   "decl_mark.style": 11,
-  "decl_mark.attach": 11
+  "decl_mark.attach": 11,
+  "graphic.w": 18,
+  "graphic.h": 18,
+  "graphic.scale": 18,
+  "graphic.alt": 18,
+  "graphic.spec": 18,
+  "graphic.label": 9,
+  "graphic.role": 9,
+  "graphic.slot": 9,
+  "graphic.syn": 9,
+  "graphic.copy": 9,
+  "graphic.class": 9,
+  "graphic.ext": 9,
+  "graphic.style": 11,
+  "graphic.attach": 11
  },
  "decls": {
   "element": [

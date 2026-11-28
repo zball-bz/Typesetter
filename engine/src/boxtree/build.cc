@@ -22,7 +22,7 @@ using Align = BlockTraits::Align;
 constexpr const char* kTraitNames[] = {"root",  "para",  "caption", "heading", "list",  "item",
                                        "quote", "group", "figure",  "code",    "table", "image",
                                        "float", "math",  "raw",     "rule",    "error", "marker", "cell",
-                                       "equations"};
+                                       "equations", "graphic"};
 static_assert(sizeof kTraitNames / sizeof kTraitNames[0] == (size_t)TraitsId::N, "one name per TraitsId");
 
 // What a group means to the box tree (finding emitter/figure-role-string-
@@ -658,6 +658,10 @@ class Builder {
         b.floatSide = side;
         return;
       }
+      case Kind::graphic:
+        for (const ContentNode* k : n->kids) s.rows.push_back(k);
+        leaf(LayouterId::Replaced, Painter::Graphic, TraitsId::Graphic, n, parent, x, std::move(s));
+        return;
       case Kind::mathblock: {
         // (plan P3-26) its tag part (an equation number): its second track
         for (const ContentNode* k : n->kids)

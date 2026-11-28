@@ -173,6 +173,15 @@ struct Pass {
       }
       return;
     }
+    if (n->kind == Kind::graphic) {
+      flush(s);
+      for (ContentNode* k : n->kids) {
+        Stream inner;
+        walk(k, inner);
+        flush(inner);
+      }
+      return;
+    }
     if (levelOf(n->kind) == Level::Block) {  // a block ends the stream; its inline content is one
       flush(s);
       apart(n);

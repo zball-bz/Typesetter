@@ -375,7 +375,37 @@ export function createStd(host) {
         for (const k of ['alt', 'w', 'h', 'scale', 'float', 'side']) if (Object.hasOwn(a, k) && a[k] !== undefined) o[k] = a[k];
         kids.push(base.image(a.src, o));
       }
-      for (const b of call.body.blocks()) kids.push(b.kind === KIND.para ? withArgs(b, { role: 'caption', slot: 'caption' }) : b);
+      const pushCaption = (inlineKids, srcPara) => {
+        let lo = 0, hi = inlineKids.length;
+        while (lo < hi && inlineKids[lo].text !== undefined && !inlineKids[lo].text.trim()) lo++;
+        while (hi > lo && inlineKids[hi - 1].text !== undefined && !inlineKids[hi - 1].text.trim()) hi--;
+        if (lo >= hi) return;
+        const slice = lo === 0 && hi === inlineKids.length ? inlineKids : inlineKids.slice(lo, hi);
+        const cap = ob.makeNode(KIND.para, { ...srcPara.args, role: 'caption', slot: 'caption' }, slice);
+        const s = ob.spanStart(srcPara.opId);
+        if (s >= 0) ob.span(cap, s, ob.spanEnd(srcPara.opId));
+        kids.push(cap);
+      };
+      for (const b of call.body.blocks()) {
+        if (b.kind !== KIND.para) {
+          kids.push(b);
+          continue;
+        }
+        if (!b.children.some(isBlock)) {
+          kids.push(withArgs(b, { role: 'caption', slot: 'caption' }));
+          continue;
+        }
+        let run = [];
+        for (const c of b.children) {
+          if (isBlock(c)) {
+            if (run.length) { pushCaption(run, b); run = []; }
+            kids.push(c);
+          } else {
+            run.push(c);
+          }
+        }
+        if (run.length) pushCaption(run, b);
+      }
       const body = kids.filter((k) => !(k.kind === KIND.para && k.args.slot === 'caption'));
       const kind = a.kind ?? (body.length === 1 && body[0].kind === KIND.table ? 'table' : undefined);
       return ob.makeNode(KIND.group, { role: 'figure', label: a.label, kind }, kids);
@@ -906,6 +936,108 @@ export function createStd(host) {
 
   std.style.where = (sel, patch, ...kids) =>
     ob.makeNode(KIND.styled, ruleAttrs(sel, patch, styleKeyDiag('style.where')), kidsOf(kids));
+
+  // Declarative vector graphics (docs/v2/graphic-design.md):
+  //   graphic({ w, h, scale?, alt?, label? }, (g) => { ... })
+  std.graphic = base.graphic = Object.defineProperty((opts = {}, fn) => {
+    if (typeof opts === 'function') { fn = opts; opts = {}; }
+    if (!isPlainObject(opts)) throw new TypeError('graphic(opts, fn): opts must be an object');
+    const w = Number.isFinite(opts.w) && opts.w >= 1 ? opts.w : 320;
+    const h = Number.isFinite(opts.h) && opts.h >= 1 ? opts.h : 180;
+    const kids = [];
+    const copyStyle = (dst, o) => {
+      if (!isPlainObject(o)) return dst;
+      for (const k of ['id', 'stroke', 'fill', 'strokeWidth', 'dash', 'opacity', 'arrowStart', 'arrowEnd'])
+        if (o[k] !== undefined) dst[k] = o[k];
+      return dst;
+    };
+    const makeBuilder = (target) => {
+      const g = {
+        line(x1, y1, x2, y2, o) {
+          target.push(copyStyle({ t: 'line', x1: +x1, y1: +y1, x2: +x2, y2: +y2 }, o));
+          return g;
+        },
+        arrow(x1, y1, x2, y2, o) {
+          return g.line(x1, y1, x2, y2, { arrowEnd: 'arrow', ...(isPlainObject(o) ? o : {}) });
+        },
+        rect(x, y, rw, rh, o) {
+          const p = copyStyle({ t: 'rect', x: +x, y: +y, w: +rw, h: +rh }, o);
+          if (isPlainObject(o)) {
+            if (o.rx !== undefined) p.rx = +o.rx;
+            if (o.ry !== undefined) p.ry = +o.ry;
+          }
+          target.push(p);
+          return g;
+        },
+        circle(cx, cy, r, o) {
+          target.push(copyStyle({ t: 'circle', cx: +cx, cy: +cy, r: +r }, o));
+          return g;
+        },
+        ellipse(cx, cy, rx, ry, o) {
+          target.push(copyStyle({ t: 'ellipse', cx: +cx, cy: +cy, rx: +rx, ry: +ry }, o));
+          return g;
+        },
+        polyline(points, o) {
+          const pts = Array.isArray(points) ? points.map((pt) => (Array.isArray(pt) ? [+pt[0], +pt[1]] : [+pt.x, +pt.y])) : [];
+          target.push(copyStyle({ t: 'polyline', points: pts }, o));
+          return g;
+        },
+        polygon(points, o) {
+          const pts = Array.isArray(points) ? points.map((pt) => (Array.isArray(pt) ? [+pt[0], +pt[1]] : [+pt.x, +pt.y])) : [];
+          target.push(copyStyle({ t: 'polygon', points: pts }, o));
+          return g;
+        },
+        path(d, o) {
+          target.push(copyStyle({ t: 'path', d: String(d ?? '') }, o));
+          return g;
+        },
+        group(go, subFn) {
+          if (typeof go === 'function') { subFn = go; go = {}; }
+          const subKids = [];
+          const p = copyStyle({ t: 'group', kids: subKids }, go);
+          if (isPlainObject(go)) {
+            for (const k of ['translate', 'rotate', 'scale', 'clip'])
+              if (go[k] !== undefined) p[k] = go[k];
+          }
+          if (typeof subFn === 'function') subFn(makeBuilder(subKids));
+          target.push(p);
+          return g;
+        },
+        label(x, y, content, o) {
+          const lo = isPlainObject(o) ? o : {};
+          const sz = Number.isFinite(lo.size) ? Math.min(4, Math.max(0.25, +lo.size)) : 0.85;
+          const idx = kids.length;
+          kids.push(ob.makeNode(KIND.styled, { size: `${sz}em` }, toContent(content)));
+          const p = { t: 'label', idx, x: +x, y: +y, size: sz };
+          if (lo.id !== undefined) p.id = lo.id;
+          if (lo.anchor !== undefined) p.anchor = String(lo.anchor);
+          if (lo.offset !== undefined) {
+            p.offset = Array.isArray(lo.offset) ? [+lo.offset[0], +lo.offset[1]] : [+lo.offset.dx || 0, +lo.offset.dy || 0];
+          }
+          if (lo.rotate !== undefined) p.rotate = +lo.rotate;
+          if (lo.maxWidth !== undefined) p.maxWidth = +lo.maxWidth;
+          if (lo.color !== undefined) p.color = String(lo.color);
+          if (lo.bg !== undefined) p.bg = String(lo.bg);
+          if (isPlainObject(lo.box)) p.box = lo.box;
+          target.push(p);
+          return g;
+        },
+        use(helper, ...args) {
+          if (typeof helper === 'function') helper(g, ...args);
+          return g;
+        },
+      };
+      return g;
+    };
+    const prims = [];
+    if (typeof fn === 'function') fn(makeBuilder(prims));
+    else if (Array.isArray(opts.prims)) prims.push(...opts.prims);
+    const attrs = { w, h, spec: JSON.stringify({ w, h, prims }) };
+    if (opts.scale !== undefined) attrs.scale = +opts.scale;
+    if (opts.alt !== undefined) attrs.alt = String(opts.alt);
+    if (opts.label !== undefined && opts.label !== null) attrs.label = String(opts.label);
+    return ob.makeNode(KIND.graphic, attrs, kids);
+  }, 'name', { value: 'graphic' });
 
   const declareRow = (type, name, row, templates) => {
     ob.uses(10);

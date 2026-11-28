@@ -14,7 +14,7 @@
     "resolved after the normal form with the paragraph's context (plan P4-02: TextRules joinsWithoutSpace)",
     "— a space, or nothing between two joining characters; code and verbatim bodies keep their newlines."
   ],
-  "opsVersion": 17,
+  "opsVersion": 18,
   "minCompat": 11,
   "ops": {
     "MAKE_TEXT": {"id": 1, "since": 6},
@@ -51,7 +51,7 @@
     "tracks": 95, "rules": 96, "header": 97, "colspan": 98, "rowspan": 99, "valign": 100,
     "measure": 101, "minWidth": 102, "placeWidth": 103, "placeGap": 104, "cont": 105, "textSpace": 106, "overlays": 107,
     "textWrap": 108, "autospace": 109, "hyphens": 110, "overflowWrap": 111, "epoch": 112,
-    "dir": 113
+    "dir": 113, "spec": 114
   },
   "kinds": {
     "doc": {"id": 0, "level": "block", "inline": "unsupported", "body": "blocks", "since": 6, "attrs": {
@@ -227,7 +227,13 @@
     "fill": {"id": 37, "level": "inline", "inline": "fill", "body": "none", "since": 12, "ctor": {"nullary": true}, "attrs": {}},
     "terms": {"$comment": "A description list (plan P3-34; D-L08): its items, each with its term in slot term; `/ term: description` lines.", "id": 38, "level": "block", "inline": "unsupported", "body": "items", "since": 15, "ctor": {}, "attrs": {}},
     "decl_mark": {"$comment": "Zero-render positional declaration epoch marker emitted in template body captures (v2 Spec 02/03).", "id": 39, "level": "trivia", "inline": "skip", "body": "none", "since": 17, "attrs": {
-      "epoch": {"dom": "int:0:1073741824", "since": 17}}}
+      "epoch": {"dom": "int:0:1073741824", "since": 17}}},
+    "graphic": {"$comment": "Declarative vector graphic with native inline Typesetter labels (docs/v2/graphic-design.md).", "id": 40, "level": "block", "inline": "unsupported", "body": "data", "since": 18, "ctor": {"sealed": true}, "attrs": {
+      "w": {"dom": "num:1:100000", "since": 18},
+      "h": {"dom": "num:1:100000", "since": 18},
+      "scale": {"dom": "num:0:100", "since": 18},
+      "alt": {"dom": "str", "since": 18},
+      "spec": {"dom": "str", "since": 18}}}
   },
   "universal": {
     "$comment": [

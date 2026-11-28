@@ -40,6 +40,7 @@ add_library(tsr_core STATIC
   src/math/font.cc
   src/math/ir.cc
   src/math/env.cc
+  src/graphic/graphic.cc
   src/resolve/resolve.cc
   src/resource/box.cc
   src/resource/codec.cc
@@ -174,7 +175,7 @@ endif()
 #   CC=clang CXX=clang++ cmake -S engine -B engine/build-fuzz -DTSR_FUZZ=ON
 option(TSR_FUZZ "build libFuzzer targets (clang only)" OFF)
 if(TSR_FUZZ AND NOT EMSCRIPTEN)
-  foreach(t fuzz_linepass fuzz_inline fuzz_opreader fuzz_settings fuzz_resanswer fuzz_lower fuzz_fragment fuzz_inputs fuzz_tsmf fuzz_math fuzz_hyphen fuzz_registry_cascade fuzz_paginate_grid fuzz_typeset_full)
+  foreach(t fuzz_linepass fuzz_inline fuzz_opreader fuzz_settings fuzz_resanswer fuzz_lower fuzz_fragment fuzz_inputs fuzz_tsmf fuzz_math fuzz_hyphen fuzz_registry_cascade fuzz_paginate_grid fuzz_typeset_full fuzz_graphic)
     add_executable(${t} fuzz/${t}.cc)
     target_link_libraries(${t} tsr_core)
     target_compile_options(${t} PRIVATE -fsanitize=fuzzer,address,undefined

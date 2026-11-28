@@ -6,6 +6,7 @@
 #include <memory>
 #include <variant>
 
+#include "../graphic/graphic.h"
 #include "../math/math.h"
 #include "../measure/measure.h"
 #include "../resource/box.h"
@@ -150,7 +151,13 @@ struct MathData {  // a display formula
   Span span;
   StyleId style = 0;  // its context style (paint: colour)
 };
-using LeafData = std::variant<std::monostate, RuleData, GridData, RawData, ImageData, MathData>;
+struct GraphicData {  // declarative vector graphic (docs/v2/graphic-design.md)
+  std::shared_ptr<GraphicSpec> spec;
+  IntrinsicSize size;
+  StrRef alt = 0;
+  StrRef specStr = 0;
+};
+using LeafData = std::variant<std::monostate, RuleData, GridData, RawData, ImageData, MathData, GraphicData>;
 
 // A leaf's shaped content: its inline stream (paragraphs), its other tracks
 // (`cells`: a table's cells, a float's caption rows, a code block's sidecar

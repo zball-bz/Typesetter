@@ -6024,6 +6024,64 @@ static void unitPhase3AMath(const fs::path& root) {
           }
         }
       }
+
+      // Declarative vector graphic (docs/v2/graphic-design.md): parser validation, transforms,
+      // label.box, rotate, hatch patterns, uniform narrow scaling, and SSR + feed fallback
+      {
+        GraphicSpec sp;
+        std::string gerr;
+        CHECK(!parseGraphicSpec("not-json", 320, 180, 0, sp, gerr));
+        const std::string specJson =
+            R"({"w":480,"h":160,"prims":[)"
+            R"({"t":"rect","x":10,"y":10,"w":80,"h":40,"rx":4,"fill":"hatch-c1","stroke":"ink"},)"
+            R"({"t":"path","d":"M 10 80 L 120 80 A 12 12 0 0 1 144 80 Z","fill":"c2-soft","stroke":"c2"},)"
+            R"g({"t":"path","d":"M 0 0 X 10 10","stroke":"javascript:alert(1)"},)g"
+            R"({"t":"line","x1":90,"y1":30,"x2":180,"y2":30,"arrowEnd":"arrow","dash":[4,2]},)"
+            R"({"t":"group","translate":[200,20],"kids":[)"
+            R"({"t":"label","idx":0,"x":40,"y":30,"anchor":"center","box":{"pad":4,"rx":3,"fill":"paper","stroke":"c1"}},)"
+            R"({"t":"label","idx":1,"x":10,"y":70,"rotate":-90,"size":0.72,"anchor":"baseline-center","bg":"paper"})"
+            R"(]}]})";
+        CHECK(parseGraphicSpec(specJson, 480, 160, 2, sp, gerr));
+        CHECK(sp.prims.size() == 4);  // invalid path 'X' dropped cleanly
+        CHECK(sp.labels.size() == 2);
+        CHECK(std::fabs(sp.labels[0].groupTransform.e - 200.0) < 1e-6);
+        CHECK(std::fabs(sp.labels[0].groupTransform.f - 20.0) < 1e-6);
+        CHECK(std::fabs(sp.labels[1].rotate - (-90.0)) < 1e-6);
+        CHECK(std::fabs(sp.labels[1].size - 0.72) < 1e-6);
+
+        Doc gdoc;
+        gdoc.attach(session);
+        OpBuilder2A B;
+        u64 lbl0 = B.node(Kind::styled, {Arg::S(ArgK::size, "0.85em")},
+                          {B.node(Kind::mathinline, {}, {B.node(Kind::mathsrc, {Arg::S(ArgK::src, "a_0 + b_0")}, {})})});
+        u64 lbl1 = B.node(Kind::styled, {Arg::S(ArgK::size, "0.72em")}, {B.text("GB/s")});
+        B.emit(B.node(Kind::graphic,
+                      {Arg::N(ArgK::w, 480.0), Arg::N(ArgK::h, 160.0), Arg::S(ArgK::alt, "Roofline demo"),
+                       Arg::S(ArgK::spec, specJson)},
+                      {lbl0, lbl1}));
+        const std::string ops = B.finish();
+        gdoc.configure(R"({"host":{"width":600}})");
+        CHECK(gdoc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(gdoc));
+        const std::string html = gdoc.product("html");
+        CHECK(html.find("class=\"tsr-graphic\"") != std::string::npos);
+        CHECK(html.find("viewBox=\"0 0 480 160\"") != std::string::npos);
+        CHECK(html.find("<pattern id=\"tsr-g0-0-h0\"") != std::string::npos);
+        CHECK(html.find("<marker id=\"tsr-g0-0-m0\"") != std::string::npos);
+        CHECK(html.find("class=\"tsr-glabel\"") != std::string::npos);
+        CHECK(html.find("matrix(") != std::string::npos);  // rotated label 1
+        CHECK(html.find("tsr-math") != std::string::npos);
+        CHECK(html.find("javascript:") == std::string::npos);
+        // Narrow viewport scales uniformly (s = 240/480 = 0.5)
+        gdoc.configure(R"({"host":{"width":240}})");
+        CHECK(typesetWithMock(gdoc));
+        const std::string narrowHtml = gdoc.product("html");
+        CHECK(narrowHtml.find("scale(0.500000)") != std::string::npos);
+        // Static SSR renders dual-layer % + translate + rotate
+        const std::string sem = gdoc.product("semantic");
+        CHECK(sem.find("class=\"tsr-graphic-s\"") != std::string::npos);
+        CHECK(sem.find("rotate(-90.000deg)") != std::string::npos);
+        CHECK(sem.find("tsr-glabel-box") != std::string::npos);
+      }
     }
 
     // 6. Phase 3A Dual-Audit Math Hardening: budgets, deep chains, slots, midOf, NULs, assembly overlaps
@@ -6581,7 +6639,7 @@ static void unitPhase3B(const fs::path& root) {
 
   // 7. Inline link wrapping image/math/raw + id/syn/copy preservation + clampSu + kFragKindCount
   {
-    static_assert(kFragKindCount == 7);
+    static_assert(kFragKindCount == 8);
     CHECK(clampSu((i64)1 << 50) == (Su)(INT32_MAX / 2));
     CHECK(clampSu(-((i64)1 << 50)) == (Su)(INT32_MIN / 2));
 

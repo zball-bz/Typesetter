@@ -1123,11 +1123,78 @@ class DocLayout {
           return;
         }
       }
+      case Painter::Graphic: {
+        const GraphicData& gd = std::get<GraphicData>(u.data);
+        if (!gd.spec) {
+          leave(b, l);
+          return;
+        }
+        Su dispW = 0, dispH = 0;
+        resolveImageSize(gd.size, widthPx(b), dispW, dispH);
+        const Su shift = alignShift(b, lineWidth - dispW);
+        f.kind = FragKind::Graphic;
+        f.left = left(b) + shift;
+        f.width = dispW;
+        f.height = dispH;
+        f.srcSpan = b.span;
+
+        LaidGraphic lg;
+        lg.logicalW = gd.spec->w;
+        lg.logicalH = gd.spec->h;
+        lg.scale = gd.spec->w > 0 ? suToPx(dispW) / gd.spec->w : 1.0;
+        const size_t nLabels = gd.spec->labels.size();
+        lg.labelLines.resize(nLabels);
+        std::vector<GLabelMetric> labelMetrics(nLabels);
+        for (size_t li = 0; li < nLabels; li++) {
+          if (li >= u.cells.size()) continue;
+          const GLabelMeta& lm = gd.spec->labels[li];
+          const HList& hl = u.cells[li].hl;
+          const Su labelEm = suRoundPx(cfg.baseSizePx * lm.size);
+          const Su breakW = lm.maxWidth > 0 ? suRoundPx(lm.maxWidth) : suRoundPx(100000.0);
+          const LineEnds::Preset axPreset = lm.ax == GAlignX::Center ? LineEnds::Preset::Center
+                                            : lm.ax == GAlignX::End  ? LineEnds::Preset::Right
+                                                                     : LineEnds::Preset::Left;
+          const LineEnds breakEnds = LineEnds::preset(LineEnds::Preset::Left, labelEm);
+          const BreakResult br = breakStream(hl, ParShape(breakW), breakEnds);
+          double maxNatPx = 0;
+          u32 prev = 0;
+          for (u32 bp : br.breakpoints) {
+            LineItems r;
+            if (lineItems(hl, prev, bp, r)) {
+              const LineFill lf = fillLine(hl, r, metrics);
+              if (lf.naturalPx > maxNatPx) maxNatPx = lf.naturalPx;
+            }
+            prev = bp;
+          }
+          const Su contentWSu = std::max<Su>(1, suCeilPx(maxNatPx));
+          const ParShape tightShape(contentWSu);
+          LinePolicy pol;
+          pol.ends = LineEnds::preset(br.breakpoints.size() > 1 ? axPreset : LineEnds::Preset::Left, labelEm);
+          pol.endSep = Sep::Newline;
+          const Su leadSu = br.breakpoints.size() > 1 ? suRoundPx(cfg.baseSizePx * lm.size * 1.25) : 0;
+          const i64 totalH = materializeLines({hl, br, tightShape, 0, b.unit, (i32)li},
+                                              pol, metrics, cfg, leadSu, 0, lg.labelLines[li]);
+          GLabelMetric met;
+          met.contentW = maxNatPx;
+          met.contentH = suToPx(clampSu(totalH));
+          if (!lg.labelLines[li].empty()) {
+            met.firstAsc = suToPx(lg.labelLines[li][0].baseline);
+          } else {
+            met.contentH = cfg.baseSizePx * lm.size;
+            met.firstAsc = met.contentH * 0.8;
+          }
+          labelMetrics[li] = met;
+        }
+        resolveGraphicLabels(*gd.spec, labelMetrics, lg.resolved);
+        f.graphicIdx = (u32)lr.graphics.size();
+        lr.graphics.push_back(std::move(lg));
+        break;
+      }
       case Painter::None:
         leave(b, l);
         return;
     }
-    if (f.kind == FragKind::Image || f.kind == FragKind::Raw) f.baseline = f.height;  // on its bottom
+    if (f.kind == FragKind::Image || f.kind == FragKind::Raw || f.kind == FragKind::Graphic) f.baseline = f.height;  // on its bottom
     if (f.kind == FragKind::Rule) f.baseline = f.height / 2;
     py += f.height;
     fr->lines.push_back(f);
@@ -1394,6 +1461,10 @@ class DocLayout {
             const RawData& r = std::get<RawData>(u.data);
             lmx = suRoundPx(std::max(r.size.w, r.size.minW));
             lmn = suRoundPx(r.size.minW > 0 ? r.size.minW : r.size.w);
+          } else if (b.painter == Painter::Graphic) {
+            const GraphicData& gd = std::get<GraphicData>(u.data);
+            lmx = suRoundPx(gd.size.w > 0 ? gd.size.w : 320.0);
+            lmn = kRailMinLineSu;
           } else if (b.painter == Painter::MathRow) {
             const MathData& md = std::get<MathData>(u.data);
             if (!md.rows.empty()) {
@@ -1812,6 +1883,11 @@ std::string dumpLayout(const LayoutResult& lr) {
         }
         if (l.kind == FragKind::Image) {
           appendf(out, "  L%zu img y=%dsu left=%dsu w=%dsu h=%dsu\n", i, l.y,
+                  l.left, l.width, l.height);
+          return;
+        }
+        if (l.kind == FragKind::Graphic) {
+          appendf(out, "  L%zu graphic y=%dsu left=%dsu w=%dsu h=%dsu\n", i, l.y,
                   l.left, l.width, l.height);
           return;
         }

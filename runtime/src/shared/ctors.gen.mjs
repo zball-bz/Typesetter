@@ -913,6 +913,30 @@ export const CTOR_SPECS = Object.freeze(Object.assign(Object.create(null), {
     "derived": false,
     "async": false
   },
+  "graphic": {
+    "kind": "graphic",
+    "params": [],
+    "options": [
+      "w",
+      "h",
+      "scale",
+      "alt",
+      "spec",
+      "label",
+      "role",
+      "slot",
+      "syn",
+      "copy",
+      "class",
+      "ext",
+      "style",
+      "attach"
+    ],
+    "nullary": false,
+    "sealed": true,
+    "derived": false,
+    "async": false
+  },
   "strong": {
     "kind": "styled",
     "params": [],
@@ -1359,6 +1383,7 @@ export const STD_NAMES = Object.freeze([
   "figure",
   "fill",
   "glossary",
+  "graphic",
   "group",
   "heading",
   "image",

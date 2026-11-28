@@ -216,7 +216,7 @@ struct Conv {
       case Kind::trow: case Kind::tcell: case Kind::term: case Kind::mathblock: case Kind::error:
       case Kind::text: case Kind::link: case Kind::code: case Kind::ref: case Kind::mathinline:
       case Kind::raw: case Kind::hardbreak: case Kind::image: case Kind::field: case Kind::math:
-      case Kind::mathsrc: case Kind::equations: case Kind::fill: case Kind::terms: {
+      case Kind::mathsrc: case Kind::equations: case Kind::fill: case Kind::terms: case Kind::graphic: {
         put(it, "node", text(kindName(n.kind)));
         JsonValue args;
         args.t = JsonValue::T::Obj;

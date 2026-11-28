@@ -330,6 +330,37 @@ struct Emitter {
             }
             return;
           }
+          case Painter::Graphic: {
+            GraphicData& gd = u.data.emplace<GraphicData>();
+            double gw = 0, gh = 0, scale = 0;
+            StrRef specRef = 0;
+            for (const ArgVal& a : n->args) {
+              if (a.key == ArgK::spec && a.tag == ArgTag::Str) specRef = a.ref;
+              if (a.key == ArgK::alt && a.tag == ArgTag::Str) gd.alt = a.ref;
+              if (a.key == ArgK::w && a.tag == ArgTag::Num) gw = a.num;
+              if (a.key == ArgK::h && a.tag == ArgTag::Num) gh = a.num;
+              if (a.key == ArgK::scale && a.tag == ArgTag::Num) scale = a.num;
+            }
+            gd.specStr = specRef;
+            auto sp = std::make_shared<GraphicSpec>();
+            std::string gerr;
+            const std::string_view specJson = specRef ? strs.get(specRef) : std::string_view("{}");
+            if (!parseGraphicSpec(specJson, gw, gh, (u32)ls.rows.size(), *sp, gerr)) {
+              diags.add(Sev::Warning, "graphic-spec", n->span, gerr);
+              sp->w = gw > 0 ? gw : 320.0;
+              sp->h = gh > 0 ? gh : 180.0;
+            }
+            gd.size.w = sp->w;
+            gd.size.h = sp->h;
+            gd.size.scale = scale;
+            gd.size.source = SizeSource::Declared;
+            gd.spec = std::move(sp);
+            ICtx cctx;
+            cctx.hyphens = HYPHENS_MANUAL;
+            for (size_t i = 0; i < ls.rows.size() && i < gd.spec->labels.size(); i++)
+              u.cells.push_back(cellOf(ls.rows[i], cctx));
+            return;
+          }
           case Painter::None:
             return;
         }
@@ -829,7 +860,7 @@ static void unitHeader(std::string& out, const LayoutBlock& b, const FlowUnit& u
   const char* k = "text";
   if (b.layouter == LayouterId::Grid) k = "code";
   else if (b.layouter == LayouterId::Replaced)
-    k = b.painter == Painter::Raw ? "raw" : b.painter == Painter::MathRow ? "math" : b.painter == Painter::Image ? "img" : "rule";
+    k = b.painter == Painter::Raw ? "raw" : b.painter == Painter::MathRow ? "math" : b.painter == Painter::Image ? "img" : b.painter == Painter::Graphic ? "graphic" : "rule";
   appendf(out, " unit %s indent=%dsu", k, b.x);
   if (StrRef a = b.carry ? b.carry : u.anchor) {
     out += " anchor=\"";

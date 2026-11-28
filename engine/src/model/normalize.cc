@@ -172,6 +172,7 @@ struct Norm {
       case Kind::raw: case Kind::hardbreak: case Kind::seq: case Kind::image: case Kind::note:
       case Kind::field: case Kind::event: case Kind::entry: case Kind::slot: case Kind::when:
       case Kind::each: case Kind::math: case Kind::mathsrc: case Kind::fill: case Kind::decl_mark:
+      case Kind::graphic:
         return true;
     }
   }
