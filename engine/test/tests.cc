@@ -5997,6 +5997,33 @@ static void unitPhase3AMath(const fs::path& root) {
       const size_t arenaBefore = eqDoc.arena.bytes();
       const std::string f2 = eqDoc.renderFallback();
       CHECK(f1 == f2 && eqDoc.arena.bytes() == arenaBefore);
+
+      // Multi-row display equation (>= 3 rows): each row advances y strictly with no overlap
+      for (bool labelled : {false, true}) {
+        Doc multiDoc;
+        multiDoc.attach(session);
+        OpBuilder2A B;
+        std::vector<Arg> attrs;
+        if (labelled) attrs.push_back(Arg::S(ArgK::label, "eq-multi4"));
+        u64 mb = B.node(Kind::mathblock, attrs, {
+            B.node(Kind::mathsrc,
+                   {Arg::S(ArgK::src, "r_0 &= a_0 \\\nr_1 &= a_1 + b_1 \\\nr_2 &= a_2 + b_2 \\\nr_3 &= a_3 + b_3")}, {}),
+        });
+        B.emit(mb);
+        const std::string ops = B.finish();
+        CHECK(multiDoc.ingest((const u8*)ops.data(), ops.size()) && typesetWithMock(multiDoc));
+        std::vector<const Fragment*> mathFrags;
+        for (const ParaFrame& lf : multiDoc.layout.paras)
+          for (const Fragment& fr : lf.lines)
+            if (fr.kind == FragKind::Math) mathFrags.push_back(&fr);
+        CHECK(mathFrags.size() == 4);
+        if (mathFrags.size() == 4) {
+          for (size_t r = 0; r < 4; r++) {
+            CHECK(mathFrags[r]->mathRow == r);
+            if (r > 0) CHECK(mathFrags[r]->y >= mathFrags[r - 1]->y + mathFrags[r - 1]->height);
+          }
+        }
+      }
     }
 
     // 6. Phase 3A Dual-Audit Math Hardening: budgets, deep chains, slots, midOf, NULs, assembly overlaps

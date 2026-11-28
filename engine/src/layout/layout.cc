@@ -1069,6 +1069,7 @@ class DocLayout {
         // last
         for (size_t r = 0; r + 1 < md.rows.size(); r++) {
           Fragment rf = f;
+          rf.y = clampSu(py);
           row(rf, md.rows[r]);
           rf.mathRow = (u16)r;
           rf.sep = Sep::Newline;
@@ -1394,7 +1395,13 @@ class DocLayout {
             lmx = suRoundPx(std::max(r.size.w, r.size.minW));
             lmn = suRoundPx(r.size.minW > 0 ? r.size.minW : r.size.w);
           } else if (b.painter == Painter::MathRow) {
-            if (const MathBox* mb = std::get<MathData>(u.data).box) lmn = lmx = mb->w;
+            const MathData& md = std::get<MathData>(u.data);
+            if (!md.rows.empty()) {
+              for (const MathBox* rb : md.rows)
+                if (rb) lmn = lmx = std::max(lmx, rb->w);
+            } else if (md.box) {
+              lmn = lmx = md.box->w;
+            }
           }
           break;
         case LayouterId::Grid: {
