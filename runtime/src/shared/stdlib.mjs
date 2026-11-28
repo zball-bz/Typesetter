@@ -1,7 +1,7 @@
 // The constructor ABI (plan P2-03; design T2 S6; v2 Phase 1B hardened).
 import { KIND, DECLS, SLOTS } from './ops.gen.mjs';
 import { STD_ALIASES } from './ctors.gen.mjs';
-import { isNode } from './opbuf.mjs';
+import { isNode, EMPTY_ARGS, EMPTY_KIDS } from './opbuf.mjs';
 import { validDomain } from './props.gen.mjs';
 import { Registry } from './registry.mjs';
 import {
@@ -92,8 +92,11 @@ export function createStd(host) {
   };
 
   const one = (x) => {
+    if (isNode(x)) return x;
+    if (typeof x === 'string' || typeof x === 'number' || typeof x === 'bigint') return ob.makeText(String(x));
+    if (x === null || x === undefined || x === false) return ob.makeNode(KIND.seq, EMPTY_ARGS, EMPTY_KIDS);
     const xs = toContent(x);
-    return xs.length === 1 ? xs[0] : ob.makeNode(KIND.seq, {}, xs);
+    return xs.length === 1 ? xs[0] : ob.makeNode(KIND.seq, EMPTY_ARGS, xs);
   };
   const oneAsync = async (x) => {
     const xs = await toContentAsync(x);
@@ -117,31 +120,39 @@ export function createStd(host) {
   };
 
   const bind = (name, spec, args) => {
-    const call = { attrs: Object.create(null), kids: [], lines: undefined, body: undefined, options: undefined, style: undefined };
+    let attrs = EMPTY_ARGS;
+    const setAttr = (k, v) => {
+      if (attrs === EMPTY_ARGS) attrs = Object.create(null);
+      attrs[k] = v;
+    };
+    const kids = [];
+    let lines, body, options, style;
     let i = 0;
-    for (const p of spec.params) {
+    const params = spec.params;
+    for (let pi = 0; pi < params.length; pi++) {
+      const p = params[pi];
       if (i >= args.length || !accepts(p, args[i])) break;
       const a = args[i++];
-      if (p.k === 'attr') { if (a !== null && a !== undefined) call.attrs[p.name] = p.t === 'str' ? String(a) : a; }
-      else if (p.k === 'projected') call.attrs[p.name] = plain(a);
-      else if (p.k === 'text') call.kids.push(ob.makeText(String(a)));
-      else if (p.k === 'lines') call.lines = a;
-      else call.body = a;
+      if (p.k === 'attr') { if (a !== null && a !== undefined) setAttr(p.name, p.t === 'str' ? String(a) : a); }
+      else if (p.k === 'projected') setAttr(p.name, plain(a));
+      else if (p.k === 'text') kids.push(ob.makeText(String(a)));
+      else if (p.k === 'lines') lines = a;
+      else body = a;
     }
-    if (i < args.length && isPlainObject(args[i])) call.options = args[i++];
-    for (; i < args.length; i++) toContent(args[i], call.kids);
-    const parts = [];
-    if (call.options && spec.options !== 'raw') {
+    if (i < args.length && isPlainObject(args[i])) options = args[i++];
+    for (; i < args.length; i++) toContent(args[i], kids);
+    let parts = null;
+    if (options && spec.options !== 'raw') {
       const viaAlias = new Set();
-      for (const [k0, v] of Object.entries(call.options)) {
+      for (const [k0, v] of Object.entries(options)) {
         if (!isSafeKey(k0)) continue;
         if (k0 === 'style' && isPlainObject(v)) {
-          call.style = v;
+          style = v;
           continue;
         }
         if (k0 === 'ext' && spec.options.includes('ext')) {
           const ext = parseExt(name, v, diag);
-          if (ext) call.attrs.ext = ext;
+          if (ext) setAttr('ext', ext);
           continue;
         }
         const alias = Object.hasOwn(STD_ALIASES, k0) ? STD_ALIASES[k0] : undefined;
@@ -149,6 +160,7 @@ export function createStd(host) {
         if (!spec.options.includes(k) && slotOf(k, spec.kind)) {
           const part = [];
           toContent(v, part);
+          if (!parts) parts = [];
           parts.push(ob.makeNode(KIND.seq, { slot: k }, part));
           continue;
         }
@@ -157,16 +169,16 @@ export function createStd(host) {
           continue;
         }
         if (v === undefined || (viaAlias.has(k) && !alias)) continue;
-        call.attrs[k] = v;
+        setAttr(k, v);
         if (alias) viaAlias.add(k);
       }
-    } else if (call.options && name !== 'style' && name !== 'node' &&
-               Object.hasOwn(call.options, 'style') && isPlainObject(call.options.style)) {
-      call.style = call.options.style;
+    } else if (options && name !== 'style' && name !== 'node' &&
+               Object.hasOwn(options, 'style') && isPlainObject(options.style)) {
+      style = options.style;
     }
-    if (parts.length) call.kids.unshift(...parts);
-    if (spec.body && !call.body) call.body = kidsBody(call.kids);
-    return call;
+    if (parts) kids.unshift(...parts);
+    if (spec.body && !body) body = kidsBody(kids);
+    return { attrs, kids, lines, body, options, style };
   };
 
   const regionBody = (items) => {
@@ -280,16 +292,28 @@ export function createStd(host) {
     return ob.makeNode(KIND.group, { role: o?.role ?? name, label: o?.label, ext: Object.keys(ext).length ? ext : undefined }, kids);
   };
 
-  const kindImpl = (spec) => {
+  const kindFast = (spec) => {
     const kind = KIND[spec.kind];
-    return (call) => ob.makeNode(kind, ordered(spec.order, call.attrs), call.kids);
+    const ord = spec.order;
+    return (kv, kids) => ob.makeNode(kind, kv === EMPTY_ARGS ? EMPTY_ARGS : ordered(ord, kv), kids);
   };
-  const styledBy = (attrs) => (call) => ob.makeNode(KIND.styled, { ...attrs, ...call.attrs }, call.kids);
+  const kindImpl = (spec) => {
+    const fast = kindFast(spec);
+    return (call) => fast(call.attrs, call.kids);
+  };
+  const styledFast = (attrs) => {
+    const frozen = Object.freeze({ ...attrs });
+    return (kv, kids) => ob.makeNode(KIND.styled, kv === EMPTY_ARGS ? frozen : { ...attrs, ...kv }, kids);
+  };
+  const styledBy = (attrs) => {
+    const fast = styledFast(attrs);
+    return (call) => fast(call.attrs, call.kids);
+  };
   const styleKeyDiag = (who) => (k) => diag(1, 'ctor-arg', `${who}: unknown style key ${k}`);
   const withArgs = (node, extra) => {
     const n = ob.makeNode(node.kind, { ...node.args, ...extra }, node.children);
-    const sp = ob.spans.get(node.opId);
-    if (sp) ob.span(n, sp[0], sp[1]);
+    const s = ob.spanStart(node.opId);
+    if (s >= 0) ob.span(n, s, ob.spanEnd(node.opId));
     return n;
   };
   const withOwnStyle = (node, patch, who) => {
@@ -397,11 +421,18 @@ export function createStd(host) {
   });
 
   const registry = new Registry();
+  const ctorTable = registry.ns.ctor;
   registry.define('format', 'bib', () => formatEntryDefault, {});
+  const fastImpls = Object.assign(Object.create(null), {
+    strong: styledFast({ weight: 700 }),
+    em: styledFast({ italic: true }),
+  });
   for (const [name, spec] of Object.entries(SPECS)) {
-    const impl = Object.hasOwn(impls, name) ? impls[name] : (spec.kind ? kindImpl(spec) : null);
+    const hasOwnImpl = Object.hasOwn(impls, name);
+    const fast = hasOwnImpl ? (Object.hasOwn(fastImpls, name) ? fastImpls[name] : null) : (spec.kind ? kindFast(spec) : null);
+    const impl = hasOwnImpl ? impls[name] : (fast ? (call) => fast(call.attrs, call.kids) : null);
     if (!impl) throw new Error(`std: no implementation for ${name}`);
-    registry.define('ctor', name, () => impl, { spec, sealed: spec.sealed });
+    registry.define('ctor', name, () => impl, { spec, sealed: spec.sealed, fast });
   }
 
   let depth = 0;
@@ -464,8 +495,12 @@ export function createStd(host) {
 
   const call = (name, kv, kids) => {
     if (name === 'text') return ob.makeText(String(kv.text));
-    const entry = registry.get('ctor', name);
-    if (entry.spec.text) kids.unshift(ob.makeText(String(kv.text)));
+    const entry = ctorTable.get(name);
+    if (entry.spec.text) {
+      const t = ob.makeText(String(kv.text));
+      kids = kids.length ? [t, ...kids] : [t];
+    }
+    if (entry.fast) return entry.fast(kv, kids);
     return invoke(name, entry, { attrs: kv, kids, lines: undefined, body: undefined, options: undefined });
   };
 
@@ -518,14 +553,14 @@ export function createStd(host) {
   };
   const remapSpansWithLineMap = (startOpId, lm, fallbackS, fallbackE) => {
     for (let id = startOpId; id < ob.nextId; id++) {
-      const sp = ob.spans.get(id);
-      if (!sp) continue;
-      const [s0, e0] = sp;
+      const s0 = ob.spanStart(id);
+      if (s0 < 0) continue;
+      const e0 = ob.spanEnd(id);
       const ms = mapSliceOffset(s0, lm);
       const me = mapSliceOffset(e0, lm);
       if (ms !== null && me !== null && me >= ms) {
         ob.span({ opId: id }, ms, me);
-        const tLen = ob.textBytes.get(id);
+        const tLen = ob.textByteLen(id);
         if (tLen !== undefined && (me - ms !== e0 - s0 || ob.rawmaps.has(id))) {
           const orig = ob.rawmaps.get(id);
           const origRaw = (c) => {
@@ -677,7 +712,7 @@ export function createStd(host) {
   const codeOf = (tag, args, body, offset, end) => {
     const cb = std.codeblock(tag, body, args);
     const t = cb.children?.[0];
-    if (cb.kind === KIND.codeblock && t?.text !== undefined && !ob.spans.has(t.opId)) ob.span(t, offset, end);
+    if (cb.kind === KIND.codeblock && t?.text !== undefined && !ob.hasSpan(t.opId)) ob.span(t, offset, end);
     return cb;
   };
 
@@ -718,7 +753,7 @@ export function createStd(host) {
         continue;
       }
       const v = await vals[i];
-      const n = isNode(v) && v.kind === KIND.seq && Object.keys(v.args).length === 0 && !ob.spans.has(v.opId)
+      const n = isNode(v) && v.kind === KIND.seq && Object.keys(v.args).length === 0 && !ob.hasSpan(v.opId)
         ? v : ob.makeNode(KIND.seq, {}, toContent(v));
       ob.span(n, spans[i][0], spans[i][1]);
       seqs.push(n);

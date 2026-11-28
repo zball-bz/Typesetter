@@ -303,10 +303,17 @@ function buildResult(M, doc, tm, held) {
   const tableEnd = 12 + hl + 56 * n;
   if (tableEnd > len) throw new Error('render_result table out of bounds');
   let headGen = null;
-  try {
-    const head = JSON.parse(UTF8_DEC.decode(heap.subarray(base + 8, base + 8 + hl)));
-    if (typeof head.generation === 'number') headGen = head.generation;
-  } catch { /* head parse is best-effort for gen tracking */ }
+  const headSlice = heap.subarray(base + 8, base + 8 + hl);
+  const headPrefix = UTF8_DEC.decode(headSlice.subarray(0, Math.min(hl, 64)));
+  const gm = /"generation"\s*:\s*(\d+)/.exec(headPrefix);
+  if (gm) {
+    headGen = Number(gm[1]);
+  } else {
+    try {
+      const head = JSON.parse(UTF8_DEC.decode(headSlice));
+      if (typeof head.generation === 'number') headGen = head.generation;
+    } catch { /* head parse is best-effort for gen tracking */ }
+  }
   const frame = heap.slice(base, base + tableEnd).buffer;
   const html = M.UTF8ToString(base + tableEnd, len - tableEnd);
   if (tm) tm.renderMs = performance.now() - t0;

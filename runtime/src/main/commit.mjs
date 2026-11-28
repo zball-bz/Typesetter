@@ -9,11 +9,12 @@
 const utf8 = new TextDecoder();
 
 // a key as a map key (16 bytes, lo then hi, as hex)
-const hex = (bytes, at) => {
-  let s = '';
-  for (let i = 0; i < 16; i++) s += bytes[at + i].toString(16).padStart(2, '0');
-  return s;
-};
+const HEX_LUT = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const hex = (bytes, at) =>
+  HEX_LUT[bytes[at]] + HEX_LUT[bytes[at + 1]] + HEX_LUT[bytes[at + 2]] + HEX_LUT[bytes[at + 3]] +
+  HEX_LUT[bytes[at + 4]] + HEX_LUT[bytes[at + 5]] + HEX_LUT[bytes[at + 6]] + HEX_LUT[bytes[at + 7]] +
+  HEX_LUT[bytes[at + 8]] + HEX_LUT[bytes[at + 9]] + HEX_LUT[bytes[at + 10]] + HEX_LUT[bytes[at + 11]] +
+  HEX_LUT[bytes[at + 12]] + HEX_LUT[bytes[at + 13]] + HEX_LUT[bytes[at + 14]] + HEX_LUT[bytes[at + 15]];
 
 const escapeAttr = (s) => String(s)
   .replace(/&/g, '&amp;')

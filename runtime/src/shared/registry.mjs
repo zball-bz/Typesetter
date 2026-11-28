@@ -15,14 +15,15 @@ export class Registry {
   // factory(next) → the entry's function; next is the previous entry's
   // function (or null). opts: spec (kept from the previous entry when
   // absent), sealed, user (runs inside a hook frame).
-  define(ns, name, factory, { spec, sealed = false, user = false, safe = false } = {}) {
+  define(ns, name, factory, { spec, sealed = false, user = false, safe = false, fast = null } = {}) {
     const table = this.ns[ns];
     if (!table) throw new TypeError(`unknown registry namespace ${ns}`);
     const prev = table.get(name);
     if (prev?.sealed) throw new TypeError(`${name} is sealed: it cannot be redefined`);
     const fn = factory(prev ? prev.fn : null);
     if (typeof fn !== 'function') throw new TypeError(`${ns} ${name}: the definition must give a function`);
-    const entry = Object.freeze({ fn, spec: spec ?? prev?.spec, sealed, user: user || !!prev?.user, safe: Boolean(safe) });
+    const isUser = user || !!prev?.user;
+    const entry = Object.freeze({ fn, fast: isUser ? null : fast, spec: spec ?? prev?.spec, sealed, user: isUser, safe: Boolean(safe) });
     table.set(name, entry);
     return entry;
   }

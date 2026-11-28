@@ -2,7 +2,7 @@
 // and its strict-mode AsyncFunction hole runner (v2 Phase 2B).
 import { ResourceHost } from '../shared/resources/host.mjs';
 import { KIND, DECLS } from '../shared/ops.gen.mjs';
-import { OpBuf, isNode } from '../shared/opbuf.mjs';
+import { OpBuf, isNode, EMPTY_ARGS } from '../shared/opbuf.mjs';
 import { createStd, styleAttrs, ruleAttrs, NULLARY, CONTENT } from '../shared/stdlib.mjs';
 import { isSafeKey, isPlainObject } from '../shared/stdlib-pure.mjs';
 import {
@@ -88,26 +88,49 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     let minS = Infinity, maxE = -1;
     for (const k of nodes) {
       if (!k || k.opId === undefined || ob.nodeSources.has(k.opId)) continue;
-      const sp = ob.spans.get(k.opId);
-      if (sp && (sp[0] < sp[1] || sp[0] > 0)) {
-        if (sp[0] < minS) minS = sp[0];
-        if (sp[1] > maxE) maxE = sp[1];
+      const s0 = ob.spanStart(k.opId);
+      if (s0 >= 0) {
+        const e0 = ob.spanEnd(k.opId);
+        if (s0 < e0 || s0 > 0) {
+          if (s0 < minS) minS = s0;
+          if (e0 > maxE) maxE = e0;
+        }
       }
     }
     return minS !== Infinity && maxE >= minS ? [minS, maxE] : null;
   };
 
+  const isBlankStr = (s) => {
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c === 32 || (c >= 9 && c <= 13)) continue;
+      if (c >= 0xa0 && (c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+          c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff)) continue;
+      return false;
+    }
+    return true;
+  };
   const isBlankContent = (n) => {
     if (n === undefined || n === null) return true;
     if (!isNode(n)) return false;
-    if (n.kind === KIND.text) return !n.text.trim();
-    if (n.kind === KIND.seq) return n.children.every((c) => isBlankContent(c));
+    if (n.kind === KIND.text) return isBlankStr(n.text);
+    if (n.kind === KIND.seq) {
+      const ch = n.children;
+      for (let i = 0; i < ch.length; i++) if (!isBlankContent(ch[i])) return false;
+      return true;
+    }
     if (n.kind === KIND.comment || n.kind === KIND.decl_mark) return true;
     return false;
   };
-  const isEmptyAutoPara = (n) =>
-    isNode(n) && n.kind === KIND.para && Object.keys(n.args).length === 0 &&
-    n.children.every((c) => isBlankContent(c));
+  const isEmptyAutoPara = (n) => {
+    if (!isNode(n) || n.kind !== KIND.para) return false;
+    if (n.args !== EMPTY_ARGS) {
+      for (const k in n.args) if (Object.hasOwn(n.args, k)) return false;
+    }
+    const ch = n.children;
+    for (let i = 0; i < ch.length; i++) if (!isBlankContent(ch[i])) return false;
+    return true;
+  };
   const isNonSubstantive = (n) =>
     isEmptyAutoPara(n) || (isNode(n) && (n.kind === KIND.comment || n.kind === KIND.decl_mark));
 
@@ -611,12 +634,13 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
   };
 
   let loweringRef = null;
+  const emitSingle = (x) => {
+    if (!emittedTopLevel && !isNonSubstantive(x)) emittedTopLevel = true;
+    if (captureStack.length > 0) captureStack[captureStack.length - 1].append(x);
+    else ob.emitNode(x);
+  };
   const emitNodeList = (list) => {
-    for (const x of list) {
-      if (!isNonSubstantive(x)) emittedTopLevel = true;
-      if (captureStack.length > 0) captureStack[captureStack.length - 1].append(x);
-      else ob.emitNode(x);
-    }
+    for (let i = 0; i < list.length; i++) emitSingle(list[i]);
   };
 
   const env = {
@@ -629,7 +653,10 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     val: std.val,
     isBlankContent,
     isNested: () => loweringRef?.isNested() ?? false,
-    emit: (n) => emitNodeList(S.toContent(n)),
+    emit: (n) => {
+      if (isNode(n)) emitSingle(n);
+      else if (n !== undefined && n !== null && n !== false) emitNodeList(S.toContent(n));
+    },
     loop: (rs) => {
       const xs = [];
       for (const r of rs) {
@@ -653,11 +680,11 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
     },
     at: (n, s, e, fresh) => {
       if (!isNode(n)) return n;
-      if (ob.currentSource() && n.opId < fresh && !ob.nodeSources.has(n.opId)) {
+      if (ob.sourceStack.length > 0 && n.opId < fresh && !ob.nodeSources.has(n.opId)) {
         return n;
       }
       if (n.opId >= fresh) {
-        if (!ob.spans.has(n.opId)) ob.span(n, s, e);
+        if (!ob.hasSpan(n.opId)) ob.span(n, s, e);
         return n;
       }
       return ob.at(n, s, e);
@@ -938,13 +965,18 @@ function loadHoleFn(prog, js) {
     return hit;
   }
   const text = typeof js === 'function' ? js() : js;
-  const pieces = prog.pieces.map((pc, i) => ({ ...pc, i, text: text.slice(pc.js0, pc.js1) }));
   let fn;
   try {
     fn = compileHoleFn(text);
-    remember(pieces.map((pc) => pc.text));
+    const rawPieces = prog.pieces;
+    if (knownGood.size + rawPieces.length > 20000) knownGood.clear();
+    for (let i = 0; i < rawPieces.length; i++) {
+      const pc = rawPieces[i];
+      knownGood.add(text.slice(pc.js0, pc.js1));
+    }
   } catch (e) {
-    if (!isSyntaxError(e) || !pieces.length) throw e;
+    if (!isSyntaxError(e) || !prog.pieces.length) throw e;
+    const pieces = prog.pieces.map((pc, i) => ({ ...pc, i, text: text.slice(pc.js0, pc.js1) }));
     fn = isolateSyntax(text, pieces);
   }
   moduleCache.set(cacheKey, fn);
@@ -956,7 +988,7 @@ export async function execute(compiled, opts = {}) {
   const prog = decodeProgram(compiled.program);
   const trust = opts.trust === 'safe' ? 'safe' : 'trusted';
   const allowRawHtml = trust === 'safe' ? false : opts.allowRawHtml === true;
-  const ob = new OpBuf();
+  const ob = new OpBuf(Math.max(1024, prog.body.length));
   if (trust === 'safe' && (prog.module || prog.holes > 0 || prog.contents.some((c) => c.nHoles > 0))) {
     const msg = 'JavaScript execution is disabled in trust: "safe" mode';
     const err = ob.makeNode(KIND.error, { message: msg, code: 'unsafe-script' }, []);

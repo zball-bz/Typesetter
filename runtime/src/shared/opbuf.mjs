@@ -6,16 +6,65 @@ import { sanitizeFontDecl } from './fonts-tokens.mjs';
 const ARG_NULL = 0, ARG_BOOL = 1, ARG_NUM = 2, ARG_STR = 3, ARG_NODE = 4;
 
 const BRAND = Symbol('tsm.node');
+export const EMPTY_ARGS = Object.freeze(Object.create(null));
+export const EMPTY_KIDS = Object.freeze([]);
+const NODE_PROTO = Object.freeze(Object.assign(Object.create(null), { [BRAND]: true }));
+
+function TextNode(opId, text) {
+  this.kind = 17; /* text */
+  this.args = EMPTY_ARGS;
+  this.children = EMPTY_KIDS;
+  this.opId = opId;
+  this.text = text;
+}
+TextNode.prototype = NODE_PROTO;
+
+function ElemNode(kind, args, children, opId) {
+  this.kind = kind;
+  this.args = args;
+  this.children = children;
+  this.opId = opId;
+}
+ElemNode.prototype = NODE_PROTO;
+
 export const isNode = (x) => x !== null && typeof x === 'object' && x[BRAND] === true;
-const nodeValue = (fields) => Object.freeze(Object.assign(Object.create(null), fields, { [BRAND]: true }));
 
 const UTF8_ENC = new TextEncoder();
+const utf8ByteLen = (s) => {
+  const len = s.length;
+  let b = 0;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) b += 1;
+    else if (c < 0x800) b += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+      const next = s.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) { b += 4; i++; }
+      else b += 3;
+    } else b += 3;
+  }
+  return b;
+};
 const vintLen = (v) => {
+  if (v < 128) return 1;
+  if (v < 16384) return 2;
+  if (v < 2097152) return 3;
+  if (v < 268435456) return 4;
   let n = 1, x = Math.floor(v);
   while (x > 127) { n++; x = Math.floor(x / 128); }
   return n;
 };
 const writeVint = (buf, p, v) => {
+  if (v < 128) { buf[p++] = v; return p; }
+  if (v <= 0x7fffffff) {
+    let x = v | 0;
+    while (x > 127) {
+      buf[p++] = (x & 127) | 128;
+      x >>>= 7;
+    }
+    buf[p++] = x;
+    return p;
+  }
   let x = Math.floor(v);
   while (x > 127) {
     buf[p++] = (x & 127) | 128;
@@ -25,18 +74,23 @@ const writeVint = (buf, p, v) => {
   return p;
 };
 
+const NO_SPAN = 0xffffffff;
+
 export class OpBuf {
-  constructor() {
-    this.buf = new Uint8Array(1024);
+  constructor(initialCap = 1024) {
+    const cap = initialCap > 1024 ? initialCap : 1024;
+    const spanCap = Math.max(256, cap >> 3);
+    this.buf = new Uint8Array(cap);
     this.dv = new DataView(this.buf.buffer);
     this.len = 0;
     this.strMap = new Map();
     this.strList = [];
     this.nextId = 0;
     this.opCount = 0;
-    this.spans = new Map();
+    this.spanS = new Uint32Array(spanCap).fill(NO_SPAN);
+    this.spanE = new Uint32Array(spanCap);
     this.rawmaps = new Map();
-    this.textBytes = new Map();
+    this.textStrs = [];
     this.prov = new Map();
     this.version = OPS_MIN_COMPAT;
     this.declCount = 0;
@@ -44,6 +98,41 @@ export class OpBuf {
     this.sourceStack = [];
     this.nodeSources = new Map();
     this.declaredFonts = [];
+  }
+
+  hasSpan(id) {
+    return id < this.spanS.length && this.spanS[id] !== NO_SPAN;
+  }
+
+  spanStart(id) {
+    if (id >= this.spanS.length) return -1;
+    const s = this.spanS[id];
+    return s === NO_SPAN ? -1 : s;
+  }
+
+  spanEnd(id) {
+    return id < this.spanE.length ? this.spanE[id] : 0;
+  }
+
+  _setSpan(id, s, e) {
+    if (id >= this.spanS.length) {
+      let cap = this.spanS.length;
+      while (cap <= id) cap *= 2;
+      const ns = new Uint32Array(cap);
+      ns.fill(NO_SPAN, this.spanS.length);
+      ns.set(this.spanS);
+      this.spanS = ns;
+      const ne = new Uint32Array(cap);
+      ne.set(this.spanE);
+      this.spanE = ne;
+    }
+    this.spanS[id] = s;
+    this.spanE[id] = e;
+  }
+
+  textByteLen(id) {
+    const s = this.textStrs[id];
+    return s === undefined ? undefined : utf8ByteLen(s);
   }
 
   pushSource(sourceId, uri = '', cs = 0, ce = cs) {
@@ -79,6 +168,11 @@ export class OpBuf {
   }
 
   vint(v) {
+    if (v >= 0 && v < 128 && (v | 0) === v) {
+      if (this.len >= this.buf.length) this.ensure(1);
+      this.buf[this.len++] = v;
+      return;
+    }
     if (!Number.isSafeInteger(v) || v < 0) throw new Error(`bad varint ${v}`);
     this.ensure(10);
     this.len = writeVint(this.buf, this.len, v);
@@ -101,57 +195,115 @@ export class OpBuf {
   }
 
   makeText(s) {
-    const str = String(s);
+    const str = typeof s === 'string' ? s : String(s);
     this.opCount++;
-    this.uses(SINCE.op[OP.MAKE_TEXT]);
-    this.u8(OP.MAKE_TEXT);
-    this.vint(this.strRef(str));
+    const since = SINCE.op[OP.MAKE_TEXT];
+    if (since > this.version) this.version = since;
+    const sr = this.strRef(str);
+    this.ensure(11);
+    let p = this.len;
+    this.buf[p++] = OP.MAKE_TEXT;
+    this.len = writeVint(this.buf, p, sr);
     const id = this.nextId++;
-    this.textBytes.set(id, UTF8_ENC.encode(str).length);
-    const node = nodeValue({ kind: 17 /* text */, args: Object.freeze({}), children: Object.freeze([]), opId: id, text: str });
-    const cur = this.currentSource();
-    if (cur) {
+    this.textStrs[id] = str;
+    const node = Object.freeze(new TextNode(id, str));
+    if (this.sourceStack.length > 0) {
+      const cur = this.sourceStack[this.sourceStack.length - 1];
       this.source(node, cur.sourceId, cur.uri, cur.cs, cur.ce);
       this.nodeSources.set(id, cur.sourceId);
     }
     return node;
   }
 
-  makeNode(kind, args = {}, children = []) {
+  makeNode(kind, args = EMPTY_ARGS, children = EMPTY_KIDS) {
+    if (!Number.isSafeInteger(kind) || kind < 0) throw new Error(`bad varint ${kind}`);
     this.opCount++;
-    this.uses(SINCE.op[OP.MAKE_NODE]);
-    this.uses(SINCE.kind[kind] ?? OPS_MIN_COMPAT);
-    this.u8(OP.MAKE_NODE);
-    this.vint(kind);
-    const keys = Object.keys(args).filter((k) => args[k] !== undefined);
-    const hasExt = args.ext && typeof args.ext === 'object' && !Array.isArray(args.ext);
-    const ext = hasExt ? Object.entries(args.ext).filter(([, v]) => v !== undefined) : [];
-    this.vint(keys.length - (keys.includes('ext') ? 1 : 0) + ext.length);
-    for (const k of keys) {
-      const argk = Object.hasOwn(ARGK, k) ? ARGK[k] : undefined;
-      if (argk === undefined) throw new Error(`unknown arg key: ${k}`);
-      if (k === 'ext') {
-        for (const [name, v] of ext) {
-          this.uses(SINCE.attr[kind]?.[argk] ?? OPS_MIN_COMPAT);
+    const opSince = SINCE.op[OP.MAKE_NODE];
+    if (opSince > this.version) this.version = opSince;
+    const kindSince = SINCE.kind[kind];
+    if (kindSince !== undefined && kindSince > this.version) this.version = kindSince;
+    this.ensure(12);
+    let p = this.len;
+    this.buf[p++] = OP.MAKE_NODE;
+    this.len = writeVint(this.buf, p, kind);
+
+    let frozenArgs;
+    if (args === EMPTY_ARGS) {
+      this.u8(0);
+      frozenArgs = EMPTY_ARGS;
+    } else {
+      let attrCount = 0;
+      let ownCount = 0;
+      let hasExt = false;
+      for (const k in args) {
+        if (!Object.hasOwn(args, k)) continue;
+        ownCount++;
+        const v = args[k];
+        if (v === undefined) continue;
+        if (k === 'ext') {
+          if (v && typeof v === 'object' && !Array.isArray(v)) {
+            hasExt = true;
+            for (const ek in v) {
+              if (Object.hasOwn(v, ek) && v[ek] !== undefined) attrCount++;
+            }
+          }
+        } else {
+          attrCount++;
+        }
+      }
+      if (attrCount === 0) {
+        this.u8(0);
+        frozenArgs = ownCount === 0 ? EMPTY_ARGS : (Object.isFrozen(args) ? args : Object.freeze({ ...args }));
+      } else {
+        this.vint(attrCount);
+        const attrSinceTable = SINCE.attr[kind];
+        for (const k in args) {
+          if (!Object.hasOwn(args, k)) continue;
+          const v = args[k];
+          if (v === undefined) continue;
+          const argk = Object.hasOwn(ARGK, k) ? ARGK[k] : undefined;
+          if (argk === undefined) throw new Error(`unknown arg key: ${k}`);
+          if (k === 'ext') {
+            if (hasExt) {
+              const extSince = attrSinceTable?.[argk] ?? OPS_MIN_COMPAT;
+              if (extSince > this.version) this.version = extSince;
+              for (const ek in v) {
+                if (!Object.hasOwn(v, ek) || v[ek] === undefined) continue;
+                this.vint(argk);
+                this.vint(this.strRef(ek));
+                this.value(v[ek], k);
+              }
+            }
+            continue;
+          }
+          const aSince = attrSinceTable?.[argk] ?? OPS_MIN_COMPAT;
+          if (aSince > this.version) this.version = aSince;
           this.vint(argk);
-          this.vint(this.strRef(name));
           this.value(v, k);
         }
-        continue;
+        frozenArgs = Object.isFrozen(args) ? args : Object.freeze({ ...args });
       }
-      this.uses(SINCE.attr[kind]?.[argk] ?? OPS_MIN_COMPAT);
-      this.vint(argk);
-      this.value(args[k], k);
     }
-    this.vint(children.length);
-    for (const c of children) {
-      if (!isNode(c)) throw new Error('a child is not a node value');
-      this.vint(c.opId);
+
+    const nKids = children.length;
+    let frozenKids;
+    if (nKids === 0) {
+      this.u8(0);
+      frozenKids = EMPTY_KIDS;
+    } else {
+      this.vint(nKids);
+      this.ensure(nKids * 5);
+      for (let i = 0; i < nKids; i++) {
+        const c = children[i];
+        if (!isNode(c)) throw new Error('a child is not a node value');
+        this.len = writeVint(this.buf, this.len, c.opId);
+      }
+      frozenKids = Object.freeze(children.slice());
     }
     const id = this.nextId++;
-    const node = nodeValue({ kind, args: Object.freeze({ ...args }), children: Object.freeze([...children]), opId: id });
-    const cur = this.currentSource();
-    if (cur) {
+    const node = Object.freeze(new ElemNode(kind, frozenArgs, frozenKids, id));
+    if (this.sourceStack.length > 0) {
+      const cur = this.sourceStack[this.sourceStack.length - 1];
       this.source(node, cur.sourceId, cur.uri, cur.cs, cur.ce);
       this.nodeSources.set(id, cur.sourceId);
     }
@@ -216,13 +368,19 @@ export class OpBuf {
   }
 
   span(shadow, s, e) {
+    const id = shadow.opId;
+    if (!Number.isSafeInteger(s) || s < 0) throw new Error(`bad varint ${s}`);
+    if (!Number.isSafeInteger(e) || e < 0) throw new Error(`bad varint ${e}`);
     this.opCount++;
-    this.uses(SINCE.op[OP.SPAN]);
-    this.u8(OP.SPAN);
-    this.vint(shadow.opId);
-    this.vint(s);
-    this.vint(e);
-    this.spans.set(shadow.opId, [s, e]);
+    const since = SINCE.op[OP.SPAN];
+    if (since > this.version) this.version = since;
+    this.ensure(31);
+    let p = this.len;
+    this.buf[p++] = OP.SPAN;
+    p = writeVint(this.buf, p, id);
+    p = writeVint(this.buf, p, s);
+    this.len = writeVint(this.buf, p, e);
+    this._setSpan(id, s, e);
   }
 
   at(target, s, e) {
@@ -233,10 +391,17 @@ export class OpBuf {
     this.vint(s);
     this.vint(e);
     const id = this.nextId++;
-    this.spans.set(id, [s, e]);
-    const alias = { kind: target.kind, args: target.args, children: target.children, opId: id };
-    if (target.text !== undefined) alias.text = target.text;
-    return nodeValue(alias);
+    this._setSpan(id, s, e);
+    if (target.text !== undefined) {
+      this.textStrs[id] = target.text;
+      if (target.kind === 17 && target.args === EMPTY_ARGS && target.children === EMPTY_KIDS) {
+        return Object.freeze(new TextNode(id, target.text));
+      }
+      const n = new ElemNode(target.kind, target.args, target.children, id);
+      n.text = target.text;
+      return Object.freeze(n);
+    }
+    return Object.freeze(new ElemNode(target.kind, target.args, target.children, id));
   }
 
   rawmap(text, pairs) {

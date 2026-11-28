@@ -5,10 +5,21 @@
 import {
   LOP, LCONST, LBLOCK, BFLAG, CFLAG, PCFLAG, LOP_ASYNC, PROGRAM_ABI, LOWER_VERSION,
 } from './lower.gen.mjs';
+import { EMPTY_ARGS, EMPTY_KIDS } from './opbuf.mjs';
 
 export const STUB = Object.freeze({ stub: 'syntax' });
 export const SCOPED = Symbol('scoped-rules');
 export const isScoped = (x) => x !== null && typeof x === 'object' && SCOPED in x;
+const EMPTY_SEPS = Object.freeze([]);
+const isWsCode = (c) =>
+  c === 32 || (c >= 9 && c <= 13) ||
+  (c >= 0xa0 && (c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+   c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff));
+const needsTextProv = (s) => {
+  const n = s.length;
+  if (n === 0) return false;
+  return isWsCode(s.charCodeAt(0)) || isWsCode(s.charCodeAt(n - 1)) || s.indexOf('\n') !== -1;
+};
 
 const MAX_CONST_DEPTH = 32;
 const MAX_COLLECTION_LEN = 65536;
@@ -168,6 +179,7 @@ export class Lowering {
         contentDepth: 0,
         nestedDepth: 0,
         valueDepth: 0,
+        hasScoped: false,
         dv: new DataView(prog.body.buffer, prog.body.byteOffset, prog.body.byteLength),
         C,
         segStart,
@@ -220,19 +232,29 @@ export class Lowering {
 
   u() {
     const b = this.b;
-    if (this.p >= b.length) throw new Error('LowerProgram: truncated');
-    let c = b[this.p++];
-    if (c < 128) return c;
-    let v = c & 127, mul = 128;
-    for (let i = 1; i < 5; i++) {
-      if (this.p >= b.length) throw new Error('LowerProgram: truncated');
-      c = b[this.p++];
-      if (i === 4 && (c & 0xf0)) throw new Error('LowerProgram: varint overflow');
-      v += (c & 127) * mul;
-      if (c < 128) return v;
-      mul *= 128;
-    }
-    throw new Error('LowerProgram: varint too long');
+    const len = b.length;
+    let p = this.p;
+    if (p >= len) throw new Error('LowerProgram: truncated');
+    let c = b[p++];
+    if (c < 128) { this.p = p; return c; }
+    let v = c & 127;
+    if (p >= len) throw new Error('LowerProgram: truncated');
+    c = b[p++];
+    if (c < 128) { this.p = p; return v | (c << 7); }
+    v |= (c & 127) << 7;
+    if (p >= len) throw new Error('LowerProgram: truncated');
+    c = b[p++];
+    if (c < 128) { this.p = p; return v | (c << 14); }
+    v |= (c & 127) << 14;
+    if (p >= len) throw new Error('LowerProgram: truncated');
+    c = b[p++];
+    if (c < 128) { this.p = p; return v | (c << 21); }
+    v |= (c & 127) << 21;
+    if (p >= len) throw new Error('LowerProgram: truncated');
+    c = b[p++];
+    if (c & 0xf0) throw new Error('LowerProgram: varint overflow');
+    this.p = p;
+    return v + c * 268435456;
   }
 
   kScalar(tag) {
@@ -344,7 +366,7 @@ export class Lowering {
 
   attrs() {
     const n = this.u();
-    if (n === 0) return Object.create(null);
+    if (n === 0) return EMPTY_ARGS;
     if (n > MAX_COLLECTION_LEN || n > this.b.length - this.p) throw new Error('LowerProgram: attrs length out of range');
     const a = Object.create(null);
     for (let i = 0; i < n; i++) {
@@ -478,9 +500,12 @@ export class Lowering {
             env.ob.rawmap(n, m);
           }
           const ns = this.count();
-          const seps = new Array(ns);
-          for (let k = 0; k < ns; k++) seps[k] = this.u();
-          if (ns || /\n|^\s|\s$/.test(str)) env.ob.prov.set(n.opId, { s, e, map: m, seps });
+          let seps = EMPTY_SEPS;
+          if (ns) {
+            seps = new Array(ns);
+            for (let k = 0; k < ns; k++) seps[k] = this.u();
+          }
+          if (ns || needsTextProv(str)) env.ob.prov.set(n.opId, { s, e, map: m, seps });
           return n;
         }
         case LOP.CALL: {
@@ -491,30 +516,35 @@ export class Lowering {
           const attrs = this.attrs();
           const fresh = env.ob.nextId;
           const nk = this.count();
-          const topPara = f === 'para' && this.state.valueDepth === 1;
-          const kids = [];
-          let pushedNested = false;
-          if (!topPara) {
-            this.state.nestedDepth++;
-            pushedNested = true;
-          }
-          try {
-            let sawSubstantive = false;
-            for (let n = nk; n > 0; n--) {
-              if (topPara && !pushedNested && sawSubstantive) {
-                this.state.nestedDepth++;
-                pushedNested = true;
-              }
-              const x = this.v();
-              if (x !== undefined) {
-                kids.push(x);
-                if (topPara && !sawSubstantive && !(env.isBlankContent?.(x) ?? false)) sawSubstantive = true;
-              }
+          let kids;
+          if (nk === 0) {
+            kids = EMPTY_KIDS;
+          } else {
+            const topPara = f === 'para' && this.state.valueDepth === 1;
+            kids = [];
+            let pushedNested = false;
+            if (!topPara) {
+              this.state.nestedDepth++;
+              pushedNested = true;
             }
-          } finally {
-            if (pushedNested) this.state.nestedDepth--;
+            try {
+              let sawSubstantive = false;
+              for (let n = nk; n > 0; n--) {
+                if (topPara && !pushedNested && sawSubstantive) {
+                  this.state.nestedDepth++;
+                  pushedNested = true;
+                }
+                const x = this.v();
+                if (x !== undefined) {
+                  kids.push(x);
+                  if (topPara && !sawSubstantive && !(env.isBlankContent?.(x) ?? false)) sawSubstantive = true;
+                }
+              }
+            } finally {
+              if (pushedNested) this.state.nestedDepth--;
+            }
           }
-          const node = env.call(f, attrs, this.withRules(kids));
+          const node = env.call(f, attrs, this.state.hasScoped && kids.length ? this.withRules(kids) : kids);
           return fl & CFLAG.Spanned ? env.at(node, s, e, fresh) : node;
         }
         case LOP.PCALL: {
@@ -605,7 +635,12 @@ export class Lowering {
         case LOP.STMT: {
           const h0 = env.height();
           this.hole(this.u())();
-          return env.height() > h0 ? env.styleInValue(h0) : undefined;
+          if (env.height() > h0) {
+            const sc = env.styleInValue(h0);
+            if (sc !== undefined) this.state.hasScoped = true;
+            return sc;
+          }
+          return undefined;
         }
         case LOP.LET: {
           const f = this.hole(this.u());
@@ -860,7 +895,12 @@ export class Lowering {
         case LOP.STMT: {
           const h0 = env.height();
           await this.hole(this.u())();
-          return env.height() > h0 ? env.styleInValue(h0) : undefined;
+          if (env.height() > h0) {
+            const sc = env.styleInValue(h0);
+            if (sc !== undefined) this.state.hasScoped = true;
+            return sc;
+          }
+          return undefined;
         }
         case LOP.LET: {
           const f = this.hole(this.u());
@@ -981,7 +1021,11 @@ export class Lowering {
   }
 
   withRules(items) {
-    const m = items.findIndex(isScoped);
+    if (!this.state.hasScoped || items.length === 0) return items;
+    let m = -1;
+    for (let i = 0; i < items.length; i++) {
+      if (isScoped(items[i])) { m = i; break; }
+    }
     if (m < 0) return items;
     const rest = this.withRules(items.slice(m + 1));
     if (rest.length === 0) return items.slice(0, m);

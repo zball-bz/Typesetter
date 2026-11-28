@@ -3,7 +3,7 @@
 // tested and shared cleanly).
 import { KIND, SCHEMA, DECLS, ARGK, SLOTS } from './ops.gen.mjs';
 import { CTOR_SPECS } from './ctors.gen.mjs';
-import { isNode } from './opbuf.mjs';
+import { isNode, EMPTY_ARGS } from './opbuf.mjs';
 import { STYLE_KEYS, STYLE_SUGAR, STYLE_FLAGS, validDomain } from './props.gen.mjs';
 
 export const NULLARY = Symbol.for('tsm.nullary');
@@ -201,12 +201,19 @@ export function formatEntryDefault(e, c) {
 }
 
 export const ordered = (order, attrs) => {
-  const out = Object.create(null);
-  for (const k of order) {
-    const v = Object.hasOwn(attrs, k) ? attrs[k] : undefined;
-    if (v !== undefined && v !== null) out[k] = v;
+  if (attrs === EMPTY_ARGS || order.length === 0) return EMPTY_ARGS;
+  let out = null;
+  for (let i = 0; i < order.length; i++) {
+    const k = order[i];
+    if (Object.hasOwn(attrs, k)) {
+      const v = attrs[k];
+      if (v !== undefined && v !== null) {
+        if (out === null) out = Object.create(null);
+        out[k] = v;
+      }
+    }
   }
-  return out;
+  return out ?? EMPTY_ARGS;
 };
 
 export const byteAt = (s, i) => {
