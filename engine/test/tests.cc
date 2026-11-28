@@ -4657,6 +4657,25 @@ static void unitPhase2A() {
     extDoc.setInput("labels", manOk);
     CHECK(extDoc.ingest((const u8*)extOps.data(), extOps.size()) && typesetWithMock(extDoc));
     CHECK(extDoc.product("semantic").find("/other.html#tsr-fnref-2") != std::string::npos);
+
+    // labelsProduct omits generated page-local footnote aliases (fn-1, fnref-1, fnref-2)
+    // while still exporting explicitly labelled footnotes.
+    OpBuilder2A FnMan;
+    FnMan.emit(FnMan.node(Kind::para, {}, {
+        FnMan.text("Anon"),
+        FnMan.node(Kind::note, {}, {FnMan.text("first")}),
+        FnMan.text(" Named"),
+        FnMan.node(Kind::note, {Arg::S(ArgK::label, "fn-named")}, {FnMan.text("second")}),
+    }));
+    std::string fnManOps = FnMan.finish();
+    Doc fnDoc;
+    fnDoc.configure(R"({"project":{"doc":"ch1"}})");
+    CHECK(fnDoc.ingest((const u8*)fnManOps.data(), fnManOps.size()) && typesetWithMock(fnDoc));
+    std::string fnLabels = fnDoc.product("labels");
+    CHECK(fnLabels.find("\"fn-named\"") != std::string::npos);
+    CHECK(fnLabels.find("\"fn-1\"") == std::string::npos);
+    CHECK(fnLabels.find("\"fnref-1\"") == std::string::npos);
+    CHECK(fnLabels.find("\"fnref-2\"") == std::string::npos);
   }
 
   // 6. 4-level config, forkInto preserving host engine-default mask, fonts, tokens, MathEnv decl_mark epoch

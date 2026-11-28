@@ -121,7 +121,14 @@ std::string labelsProduct(const Index& ix, const Registry& reg, std::string_view
   }
   out += "},\"labels\":[";
   std::vector<std::string> labels;
-  for (const auto& [l, t] : ix.labels) labels.push_back(l);
+  for (const auto& [l, t] : ix.labels) {
+    // Generated page-local anchors (anonymous aliases such as fn-1 and flow
+    // marker aliases such as fnref-1 / fnref-1.2) stay local to their document
+    // so multi-file projects do not emit spurious cross-document collisions.
+    if (t.k == LabelTarget::K::Marker) continue;
+    if (t.k == LabelTarget::K::Instance && t.inst < ix.instances.size() && ix.instances[t.inst].aliased) continue;
+    labels.push_back(l);
+  }
   std::sort(labels.begin(), labels.end());
   bool first = true;
   for (const std::string& l : labels) {

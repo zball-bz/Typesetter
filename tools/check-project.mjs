@@ -50,6 +50,29 @@ try {
   if (!ext.docs[0].html.includes('href="https://example.org/other/#tsr-far"') || ext.urls.near !== '/near')
     fail(`renderProject: a link to an imported book's label goes where urls says (${ext.docs[0].html.match(/<a [^>]*>/)?.[0]})`);
 
+  // anonymous footnotes in two chapters must stay page-local (no cross-doc fn-1/fnref-1 collision),
+  // while explicitly labelled footnotes remain cross-referenceable across chapters
+  const fnProj = await renderProject({
+    files: [
+      { doc: 'c1', source: '= One <ch-fn1>\n\nFirst^[Anon in c1.] and named#note({label: "note-c1"})[Named in c1.].\n', baseDir: dir },
+      { doc: 'c2', source: '= Two <ch-fn2>\n\nSecond^[Anon in c2.] citing @note-c1.\n', baseDir: dir },
+    ],
+    settings: { doc: { lang: 'en' } },
+  });
+  for (const d of fnProj.docs) {
+    if (!d.ok) fail(`fnProj: ${d.doc} failed: ${d.diagnostics}`);
+    if (/ref-shadowed|label-duplicate/.test(d.diagnostics))
+      fail(`fnProj: ${d.doc} had unexpected cross-doc footnote diagnostics: ${d.diagnostics.trim()}`);
+    if (!d.html.includes('href="#tsr-fn-1"') || !d.html.includes('id="tsr-fnref-1"'))
+      fail(`fnProj: ${d.doc} lost its local fn-1/fnref-1 anchor`);
+  }
+  const m1 = JSON.parse(fnProj.manifests.c1);
+  const m2 = JSON.parse(fnProj.manifests.c2);
+  if (m1.labels.some((l) => /^fn(ref)?-/.test(l.label)) || m2.labels.some((l) => /^fn(ref)?-/.test(l.label)))
+    fail('fnProj: generated fn-/fnref- labels leaked into project manifests');
+  if (!fnProj.docs[1].html.includes('href="c1.html#tsr-note-c1"'))
+    fail(`fnProj: c2 could not cross-reference named footnote @note-c1 (${fnProj.docs[1].diagnostics.trim()})`);
+
   // (post-P5) the contents a host's navigation reads (bundle.contents): every
   // outline entry with its number as the project continues it, an
   // unnumbered class's without one, the title's HTML as a contents entry
