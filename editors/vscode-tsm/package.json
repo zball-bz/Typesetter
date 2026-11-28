@@ -64,6 +64,7 @@
         "language": "tsm",
         "scopes": {
           "tsmPlain": [
+            "meta.embedded",
             "source.tsm"
           ]
         }

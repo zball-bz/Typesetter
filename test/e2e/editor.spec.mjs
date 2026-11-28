@@ -74,9 +74,50 @@ test('editor: engine tokens and outline in UTF-16', async ({}, testInfo) => {
   expect(engine.tokens(FM)[0]).toEqual({ s: 0, e: fo.frontMatter.span[1], tag: 'comment' });
 
   // Semantic token provider overrides false TextMate math scope (`$foo$` in `Here $a +\nb$foo$x$ end.`)
-  // back to `tsmPlain` (`source.tsm`) in both warm engine and cold-start Tree-sitter paths, while
-  // leaving embedded fenced code blocks untouched for VS Code's embedded language grammars.
+  // back to `tsmPlain` (`meta.embedded` -> stock theme default foreground) in both warm engine and
+  // cold-start Tree-sitter paths, while leaving embedded fenced code blocks untouched for JS TextMate.
   const ML = 'Here $a +\nb$foo$x$ end.\n\n```js\nconst x = 1;\n```\n';
+  const pkg = require(join(root, 'editors/vscode-tsm/package.json'));
+  const plainScopes = pkg.contributes?.semanticTokenScopes?.find((s) => s.language === 'tsm')?.scopes?.[PLAIN_TYPE] ?? [];
+  expect(plainScopes).toContain('meta.embedded');
+
+  // Resolve `tsmPlain` and `string.other.math.tsm` against VS Code's stock Dark Modern theme rules
+  // (using the installed VS Code theme files when present, or Dark Modern's exact tokenColors fallback).
+  const { existsSync, readFileSync } = await import('node:fs');
+  const themeDir = '/usr/share/code/resources/app/extensions/theme-defaults/themes';
+  const loadThemeRules = (file) => {
+    const j = JSON.parse(readFileSync(join(themeDir, file), 'utf8'));
+    const base = j.include ? loadThemeRules(j.include) : [];
+    return [...base, ...(j.tokenColors ?? [])];
+  };
+  const darkModernRules = existsSync(join(themeDir, 'dark_modern.json'))
+    ? loadThemeRules('dark_modern.json')
+    : [
+        { scope: ['meta.embedded', 'source.groovy.embedded'], settings: { foreground: '#D4D4D4' } },
+        { scope: ['string', 'meta.embedded.assembly'], settings: { foreground: '#ce9178' } },
+      ];
+  const resolveScopeFg = (scopes) => {
+    for (const sc of scopes) {
+      let best = null;
+      for (const r of darkModernRules) {
+        if (!r.settings?.foreground) continue;
+        const list = Array.isArray(r.scope) ? r.scope : (typeof r.scope === 'string' ? [r.scope] : []);
+        for (const pat of list) {
+          if (sc === pat || sc.startsWith(pat + '.')) {
+            if (!best || pat.length >= best.len) best = { len: pat.length, fg: r.settings.foreground };
+          }
+        }
+      }
+      if (best) return best.fg;
+    }
+    return null;
+  };
+  const plainFg = resolveScopeFg(plainScopes);
+  const mathFg = resolveScopeFg(['string.other.math.tsm']);
+  expect(plainFg).toBeTruthy();          // non-null: VS Code does NOT discard `tsmPlain` in Dark Modern!
+  expect(mathFg).toBeTruthy();
+  expect(plainFg.toLowerCase()).not.toBe(mathFg.toLowerCase());
+
   for (const raw of [engine.tokens(ML), await tsmTokens(root, ML)]) {
     const spans = semanticSpans(ML, raw);
     const has = (type, sub) => spans.some((sp) => sp.type === type && ML.slice(sp.s, sp.e) === sub);
