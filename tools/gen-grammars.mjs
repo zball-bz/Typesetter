@@ -139,7 +139,6 @@ const tm = {
         { name: 'markup.inline.raw.tsm', match: R.code },
         { name: 'string.other.math.tsm', match: R.mathDisplay },
         { name: 'string.other.math.tsm', match: R.mathInline },
-        { name: 'string.other.math.tsm', begin: R.mathInlineOpen, end: R.mathInlineClose },
         { name: 'markup.bold.tsm', match: R.strong },
         { name: 'markup.italic.tsm', match: R.em },
         {

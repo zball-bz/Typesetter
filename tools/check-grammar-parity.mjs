@@ -251,57 +251,48 @@ const CASES = [
     expectTm: (src) => !tmTest(tmMatchOf('markup.italic.tsm'), src),
   },
   {
-    name: 'multiline inline math (Here $a +\\nb$ end. and Here $2 +\\nx$ end.) in all 3 frontends',
-    src: 'Here $a +\nb$ end.\n\nHere $2 +\nx$ end.\n',
-    expectEng: (t) => t.filter((x) => x.tag === 'type').length === 2,
-    expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 2,
+    name: 'multiline inline math (Here $a +\\nb$ end., $2 +\\nx$, $2\\n+x$) in engine + tree-sitter (no TextMate bleed)',
+    src: 'Here $a +\nb$ end.\n\nHere $2 +\nx$ end.\n\nHere $2\n+x$ end.\n',
+    expectEng: (t) => t.filter((x) => x.tag === 'type').length === 3,
+    expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 3,
     expectTm: (src) => {
-      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
-      return ms.length === 4 &&
-        ms[0].line === 0 && ms[0].text === '$a +' && ms[1].line === 1 && ms[1].text === 'b$' &&
-        ms[2].line === 3 && ms[2].text === '$2 +' && ms[3].line === 4 && ms[3].text === 'x$';
+      // TextMate keeps inline `$` single-line (no cross-line lookahead/rollback, matching `*`/`_`/`` ` ``);
+      // verify it never bleeds into subsequent prose while C++ semantic tokens + Tree-sitter highlight multiline math.
+      return tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm').length === 0;
     },
   },
   {
-    name: 'multiline inline math aborts before first invalid closer (Here $a +\\nb $c$ end.) in all 3 frontends',
+    name: 'multiline inline math rolls back rejected candidate before invalid closer (Here $a +\\nb $c$ end.) in all 3 frontends',
     src: 'Here $a +\nb $c$ end.\n',
     expectEng: (t) => t.filter((x) => x.tag === 'type').length === 1 && t.some((x) => x.tag === 'type' && x.s === 12 && x.e === 15),
     expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 1 && ns.some((x) => x.type === 'math_span' && x.s === 12 && x.e === 15),
     expectTm: (src) => {
       const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
-      // TextMate must abort before `$c$` on line 1 so `$c$` itself is cleanly scoped as math (not swallowed)
-      return ms.some((x) => x.line === 1 && x.text === '$c$') && !ms.some((x) => x.line === 1 && x.text !== '$c$' && x.text.includes('$c$'));
+      return ms.length === 1 && ms[0].line === 1 && ms[0].text === '$c$';
     },
   },
   {
-    name: 'multiline inline math allows >100 and #letter continuations in all 3 frontends',
+    name: 'multiline inline math allows >100 and #letter continuations in engine + tree-sitter',
     src: 'Here $a +\n>100$ and $a +\n#letter b$ end.\n',
     expectEng: (t) => t.filter((x) => x.tag === 'type').length === 2,
     expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 2,
-    expectTm: (src) => {
-      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
-      return ms.some((x) => x.line === 1 && x.text === '>100$') && ms.some((x) => x.line === 2 && x.text === '#letter b$');
-    },
+    expectTm: (src) => tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm').length === 0,
   },
   {
     name: 'multiline inline math stops at - item, #!aside, #export x, and bare #export in all 3 frontends',
     src: 'Here $a +\n- item$\n\nHere $a +\n#!aside\n$\n\nHere $a +\n#export x\nb$\n\nHere $a +\n#export\nb$ end.\n',
     expectEng: (t) => !t.some((x) => x.tag === 'type'),
     expectTs: (ns) => !ns.some((x) => x.type === 'math_span'),
-    expectTm: (src) => {
-      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
-      // TextMate must abort on every directive/list line (lines 1, 4, 8, 12) and never scope them as math
-      return !ms.some((x) => x.line === 1 || x.line === 4 || x.line === 8 || x.line === 12);
-    },
+    expectTm: (src) => tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm').length === 0,
   },
   {
-    name: 'failed currency math never bleeds into next prose line in all 3 frontends (incl. stateful TextMate)',
-    src: 'Costs $5/mo or $50/yr.\nNormal prose.\n\nCosts $5 or $x$.\nNormal prose.\n',
+    name: 'failed currency math ($5/mo, $50/yr., $100.\\t) never bleeds into next prose line in all 3 frontends',
+    src: 'Costs $5/mo or $50/yr.\nNormal prose.\n\nCosts $100.\t\nNormal prose.\n\nCosts $5 or $x$.\nNormal prose.\n',
     expectEng: (t) => t.filter((x) => x.tag === 'type').length === 1,
     expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 1,
     expectTm: (src) => {
       const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
-      return ms.length === 1 && ms[0].line === 3 && ms[0].text === '$x$';
+      return ms.length === 1 && ms[0].line === 6 && ms[0].text === '$x$';
     },
   },
   {
