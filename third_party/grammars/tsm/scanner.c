@@ -246,9 +246,13 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool at_line_start, bool want_ma
             prev = lexer->lookahead;
             lexer->advance(lexer, false);
           }
-          if (wlen == 3 && wbuf[0] == 'l' && wbuf[1] == 'e' && wbuf[2] == 't') return false;
+          if (wlen == 3 && wbuf[0] == 'l' && wbuf[1] == 'e' && wbuf[2] == 't' && is_blank(lexer->lookahead)) {
+            return false;
+          }
           if (wlen == 6 && wbuf[0] == 'e' && wbuf[1] == 'x' && wbuf[2] == 'p' &&
-              wbuf[3] == 'o' && wbuf[4] == 'r' && wbuf[5] == 't') return false;
+              wbuf[3] == 'o' && wbuf[4] == 'r' && wbuf[5] == 't' && is_blank(lexer->lookahead)) {
+            return false;
+          }
           if (lexer->lookahead == '!') {
             lexer->advance(lexer, false);
             while (!lexer->eof(lexer) && is_blank(lexer->lookahead)) lexer->advance(lexer, false);

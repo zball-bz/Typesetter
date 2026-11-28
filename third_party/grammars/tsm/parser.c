@@ -407,12 +407,12 @@ static const TSStateId ts_primary_state_ids[STATE_COUNT] = {
 static const TSCharacterRange sym_reference_character_set_1[] = {
   {'\t', '\t'}, {' ', '+'}, {'-', ':'}, {'=', '='}, {'?', '?'}, {'A', 'Z'}, {'\\', '\\'}, {'^', '~'},
   {0x80, 0x84}, {0x86, 0x9f}, {0xa1, 0x167f}, {0x1681, 0x1fff}, {0x200b, 0x2027}, {0x202a, 0x202e}, {0x2030, 0x205e}, {0x2060, 0x2fff},
-  {0x3001, 0xfefe}, {0xff00, 0x10ffff},
+  {0x3001, 0x10ffff},
 };
 
 static const TSCharacterRange sym_reference_character_set_2[] = {
   {'\t', '\t'}, {' ', ':'}, {'=', '='}, {'?', '?'}, {'A', 'Z'}, {'\\', '~'}, {0x80, 0x84}, {0x86, 0x9f},
-  {0xa1, 0x167f}, {0x1681, 0x1fff}, {0x200b, 0x2027}, {0x202a, 0x202e}, {0x2030, 0x205e}, {0x2060, 0x2fff}, {0x3001, 0xfefe}, {0xff00, 0x10ffff},
+  {0xa1, 0x167f}, {0x1681, 0x1fff}, {0x200b, 0x2027}, {0x202a, 0x202e}, {0x2030, 0x205e}, {0x2060, 0x2fff}, {0x3001, 0x10ffff},
 };
 
 static bool ts_lex(TSLexer *lexer, TSStateId state) {
@@ -535,7 +535,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == ']') ADVANCE(110);
       if (lookahead == '\t' ||
           lookahead == ' ') ADVANCE(20);
-      if (set_contains(sym_reference_character_set_2, 16, lookahead)) ADVANCE(19);
+      if (set_contains(sym_reference_character_set_2, 15, lookahead)) ADVANCE(19);
       END_STATE();
     case 20:
       if (lookahead == ',') ADVANCE(27);
@@ -567,7 +567,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == '\\') ADVANCE(30);
       if (lookahead == '\t' ||
           lookahead == ' ') ADVANCE(27);
-      if (set_contains(sym_reference_character_set_1, 18, lookahead)) ADVANCE(19);
+      if (set_contains(sym_reference_character_set_1, 17, lookahead)) ADVANCE(19);
       END_STATE();
     case 28:
       if (lookahead == ']') ADVANCE(13);
@@ -1206,8 +1206,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0x2029 ||
           lookahead == 0x202f ||
           lookahead == 0x205f ||
-          lookahead == 0x3000 ||
-          lookahead == 0xfeff) ADVANCE(104);
+          lookahead == 0x3000) ADVANCE(104);
       if (lookahead > ' ') ADVANCE(87);
       END_STATE();
     case 88:
@@ -1283,8 +1282,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0x2029 ||
           lookahead == 0x202f ||
           lookahead == 0x205f ||
-          lookahead == 0x3000 ||
-          lookahead == 0xfeff) ADVANCE(104);
+          lookahead == 0x3000) ADVANCE(104);
       if (lookahead > ' ') ADVANCE(87);
       END_STATE();
     case 95:

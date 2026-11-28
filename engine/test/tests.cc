@@ -7299,6 +7299,12 @@ static void unitPhase4() {
     CHECK(q3ml->dump.find("heading") != std::string::npos);
     CHECK(q3ml->doc.ast->kids().size() == 1);
     CHECK(q3ml->doc.ast->kids()[0]->kids().size() == 1);
+
+    // Multiline `#if` followed immediately by literal `[` must NOT swallow following heading as a splice arg
+    auto qTrail = compileSrc("#if (\ntrue) [yes][\n= Outside\n]\n");
+    CHECK(qTrail->doc.diags.items.empty());
+    CHECK(qTrail->doc.ast->kids().size() == 3);
+    CHECK(qTrail->doc.ast->kids()[1]->isCall(SugarId::heading));
   }
 
   // §3.1 Math `$` / `$$` / `\$` / `$$$x$` / `$$$$` / `$x$$y$` / `$ $` / currency / abort-on-first-invalid-closer / `$x$2` / `<eq>`
@@ -7340,9 +7346,11 @@ static void unitPhase4() {
     CHECK(o6->dump.find("display=1 src=\"a %-- b\"") != std::string::npos);
     CHECK(o6->dump.find("After --% tail.") != std::string::npos);
 
-    // Inline math inside a quote must NOT cross an empty quoted line `>`
-    auto o7 = compileSrc("> $a +\n>\n> b$\n");
-    CHECK(o7->dump.find("math @[") == std::string::npos);
+    // Inline math inside a quote must NOT cross an empty quoted line `>`; stops on `#export x`, allows `#letter`
+    auto o7 = compileSrc("> $a +\n>\n> b$\n\nHere $a +\n#export x\nb$\n\nHere $a +\n#letter b$\n");
+    CHECK(o7->dump.find("src=\"a +\\n#letter b\"") != std::string::npos || o7->dump.find("src=\"a + #letter b\"") != std::string::npos || o7->dump.find("#letter b") != std::string::npos);
+    CHECK(o7->dump.find("math @[") != std::string::npos);
+    CHECK(o7->dump.find("math @[", o7->dump.find("math @[") + 7) == std::string::npos);
 
     // Linear O(N) scaling for unclosed `$a\n` and repeated `$ a $\n` (no quadratic lookahead/recheck)
     {
@@ -7455,15 +7463,23 @@ static void unitPhase4() {
     auto o3 = compileSrc("#{ const x = ({if: () => 4}).if(0) / (2 / 1); }\n#group(#[#g(/[)]/) rest])\n");
     CHECK(o3->doc.diags.items.empty());
 
-    // Deeply nested `#g(#[...])` wrappers (20 deep, well within kMaxNesting=64) around regex `/]/`
-    std::string deepWrap;
-    for (int d = 0; d < 20; d++) deepWrap += "#g(#[";
-    deepWrap += "#g(/]/)";
-    for (int d = 0; d < 20; d++) deepWrap += "])";
-    deepWrap += "\n";
-    auto o4 = compileSrc(deepWrap);
+    // Deeply nested `#g(#[...])` wrappers up to kMaxNesting (64) around regex `/]/`; 65 hits nest-limit
+    auto makeDeepWrap = [](int n) {
+      std::string s;
+      for (int d = 0; d < n; d++) s += "#g(#[";
+      s += "#g(/]/)";
+      for (int d = 0; d < n; d++) s += "])";
+      s += "\n";
+      return s;
+    };
+    auto o4 = compileSrc(makeDeepWrap(40));
     CHECK(o4->doc.diags.items.empty());
     CHECK(o4->doc.js.js.find("/]/") != std::string::npos);
+    auto o5 = compileSrc(makeDeepWrap(64));
+    CHECK(o5->doc.diags.items.empty());
+    CHECK(o5->doc.js.js.find("/]/") != std::string::npos);
+    auto o6 = compileSrc(makeDeepWrap(65));
+    CHECK(hasDiagCode(o6->doc.diags, "nest-limit"));
   }
 
   // §5.1 Non-#!table region `|` removed; `#!table` `|` preserved as Arena U32Slice

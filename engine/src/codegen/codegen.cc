@@ -853,7 +853,8 @@ struct Gen {
                       std::vector<std::string>& outHoles, std::vector<std::string>& outHoisted,
                       bool& outAsync, u32& outIdx) {
     outHoisted.clear();
-    if (contentDepth >= kLowerMaxConstDepth) return false;
+    const u32 maxContentDepth = requirePure ? kLowerMaxConstDepth : kMaxNesting;
+    if (contentDepth >= maxContentDepth) return false;
     Arena subArena;
     Interner subStrs(subArena);
     DiagSink subDiags;

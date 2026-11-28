@@ -344,7 +344,7 @@ struct LinePass {
   // broken statement (plan P0-04).
   bool startsBlock(u32 p, u32 le) const {
     std::string_view r = all.substr(p, le - p);
-    bool block = starts(r, "```") || starts(r, "#!") || starts(r, "#let") || starts(r, "#{") ||
+    bool block = starts(r, "```") || starts(r, "#!") || isLet(r) || isExport(r) || starts(r, "#{") ||
                  starts(r, "> ") || starts(r, ">\t") || r == ">" || starts(r, "- ") || starts(r, "+ ") ||
                  starts(r, "%--") || starts(r, "---");
     if (!block && !r.empty() && r[0] == '=') {
@@ -590,8 +590,8 @@ struct LinePass {
   }
 
   // Scan a paragraph line's text [from, e) for constructs it leaves open
-  // (`args`: `from` continues a splice's argument list).
-  void scanLine(u32 ln, u32 from, u32 e, bool args = false) {
+  // (`args`: `from` continues a splice's argument list; `elseOnly`: only an `else` chain may follow).
+  void scanLine(u32 ln, u32 from, u32 e, bool args = false, bool elseOnly = false) {
     const std::string_view t = all.substr(0, e);  // offsets are raw
     auto rawOf = [](u32 v) { return v; };
     BracketMatcher bm(t);
@@ -619,7 +619,7 @@ struct LinePass {
         }
       }
     };
-    if (args && chainNext) {  // an #if's body closed: `else [ … ]` may follow (plan P2-12)
+    if ((args || elseOnly) && chainNext) {  // an #if's body closed: `else [ … ]` may follow (plan P2-12)
       chainNext = false;
       Left left;
       u32 end = constructEnd(t, i, rawOf, left, false, true, &bm);
@@ -811,7 +811,7 @@ struct LinePass {
       const u32 e = trimEnd(pos, le);
       pushLeafLine(ln, {pos, e}, col);
       const bool wasChain = chainNext;
-      scanLine(ln, blockBody.end + 1, e, /*args=*/true);
+      scanLine(ln, blockBody.end + 1, e, /*args=*/!wasChain, /*elseOnly=*/wasChain);
       if (!owning && wasChain && endsLine(all.substr(0, e), blockBody.end + 1) && ln + 1 < nlines) {
         u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
         if (!isBlank(nls, nle) && matchContainers(nle, np, nc, false) == open.size()) {
@@ -833,7 +833,7 @@ struct LinePass {
     if (last) {
       owning = false;
       const bool wasChain = chainNext;
-      scanLine(ln, ownResume, e, /*args=*/wasChain);
+      scanLine(ln, ownResume, e, /*args=*/false, /*elseOnly=*/wasChain);
       if (!owning && !pendingChain && wasChain && endsLine(all.substr(0, e), ownResume) && ln + 1 < nlines) {
         u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
         if (!isBlank(nls, nle) && matchContainers(nle, np, nc, false) == open.size()) {
@@ -1325,7 +1325,7 @@ struct LinePass {
         skipBlanks(le, pos, col);
         const u32 e = trimEnd(pos, le);
         pushLeafLine(ln, {pos, e}, col);
-        scanLine(ln, pos, e, /*args=*/true);
+        scanLine(ln, pos, e, /*args=*/false, /*elseOnly=*/true);
         if (!owning && !pendingChain) chainIndent = kNone;
         return ln + 1;
       }
