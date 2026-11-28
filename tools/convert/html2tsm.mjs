@@ -49,14 +49,52 @@ html = html.replace(/<div class="card outerfigure">([\s\S]*?)<\/div>\s*<\/div>/g
   return `\n\n#!figure(src: "${url}", alt: "figure", scale: 0.8)\n${caption}\n#figure!\n\n`;
 });
 
+// Balanced <div> reader (literate fragments nest <div> elements inside fragmentcode)
+function readDivInner(src, openEnd) {
+  const tagRe = /<\/?div\b[^>]*>/gi;
+  tagRe.lastIndex = openEnd;
+  let depth = 1, m;
+  while ((m = tagRe.exec(src))) {
+    if (m[0][1] === '/') {
+      if (--depth === 0) return { inner: src.slice(openEnd, m.index), end: tagRe.lastIndex };
+    } else if (!m[0].endsWith('/>')) {
+      depth++;
+    }
+  }
+  return null;
+}
+
+function stripFragbits(code) {
+  const re = /<div id="fragbit[^"]*"[^>]*>/g;
+  let out = '', pos = 0, m;
+  while ((m = re.exec(code))) {
+    const body = readDivInner(code, re.lastIndex);
+    if (!body) break;
+    out += code.slice(pos, m.index);
+    pos = body.end;
+    re.lastIndex = pos;
+  }
+  return out + code.slice(pos);
+}
+
 // literate fragments → code blocks
-html = html.replace(/<div class="fragmentname">([\s\S]*?)<\/div>\s*<div class="fragmentcode">([\s\S]*?)<\/div>\s*<\/div>/g, (m, name, code) => {
-  const text = entities(code.replace(/<div id="fragbit[^"]*"[^>]*>[\s\S]*?<\/div>/g, '')
-    .replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '')).replace(/\u00a0/g, ' ')  // (code: a no-break space is a space)
-    .replace(/>>[ \t]+(?=\S)/g, '>>\n    ');  // expanded sub-fragments start their own line
-  const head = entities(name.replace(/<[^>]+>/g, '')).trim();
-  return `\n\n\`\`\`cpp\n${head}\n${text.replace(/^\s*\n/, '').trimEnd()}\n\`\`\`\n\n`;
-});
+{
+  const startRe = /<div class="fragmentname">([\s\S]*?)<\/div>\s*<div class="fragmentcode">/g;
+  let rebuilt = '', pos = 0, fm;
+  while ((fm = startRe.exec(html))) {
+    const body = readDivInner(html, startRe.lastIndex);
+    if (!body) break;
+    rebuilt += html.slice(pos, fm.index);
+    const text = entities(stripFragbits(body.inner)
+      .replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '')).replace(/\u00a0/g, ' ')  // (code: a no-break space is a space)
+      .replace(/>>[ \t]+(?=\S)/g, '>>\n    ');  // expanded sub-fragments start their own line
+    const head = entities(fm[1].replace(/<[^>]+>/g, '')).trim();
+    rebuilt += `\n\n\`\`\`cpp\n${head}\n${text.replace(/^\s*\n/, '').trimEnd()}\n\`\`\`\n\n`;
+    pos = body.end;
+    startRe.lastIndex = pos;
+  }
+  html = rebuilt + html.slice(pos);
+}
 
 // block structure
 const out = [];
