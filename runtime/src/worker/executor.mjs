@@ -1,6 +1,7 @@
 // Executes a compiled document — its LowerProgram (run by shared/lower.mjs)
 // and its strict-mode AsyncFunction hole runner (v2 Phase 2B).
 import { ResourceHost } from '../shared/resources/host.mjs';
+import { normalize, within } from '../shared/resources/locator.mjs';
 import { KIND, DECLS } from '../shared/ops.gen.mjs';
 import { OpBuf, isNode, EMPTY_ARGS } from '../shared/opbuf.mjs';
 import { createStd, styleAttrs, ruleAttrs, NULLARY, CONTENT } from '../shared/stdlib.mjs';
@@ -351,6 +352,18 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
         canonKey = await realpath(where.file);
       } catch {}
     }
+    let sourceUri = where.url ?? specStr;
+    if (where.file) {
+      const nFile = normalize(where.file);
+      const roots = [job?.locator?.root, job?.locator?.bases?.doc, ...(where.roots ?? [])].filter(Boolean);
+      for (const r of roots) {
+        const nr = normalize(r);
+        if (within(nFile, nr)) {
+          sourceUri = nFile === nr ? '.' : (nr === '/' ? nFile.slice(1) : nFile.slice(nr.length + 1));
+          break;
+        }
+      }
+    }
     if (activeModules.has(canonKey)) {
       const msg = `circular ${wantKind} import detected for '${specStr}'`;
       ob.diag(2, 'use-cycle', msg, cs, ce);
@@ -365,7 +378,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
       const cleanPath = specStr.split(/[?#]/)[0].toLowerCase();
       if (cleanPath.endsWith('.tsm')) {
         const srcText = await job.load(specStr, { as: 'text', role: 'module' });
-        const { def, sourceInfo } = await runTsmModule(canonKey, specStr, srcText, cs, ce);
+        const { def, sourceInfo } = await runTsmModule(sourceUri, specStr, srcText, cs, ce);
         return { def, canonKey, sourceInfo, cleanup };
       }
       baseStack.push(specStr);
@@ -375,7 +388,7 @@ export function buildContext(ob, opts = {}, prog = { blocks: [], docEnd: 0 }, me
       } finally {
         baseStack.pop();
       }
-      return { mod, def: mod?.default, canonKey, sourceInfo: { sourceId: nextSourceId++, uri: canonKey, logicalSpec: specStr }, cleanup };
+      return { mod, def: mod?.default, canonKey, sourceInfo: { sourceId: nextSourceId++, uri: sourceUri, logicalSpec: specStr }, cleanup };
     } catch (e) {
       cleanup();
       throw e;

@@ -7359,22 +7359,31 @@ static void unitPhase4() {
 
     // Linear O(N) scaling for unclosed `$a\n` and repeated `$ a $\n` (no quadratic lookahead/recheck)
     {
-      std::string unclosedDollars, manyDisplay;
-      unclosedDollars.reserve(8000 * 3);
-      manyDisplay.reserve(8000 * 6);
-      for (int k = 0; k < 8000; k++) {
-        unclosedDollars += "$a\n";
-        manyDisplay += "$ a $\n";
-      }
-      auto t0 = std::chrono::steady_clock::now();
-      auto ou = compileSrc(unclosedDollars);
-      auto t1 = std::chrono::steady_clock::now();
-      auto od = compileSrc(manyDisplay);
-      auto t2 = std::chrono::steady_clock::now();
-      const auto msU = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
-      const auto msD = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
-      CHECK(ou->doc.ast != nullptr && msU < 500);
-      CHECK(od->doc.ast != nullptr && msD < 500);
+      auto repeat = [](std::string_view unit, int count) {
+        std::string out;
+        out.reserve(unit.size() * (size_t)count);
+        for (int k = 0; k < count; k++) out.append(unit);
+        return out;
+      };
+      (void)compileSrc("$a\n$ a $\n");
+      auto timeMs = [&](std::string_view src) {
+        auto t0 = std::chrono::steady_clock::now();
+        auto out = compileSrc(src);
+        auto t1 = std::chrono::steady_clock::now();
+        CHECK(out->doc.ast != nullptr);
+        return std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+      };
+      const auto msU2 = timeMs(repeat("$a\n", 2000));
+      const auto msU8 = timeMs(repeat("$a\n", 8000));
+      const auto msD2 = timeMs(repeat("$ a $\n", 2000));
+      const auto msD8 = timeMs(repeat("$ a $\n", 8000));
+#ifdef NDEBUG
+      constexpr long long kMaxMs = 1500;
+#else
+      constexpr long long kMaxMs = 5000;
+#endif
+      CHECK(msU8 < kMaxMs && msU8 <= 10 * std::max<long long>(msU2, 25));
+      CHECK(msD8 < kMaxMs && msD8 <= 10 * std::max<long long>(msD2, 25));
     }
 
     // Regression: truncated `#if` / `#if (a)` / `]\nelse` / `#if (!ok) [#{\n...\n] else if \n\n` at EOF must terminate in O(N)
