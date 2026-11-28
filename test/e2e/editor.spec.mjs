@@ -111,6 +111,30 @@ test('editor: engine tokens and outline in UTF-16', async ({}, testInfo) => {
       ],
       semanticHighlighting: true,
     },
+    'dark_plus.json': {
+      colors: { 'editor.foreground': '#D4D4D4' },
+      tokenColors: [
+        { scope: ['meta.embedded'], settings: { foreground: '#D4D4D4' } },
+        { scope: ['string'], settings: { foreground: '#ce9178' } },
+      ],
+      semanticHighlighting: true,
+    },
+    'light_plus.json': {
+      colors: { 'editor.foreground': '#000000' },
+      tokenColors: [
+        { scope: ['meta.embedded'], settings: { foreground: '#000000ff' } },
+        { scope: ['string'], settings: { foreground: '#a31515' } },
+      ],
+      semanticHighlighting: true,
+    },
+    'hc_black.json': {
+      colors: { 'editor.foreground': '#FFFFFF' },
+      tokenColors: [
+        { scope: ['meta.embedded'], settings: { foreground: '#FFFFFF' } },
+        { scope: ['string'], settings: { foreground: '#ce9178' } },
+      ],
+      semanticHighlighting: true,
+    },
     'hc_light.json': {
       colors: {},
       tokenColors: [
@@ -139,7 +163,7 @@ test('editor: engine tokens and outline in UTF-16', async ({}, testInfo) => {
   const tsmSemEnabled = pkg.contributes?.configurationDefaults?.['[tsm]']?.['editor.semanticHighlighting.enabled'] === true;
   for (const themeFile of ['dark_modern.json', 'light_modern.json', 'dark_plus.json', 'light_plus.json', 'hc_black.json', 'hc_light.json']) {
     const theme = existsSync(join(themeDir, themeFile)) ? loadTheme(themeFile) : fallbackThemes[themeFile];
-    if (!theme) continue;
+    expect(theme).toBeTruthy();
     // Semantic highlighting must be active in every theme (for HC Light, enabled via `[tsm]` configurationDefaults)
     expect(tsmSemEnabled || theme.semanticHighlighting === true).toBe(true);
     const plainFg = resolveScopeFg(theme.tokenColors, plainScopes);

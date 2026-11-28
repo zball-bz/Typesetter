@@ -116,7 +116,7 @@ function compileTmRe(pat, flags = 'g') {
   return new RegExp(js, flags + (ci ? 'i' : ''));
 }
 
-function resolvePatterns(grammar, list, seen = new Set()) {
+function resolvePatterns(grammar, list, seen = new Set(), repoKey = null) {
   const out = [];
   for (const item of list ?? []) {
     if (item.include) {
@@ -128,14 +128,14 @@ function resolvePatterns(grammar, list, seen = new Set()) {
       if (target.patterns && !target.begin && !target.match) {
         const next = new Set(seen);
         next.add(key);
-        out.push(...resolvePatterns(grammar, target.patterns, next));
+        out.push(...resolvePatterns(grammar, target.patterns, next, key));
       } else {
-        out.push(target);
+        out.push({ ...target, _repoKey: key });
       }
     } else if (item.patterns && !item.begin && !item.match) {
-      out.push(...resolvePatterns(grammar, item.patterns, seen));
+      out.push(...resolvePatterns(grammar, item.patterns, seen, repoKey));
     } else {
-      out.push(item);
+      out.push({ ...item, _repoKey: repoKey });
     }
   }
   return out;
@@ -144,6 +144,7 @@ function resolvePatterns(grammar, list, seen = new Set()) {
 function buildTmRunner(grammar) {
   const topRules = resolvePatterns(grammar, grammar.patterns).map((r) => ({
     raw: r,
+    repoKey: r._repoKey ?? null,
     name: r.name ?? null,
     contentName: r.contentName ?? null,
     match: compileTmRe(r.match, 'g'),
@@ -194,8 +195,12 @@ function buildTmRunner(grammar) {
       while (pos <= line.length) {
         if (active) {
           const bodyExtra = active.rule.externalIncludes.length
-            ? { embeddedGrammar: active.rule.externalIncludes[0], isFenceBody: active.rule.beginCaptures?.['2']?.name === 'fenced_code.block.language.tsm' }
-            : null;
+            ? {
+                repoKey: active.rule.repoKey,
+                embeddedGrammar: active.rule.externalIncludes[0],
+                isFenceBody: active.rule.beginCaptures?.['2']?.name === 'fenced_code.block.language.tsm',
+              }
+            : { repoKey: active.rule.repoKey };
           active.endRe.lastIndex = pos;
           const em = active.endRe.exec(line);
           if (em) {
@@ -467,14 +472,18 @@ const INCOMPLETE = [
   {
     src: 'Typing $$',
     checkAll: (et, tn, tmS) =>
-      !et.some((x) => x.tag === 'type') && !tn.some((x) => x.type === 'math_span') &&
+      et.length === 0 &&
+      !tn.some((x) => x.type === 'math_span') &&
+      tn.some((x) => x.type === 'escaped_dollar' && x.s === 7 && x.e === 9) &&
       !tmS.some((x) => x.name === 'string.other.math.tsm') &&
       tmS.some((x) => x.name === 'constant.character.escape.tsm' && x.s === 7 && x.e === 9),
   },
   {
     src: 'Typing $$$x',
     checkAll: (et, tn, tmS) =>
-      !et.some((x) => x.tag === 'type') && !tn.some((x) => x.type === 'math_span') &&
+      et.length === 0 &&
+      !tn.some((x) => x.type === 'math_span') &&
+      tn.some((x) => x.type === 'escaped_dollar' && x.s === 7 && x.e === 9) &&
       !tmS.some((x) => x.name === 'string.other.math.tsm') &&
       tmS.some((x) => x.name === 'constant.character.escape.tsm' && x.s === 7 && x.e === 9),
   },
@@ -523,8 +532,8 @@ const INCOMPLETE = [
     src: 'Typing %-- unclosed comment',
     checkAll: (et, tn, tmS) => {
       const cm = tmS.filter((x) => x.name === 'comment.block.tsm');
-      return !et.some((x) => x.tag === 'type' || x.tag === 'string' || x.tag === 'attribute') &&
-        !tn.some((x) => x.type === 'math_span' || x.type === 'code_span') &&
+      return et.length === 0 &&
+        !tn.some((x) => x.type === 'block_comment' || x.type === 'math_span' || x.type === 'code_span') &&
         cm.length > 0 && cm[0].s === 7 && cm[cm.length - 1].e === 27;
     },
   },
@@ -608,7 +617,7 @@ function tmScopeToTag(scopeName) {
 
 const tmFenceBeginRe = new RegExp(tm.repository.fence.begin);
 
-function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPrecision, reqBlockScopes, reqFenceGrammars = []) {
+function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPrecision, reqBlockScopes, reqFenceRules = []) {
   let files = 0;
   let matchedBytes = 0;
   let totalBytes = 0;
@@ -621,7 +630,7 @@ function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPr
   let tmRecHit = 0;
   let tmRecTot = 0;
   const seenBlockScopes = new Set();
-  const seenFenceGrammars = new Set();
+  const seenFenceRules = new Set();
   for (const file of walkTsm(join(ROOT, dirRel))) {
     const src = readFileSync(file, 'utf8');
     const buf = Buffer.from(src, 'utf8');
@@ -658,7 +667,7 @@ function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPr
     const tmTags = new Map();
     for (const sc of tmScopes) {
       seenBlockScopes.add(sc.name);
-      if (sc.isFenceBody && sc.embeddedGrammar) seenFenceGrammars.add(sc.embeddedGrammar);
+      if (sc.isFenceBody && sc.repoKey && sc.embeddedGrammar) seenFenceRules.add(`${sc.repoKey}:${sc.embeddedGrammar}`);
       const mapped = tmScopeToTag(sc.name);
       if (!mapped) continue;
       for (let b = sc.byteS; b < sc.byteE; b++) if (!tmTags.has(b)) tmTags.set(b, mapped);
@@ -720,8 +729,8 @@ function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPr
   for (const sc of reqBlockScopes) {
     check(seenBlockScopes.has(sc), `[${dirRel}] TextMate top-level block scope ${sc} was never emitted (check tm.patterns includes)`);
   }
-  for (const fg of reqFenceGrammars) {
-    check(seenFenceGrammars.has(fg), `[${dirRel}] TextMate embedded fence grammar include ${fg} was never entered (check #fence-* includes in tm.patterns)`);
+  for (const fr of reqFenceRules) {
+    check(seenFenceRules.has(fr), `[${dirRel}] TextMate embedded fence rule ${fr} was never entered (check #fence-* includes in tm.patterns)`);
   }
   console.log(`check-grammar-parity: ${dirRel} — Tree-sitter ${tsPct.toFixed(1)}% overall / ${tsTaggedPct.toFixed(1)}% tagged; TextMate ${tmOverallPct.toFixed(1)}% byte-exact / ${tmRecPct.toFixed(1)}% recall / ${tmPrecPct.toFixed(1)}% precision across ${files} files`);
   return files;
@@ -735,7 +744,13 @@ const fixtureFiles = auditCorpusDir('test/fixtures', 95.0, 94.0, 88.0, 88.0, [
   'keyword.control.let.tsm',
   'meta.embedded.block.javascript',
   'meta.separator.tsm',
-], ['source.js', 'source.json', 'source.cpp', 'source.tsm']);
+], [
+  'fence-javascript:source.js',
+  'fence-json:source.json',
+  'fence-cpp:source.cpp',
+  'fence-cpp-literate:source.cpp',
+  'fence-tsm:source.tsm',
+]);
 const typstCorpusFiles = auditCorpusDir('test/corpus', 85.0, 75.0, 90.0, 90.0, [
   'punctuation.definition.markdown.tsm',
   'markup.heading.tsm',
