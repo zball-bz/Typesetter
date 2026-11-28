@@ -152,7 +152,7 @@ function buildTmRunner(grammar) {
     captures: r.captures ?? null,
     beginCaptures: r.beginCaptures ?? null,
     endCaptures: r.endCaptures ?? null,
-    hasExternalInclude: (r.patterns ?? []).some((p) => p.include && !p.include.startsWith('#')),
+    externalIncludes: (r.patterns ?? []).filter((p) => p.include && !p.include.startsWith('#')).map((p) => p.include),
   }));
 
   return function tokenize(src) {
@@ -164,11 +164,11 @@ function buildTmRunner(grammar) {
     for (let li = 0; li < lines.length; li++) {
       const line = lines[li];
       const lineBytes = Buffer.byteLength(line, 'utf8');
-      const pushScope = (s, e, name) => {
+      const pushScope = (s, e, name, extra = null) => {
         if (!name || e <= s) return;
         const bS = lineByteOff + Buffer.byteLength(line.slice(0, s), 'utf8');
         const bE = lineByteOff + Buffer.byteLength(line.slice(0, e), 'utf8');
-        scopes.push({ line: li, s, e, byteS: bS, byteE: bE, name, text: line.slice(s, e) });
+        scopes.push({ line: li, s, e, byteS: bS, byteE: bE, name, text: line.slice(s, e), ...(extra ?? {}) });
       };
       const pushCaptures = (m, capSpec, fallbackName) => {
         let emittedCap = false;
@@ -193,11 +193,14 @@ function buildTmRunner(grammar) {
       let pos = 0;
       while (pos <= line.length) {
         if (active) {
+          const bodyExtra = active.rule.externalIncludes.length
+            ? { embeddedGrammar: active.rule.externalIncludes[0], isFenceBody: active.rule.beginCaptures?.['2']?.name === 'fenced_code.block.language.tsm' }
+            : null;
           active.endRe.lastIndex = pos;
           const em = active.endRe.exec(line);
           if (em) {
             const bodyScope = active.rule.contentName || active.rule.name;
-            if (em.index > pos && bodyScope) pushScope(pos, em.index, bodyScope);
+            if (em.index > pos && bodyScope) pushScope(pos, em.index, bodyScope, bodyExtra);
             pushCaptures(em, active.rule.endCaptures, active.rule.endCaptures ? null : active.rule.name);
             pos = em.index + em[0].length;
             active = null;
@@ -205,7 +208,7 @@ function buildTmRunner(grammar) {
             continue;
           }
           const bodyScope = active.rule.contentName || active.rule.name;
-          if (pos < line.length && bodyScope) pushScope(pos, line.length, bodyScope);
+          if (pos < line.length && bodyScope) pushScope(pos, line.length, bodyScope, bodyExtra);
           break;
         }
         if (pos >= line.length) break;
@@ -491,7 +494,18 @@ const INCOMPLETE = [
     src: 'Typing ```js\nlet x = 1;',
     checkAll: (et, tn, tmS) =>
       !et.some((x) => x.tag === 'keyword') && !tn.some((x) => x.type === 'fenced_block') &&
-      !tmS.some((x) => x.name === 'punctuation.definition.markdown.tsm' || x.name === 'markup.raw.block.tsm'),
+      !tmS.some((x) => x.name === 'punctuation.definition.markdown.tsm' || x.name === 'markup.raw.block.tsm' || x.isFenceBody),
+  },
+  {
+    src: '```js\nlet x = 1;',
+    checkAll: (et, tn, tmS) =>
+      et.some((x) => x.tag === 'keyword' && x.s === 0 && x.e === 5) &&
+      et.some((x) => x.tag === 'embedded' && x.s === 6 && x.e === 16) &&
+      tn.some((x) => x.type === 'fence_delim' && x.s === 0 && x.e === 5) &&
+      tn.some((x) => x.type === 'fence_content' && x.s === 6 && x.e === 16) &&
+      tmS.some((x) => x.name === 'punctuation.definition.markdown.tsm' && x.byteS === 0 && x.byteE === 3) &&
+      tmS.some((x) => x.name === 'fenced_code.block.language.tsm' && x.byteS === 3 && x.byteE === 5) &&
+      tmS.some((x) => x.name === 'meta.embedded.block.javascript' && x.embeddedGrammar === 'source.js' && x.isFenceBody && x.byteS === 6 && x.byteE === 16),
   },
   {
     src: 'Typing *unclosed bold',
@@ -517,13 +531,16 @@ const INCOMPLETE = [
   {
     src: 'Typing #if (a && ',
     checkAll: (et, tn, tmS) =>
+      et.length === 0 &&
       tn.some((x) => x.type === 'keyword_head' && x.s === 7 && x.e === 10) &&
       tmS.some((x) => x.name === 'keyword.control.flow.tsm' && x.s === 7 && x.e === 10),
   },
   {
     src: 'Typing #let x = [unclosed',
     checkAll: (et, tn, tmS) =>
-      !et.some((x) => x.tag === 'keyword') &&
+      et.length === 0 &&
+      !tn.some((x) => x.type === 'fenced_block' || x.type === 'math_span') &&
+      tn.some((x) => x.type === 'code_statement' && x.s === 7 && x.e === 25) &&
       !tmS.some((x) => x.name === 'keyword.control.let.tsm') &&
       tmS.some((x) => x.name === 'entity.name.function.splice.tsm' && x.s === 7 && x.e === 11),
   },
@@ -591,7 +608,7 @@ function tmScopeToTag(scopeName) {
 
 const tmFenceBeginRe = new RegExp(tm.repository.fence.begin);
 
-function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPrecision, reqBlockScopes) {
+function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPrecision, reqBlockScopes, reqFenceGrammars = []) {
   let files = 0;
   let matchedBytes = 0;
   let totalBytes = 0;
@@ -604,6 +621,7 @@ function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPr
   let tmRecHit = 0;
   let tmRecTot = 0;
   const seenBlockScopes = new Set();
+  const seenFenceGrammars = new Set();
   for (const file of walkTsm(join(ROOT, dirRel))) {
     const src = readFileSync(file, 'utf8');
     const buf = Buffer.from(src, 'utf8');
@@ -640,6 +658,7 @@ function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPr
     const tmTags = new Map();
     for (const sc of tmScopes) {
       seenBlockScopes.add(sc.name);
+      if (sc.isFenceBody && sc.embeddedGrammar) seenFenceGrammars.add(sc.embeddedGrammar);
       const mapped = tmScopeToTag(sc.name);
       if (!mapped) continue;
       for (let b = sc.byteS; b < sc.byteE; b++) if (!tmTags.has(b)) tmTags.set(b, mapped);
@@ -701,6 +720,9 @@ function auditCorpusDir(dirRel, minTsOverall, minTsTagged, minTmOverall, minTmPr
   for (const sc of reqBlockScopes) {
     check(seenBlockScopes.has(sc), `[${dirRel}] TextMate top-level block scope ${sc} was never emitted (check tm.patterns includes)`);
   }
+  for (const fg of reqFenceGrammars) {
+    check(seenFenceGrammars.has(fg), `[${dirRel}] TextMate embedded fence grammar include ${fg} was never entered (check #fence-* includes in tm.patterns)`);
+  }
   console.log(`check-grammar-parity: ${dirRel} — Tree-sitter ${tsPct.toFixed(1)}% overall / ${tsTaggedPct.toFixed(1)}% tagged; TextMate ${tmOverallPct.toFixed(1)}% byte-exact / ${tmRecPct.toFixed(1)}% recall / ${tmPrecPct.toFixed(1)}% precision across ${files} files`);
   return files;
 }
@@ -713,7 +735,7 @@ const fixtureFiles = auditCorpusDir('test/fixtures', 95.0, 94.0, 88.0, 88.0, [
   'keyword.control.let.tsm',
   'meta.embedded.block.javascript',
   'meta.separator.tsm',
-]);
+], ['source.js', 'source.json', 'source.cpp', 'source.tsm']);
 const typstCorpusFiles = auditCorpusDir('test/corpus', 85.0, 75.0, 90.0, 90.0, [
   'punctuation.definition.markdown.tsm',
   'markup.heading.tsm',

@@ -129,6 +129,7 @@
     "configurationDefaults": {
       "[tsm]": {
         "editor.wordWrap": "on",
+        "editor.semanticHighlighting.enabled": true,
         "editor.quickSuggestions": {
           "other": true,
           "comments": false,

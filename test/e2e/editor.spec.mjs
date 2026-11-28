@@ -74,32 +74,56 @@ test('editor: engine tokens and outline in UTF-16', async ({}, testInfo) => {
   expect(engine.tokens(FM)[0]).toEqual({ s: 0, e: fo.frontMatter.span[1], tag: 'comment' });
 
   // Semantic token provider overrides false TextMate math scope (`$foo$` in `Here $a +\nb$foo$x$ end.`)
-  // back to `tsmPlain` (`meta.embedded` -> stock theme default foreground) in both warm engine and
-  // cold-start Tree-sitter paths, while leaving embedded fenced code blocks untouched for JS TextMate.
+  // back to `tsmPlain` (`meta.embedded` -> stock theme foreground) in both warm engine and cold-start
+  // Tree-sitter paths across all stock VS Code themes (including HC Light via `configurationDefaults`),
+  // while leaving embedded fenced code blocks untouched for VS Code's embedded JS TextMate grammar.
   const ML = 'Here $a +\nb$foo$x$ end.\n\n```js\nconst x = 1;\n```\n';
   const pkg = require(join(root, 'editors/vscode-tsm/package.json'));
   const plainScopes = pkg.contributes?.semanticTokenScopes?.find((s) => s.language === 'tsm')?.scopes?.[PLAIN_TYPE] ?? [];
   expect(plainScopes).toContain('meta.embedded');
+  expect(pkg.contributes?.configurationDefaults?.['[tsm]']?.['editor.semanticHighlighting.enabled']).toBe(true);
 
-  // Resolve `tsmPlain` and `string.other.math.tsm` against VS Code's stock Dark Modern theme rules
-  // (using the installed VS Code theme files when present, or Dark Modern's exact tokenColors fallback).
   const { existsSync, readFileSync } = await import('node:fs');
   const themeDir = '/usr/share/code/resources/app/extensions/theme-defaults/themes';
-  const loadThemeRules = (file) => {
+  const loadTheme = (file) => {
     const j = JSON.parse(readFileSync(join(themeDir, file), 'utf8'));
-    const base = j.include ? loadThemeRules(j.include) : [];
-    return [...base, ...(j.tokenColors ?? [])];
+    const base = j.include ? loadTheme(j.include) : { colors: {}, tokenColors: [], semanticHighlighting: undefined };
+    return {
+      colors: { ...base.colors, ...(j.colors ?? {}) },
+      tokenColors: [...base.tokenColors, ...(j.tokenColors ?? [])],
+      semanticHighlighting: j.semanticHighlighting ?? base.semanticHighlighting,
+    };
   };
-  const darkModernRules = existsSync(join(themeDir, 'dark_modern.json'))
-    ? loadThemeRules('dark_modern.json')
-    : [
-        { scope: ['meta.embedded', 'source.groovy.embedded'], settings: { foreground: '#D4D4D4' } },
-        { scope: ['string', 'meta.embedded.assembly'], settings: { foreground: '#ce9178' } },
-      ];
-  const resolveScopeFg = (scopes) => {
+  const fallbackThemes = {
+    'dark_modern.json': {
+      colors: { 'editor.foreground': '#CCCCCC' },
+      tokenColors: [
+        { scope: ['meta.embedded'], settings: { foreground: '#D4D4D4' } },
+        { scope: ['string'], settings: { foreground: '#ce9178' } },
+      ],
+      semanticHighlighting: true,
+    },
+    'light_modern.json': {
+      colors: { 'editor.foreground': '#3B3B3B' },
+      tokenColors: [
+        { scope: ['meta.embedded'], settings: { foreground: '#000000ff' } },
+        { scope: ['string'], settings: { foreground: '#a31515' } },
+      ],
+      semanticHighlighting: true,
+    },
+    'hc_light.json': {
+      colors: {},
+      tokenColors: [
+        { scope: ['meta.embedded'], settings: { foreground: '#292929' } },
+        { scope: ['string'], settings: { foreground: '#0F4A85' } },
+      ],
+      semanticHighlighting: undefined,
+    },
+  };
+  const resolveScopeFg = (rules, scopes) => {
     for (const sc of scopes) {
       let best = null;
-      for (const r of darkModernRules) {
+      for (const r of rules) {
         if (!r.settings?.foreground) continue;
         const list = Array.isArray(r.scope) ? r.scope : (typeof r.scope === 'string' ? [r.scope] : []);
         for (const pat of list) {
@@ -112,18 +136,28 @@ test('editor: engine tokens and outline in UTF-16', async ({}, testInfo) => {
     }
     return null;
   };
-  const plainFg = resolveScopeFg(plainScopes);
-  const mathFg = resolveScopeFg(['string.other.math.tsm']);
-  expect(plainFg).toBeTruthy();          // non-null: VS Code does NOT discard `tsmPlain` in Dark Modern!
-  expect(mathFg).toBeTruthy();
-  expect(plainFg.toLowerCase()).not.toBe(mathFg.toLowerCase());
+  const tsmSemEnabled = pkg.contributes?.configurationDefaults?.['[tsm]']?.['editor.semanticHighlighting.enabled'] === true;
+  for (const themeFile of ['dark_modern.json', 'light_modern.json', 'dark_plus.json', 'light_plus.json', 'hc_black.json', 'hc_light.json']) {
+    const theme = existsSync(join(themeDir, themeFile)) ? loadTheme(themeFile) : fallbackThemes[themeFile];
+    if (!theme) continue;
+    // Semantic highlighting must be active in every theme (for HC Light, enabled via `[tsm]` configurationDefaults)
+    expect(tsmSemEnabled || theme.semanticHighlighting === true).toBe(true);
+    const plainFg = resolveScopeFg(theme.tokenColors, plainScopes);
+    const staleMathFg = resolveScopeFg(theme.tokenColors, ['string.other.math.tsm']);
+    expect(plainFg).toBeTruthy();
+    expect(staleMathFg).toBeTruthy();
+    expect(plainFg.toLowerCase()).not.toBe(staleMathFg.toLowerCase());
+  }
 
   for (const raw of [engine.tokens(ML), await tsmTokens(root, ML)]) {
     const spans = semanticSpans(ML, raw);
     const has = (type, sub) => spans.some((sp) => sp.type === type && ML.slice(sp.s, sp.e) === sub);
+    // Ordinary prose (`Here`, `end.`) AND `foo` all resolve to the exact same `tsmPlain` token type
+    expect(has(PLAIN_TYPE, 'Here')).toBe(true);
     expect(has('type', '$a +\nb$')).toBe(true);
     expect(has(PLAIN_TYPE, 'foo')).toBe(true);
     expect(has('type', '$x$')).toBe(true);
+    expect(has(PLAIN_TYPE, 'end.')).toBe(true);
     const embStart = ML.indexOf('const x = 1;');
     const embEnd = embStart + 'const x = 1;'.length;
     expect(spans.some((sp) => sp.s < embEnd && sp.e > embStart)).toBe(false);
