@@ -114,13 +114,46 @@ def main():
     # Libertinus): keep only what paints by code point — the reachable
     # variants, the assemblies whose parts all are — instead of failing
     ap.add_argument("--lenient", action="store_true")
+    # Assign unused PUA codepoints (U+E000..U+F8FF) to unencoded variant and
+    # assembly glyphs and write them into the subsetted woff2 cmap so fonts
+    # like New Computer Modern Math / Latin Modern Math / STIX Two Math keep
+    # full multi-size stretchy delimiters and assemblies without engine changes.
+    ap.add_argument("--pua-variants", action="store_true")
+    # Remap bare Latin (A-Z, a-z) and lowercase Greek (α-ω) codepoints to the
+    # font's Unicode Mathematical Italic glyphs (U+1D434..U+1D467, U+210E,
+    # U+1D6FC..U+1D71B) in both the .tsmf metrics and subsetted .woff2 cmap,
+    # matching TeX/Computer Modern variable conventions where ASCII slots are
+    # upright Roman while Euler's ASCII slots are already math-variable glyphs.
+    ap.add_argument("--italic-vars", action="store_true")
     args = ap.parse_args()
 
     font = TTFont(args.font)
     upem = font["head"].unitsPerEm
     math = font["MATH"].table
     mc = math.MathConstants
-    cmap = font.getBestCmap()
+    cmap = dict(font.getBestCmap())
+    italic_remap = []
+    if args.italic_vars:
+        pairs = []
+        for i in range(26):
+            pairs.append((ord("A") + i, 0x1D434 + i))
+            pairs.append((ord("a") + i, 0x210E if i == 7 else 0x1D44E + i))
+        for i in range(25):  # α (0x03B1) .. ω (0x03C9)
+            pairs.append((0x03B1 + i, 0x1D6FC + i))
+        pairs.extend([
+            (0x03F5, 0x1D716),  # ϵ -> 𝜖
+            (0x03D1, 0x1D717),  # ϑ -> 𝜗
+            (0x03F0, 0x1D718),  # ϰ -> 𝜘
+            (0x03D5, 0x1D719),  # ϕ -> 𝜙
+            (0x03F1, 0x1D71A),  # ϱ -> 𝜚
+            (0x03D6, 0x1D71B),  # ϖ -> 𝜛
+        ])
+        for dst_cp, src_cp in pairs:
+            if src_cp in cmap:
+                g = cmap[src_cp]
+                cmap[dst_cp] = g
+                italic_remap.append((dst_cp, g))
+        print("italic-vars: remapped %d Latin/Greek variable slots to math italic" % len(italic_remap))
     rev = {}
     for cp, gname in sorted(cmap.items()):
         rev.setdefault(gname, cp)  # smallest cp wins
@@ -175,7 +208,23 @@ def main():
             if asm:
                 for g, *_ in asm[0]:
                     if g not in rev: missing.add(g)
-    if missing and args.lenient:
+    pua_assign = []
+    if missing and args.pua_variants:
+        next_pua = 0xE000
+        for g in sorted(missing):
+            while next_pua in cmap or (0xF900 <= next_pua < 0xF0000):
+                next_pua = 0xF0000 if next_pua == 0xF900 else next_pua + 1
+            if next_pua > 0xFFFFD:
+                print("FATAL: exhausted PUA range for unencoded variant glyphs")
+                sys.exit(1)
+            cp = next_pua
+            next_pua += 1
+            cmap[cp] = g
+            rev[g] = cp
+            pua_assign.append((cp, g))
+        print("pua-variants: assigned %d PUA codepoints (U+%04X..U+%04X)"
+              % (len(pua_assign), pua_assign[0][0], pua_assign[-1][0]))
+    elif missing and args.lenient:
         def keep(table):
             for base in list(table):
                 variants, asm = table[base]
@@ -245,6 +294,13 @@ def main():
     opts.name_IDs = ["*"]
     opts.notdef_outline = True
     sub = TTFont(args.font, recalcTimestamp=False)
+    cmap_edits = italic_remap + pua_assign
+    if cmap_edits:
+        for subtable in sub["cmap"].tables:
+            if subtable.isUnicode():
+                for cp, g in cmap_edits:
+                    if cp <= 0xFFFF or subtable.format in (12, 13):
+                        subtable.cmap[cp] = g
     sb = subset.Subsetter(opts)
     sb.populate(unicodes=sorted(cps | {0x20}))
     sb.subset(sub)
