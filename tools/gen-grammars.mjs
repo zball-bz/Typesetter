@@ -139,6 +139,7 @@ const tm = {
         { name: 'markup.inline.raw.tsm', match: R.code },
         { name: 'string.other.math.tsm', match: R.mathDisplay },
         { name: 'string.other.math.tsm', match: R.mathInline },
+        { name: 'string.other.math.tsm', begin: R.mathInlineOpen, end: R.mathInlineClose },
         { name: 'markup.bold.tsm', match: R.strong },
         { name: 'markup.italic.tsm', match: R.em },
         {
@@ -408,11 +409,13 @@ static bool scan_math_or_dollar(TSLexer *lexer, bool at_line_start, bool want_ma
             prev = lexer->lookahead;
             lexer->advance(lexer, false);
           }
-          if (wlen == 3 && wbuf[0] == 'l' && wbuf[1] == 'e' && wbuf[2] == 't' && is_blank(lexer->lookahead)) {
+          if (wlen == 3 && wbuf[0] == 'l' && wbuf[1] == 'e' && wbuf[2] == 't' &&
+              (lexer->eof(lexer) || is_blank(lexer->lookahead) || lexer->lookahead == '\\n' || lexer->lookahead == '\\r')) {
             return false;
           }
           if (wlen == 6 && wbuf[0] == 'e' && wbuf[1] == 'x' && wbuf[2] == 'p' &&
-              wbuf[3] == 'o' && wbuf[4] == 'r' && wbuf[5] == 't' && is_blank(lexer->lookahead)) {
+              wbuf[3] == 'o' && wbuf[4] == 'r' && wbuf[5] == 't' &&
+              (lexer->eof(lexer) || is_blank(lexer->lookahead) || lexer->lookahead == '\\n' || lexer->lookahead == '\\r')) {
             return false;
           }
           if (lexer->lookahead == '!') {

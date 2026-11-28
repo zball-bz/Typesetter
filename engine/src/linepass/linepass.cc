@@ -73,6 +73,8 @@ struct LinePass {
     leaf = nullptr;
     leafIsDisplayMath = false;
     owning = false;
+    ownBlockArgs = false;
+    resumeBlockArgs = false;
     pendingChain = false;
     chainNext = false;
     chainIndent = kNone;
@@ -90,9 +92,11 @@ struct LinePass {
   bool owning = false;
   bool leafIsDisplayMath = false;  // open leaf holds consecutive standalone display-math lines (equations)
   bool ownBlock = false;    // the owned lines are a block-form body
+  bool ownBlockArgs = false;  // the owned block-form body belongs to a splice call (accepts chained `[` args)
   u32 ownUntil = 0;         // the last owned line
   u32 ownResume = 0;        // raw offset on it where the scan resumes
   bool resumeAtBody = false;  // ... at a splice's block-form '['
+  bool resumeBlockArgs = false;  // ... and that block-form '[' belongs to a splice call
   bool chainNext = false;     // the owned body is an #if's: an else link may follow its ']'
   bool pendingChain = false;  // `]` ended its line and next line starts `else` (Spec 01 §2.3)
   u32 chainIndent = kNone;    // container indent of the first branch in a block-body chain
@@ -438,6 +442,7 @@ struct LinePass {
     bool chain = false;     // a block-form body of an else-chain keyword (#if, plan P2-12)
     bool isMath = false;    // inline math lookahead must stop before block-starter lines (Spec 01 §3.1.3d)
     bool needNext = false;  // keyword head/else reached EOL before '[' (Spec 01 §2.3)
+    bool blockArgs = false; // block-form '[' opened by a splice call (accepts chained `[` args)
   };
   // (`args`: t[i] continues a splice's argument list, after a body's ']';
   // `elseLink`: t[i] may continue an #if after a body's ']', plan P2-12)
@@ -465,7 +470,10 @@ struct LinePass {
     auto argList = [&](u32 p) -> u32 {
       while (p < n && t[p] == '[') {
         u32 e = bodyEnd(p);
-        if (e == kNone) return left.opener == kNone ? p : kNone;  // a reverted '[' ends the args
+        if (e == kNone) {
+          if (left.block) left.blockArgs = true;
+          return left.opener == kNone ? p : kNone;  // a reverted '[' ends the args
+        }
         p = e;
       }
       return p;
@@ -598,7 +606,9 @@ struct LinePass {
     u32 i = from;
     if (resumeAtBody) {  // a splice's block-form body opens here
       resumeAtBody = false;
-      if (ownBodyLines(ln, i, /*isChain=*/chainIndent != kNone)) return;
+      const bool allowArgs = resumeBlockArgs;
+      resumeBlockArgs = false;
+      if (ownBodyLines(ln, i, /*isChain=*/chainIndent != kNone, allowArgs)) return;
       i++;
     }
     auto armPendingChain = [&](u32 endPos) {
@@ -629,7 +639,7 @@ struct LinePass {
         args = false;
       } else if (left.opener != kNone) {
         chainNext = left.chain;
-        if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/true)
+        if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/true, /*allowArgs=*/false)
                        : ownLines(ln, i, e, left, /*args=*/false, /*elseLink=*/true))
           return;
       }
@@ -643,7 +653,7 @@ struct LinePass {
       }
       chainNext = left.chain;
       const size_t prevLit = leaf->literalAt.size();
-      if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/true) : ownLines(ln, i, e, left, true)) return;
+      if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/true, /*allowArgs=*/true) : ownLines(ln, i, e, left, true)) return;
       if (left.needNext || leaf->literalAt.size() == prevLit) break;
     }
     while (i < e) {
@@ -674,7 +684,7 @@ struct LinePass {
       }
       chainNext = left.chain;
       const size_t prevLit = leaf->literalAt.size();
-      if (left.block ? ownBodyLines(ln, left.opener) : ownLines(ln, i, e, left)) return;
+      if (left.block ? ownBodyLines(ln, left.opener, /*isChain=*/false, left.blockArgs) : ownLines(ln, i, e, left)) return;
       if (left.needNext || leaf->literalAt.size() == prevLit) {
         i++;
         continue;
@@ -753,6 +763,7 @@ struct LinePass {
         ownUntil = sliceLine[k];
         ownResume = raw;
         resumeAtBody = end == kNone;
+        resumeBlockArgs = resumeAtBody && l2.blockArgs;
         chainNext = l2.chain;
         if ((resumeAtBody || l2.chain) && chainIndent == kNone) {
           for (size_t li = 0; li < leafLines.size(); li++)
@@ -770,7 +781,7 @@ struct LinePass {
   // A block-form body opened by the '[' at `open` (ending line L): it closes
   // at the first line whose first non-blank character is ']' at or left of
   // line L's indent (or the chain's base indent for chained branches), before container exit.
-  bool ownBodyLines(u32 L, u32 openRaw, bool isChain = false) {
+  bool ownBodyLines(u32 L, u32 openRaw, bool isChain = false, bool allowArgs = false) {
     u32 indent = 0;
     if (isChain && chainIndent != kNone) {
       indent = chainIndent;
@@ -788,6 +799,7 @@ struct LinePass {
       if (p < le && all[p] == ']' && c <= indent) {
         owning = true;
         ownBlock = true;
+        ownBlockArgs = allowArgs;
         ownUntil = l;
         blockBody = {openRaw, p};
         return true;
@@ -807,11 +819,13 @@ struct LinePass {
         return ln + 1;
       }
       owning = false;
+      const bool wasArgs = ownBlockArgs;
+      ownBlockArgs = false;
       leaf->bodies.push_back(blockBody);
       const u32 e = trimEnd(pos, le);
       pushLeafLine(ln, {pos, e}, col);
       const bool wasChain = chainNext;
-      scanLine(ln, blockBody.end + 1, e, /*args=*/!wasChain, /*elseOnly=*/wasChain);
+      scanLine(ln, blockBody.end + 1, e, /*args=*/wasArgs, /*elseOnly=*/wasChain);
       if (!owning && wasChain && endsLine(all.substr(0, e), blockBody.end + 1) && ln + 1 < nlines) {
         u32 nls = lineStart(ln + 1), nle = lineEnd(ln + 1), np = nls, nc = 0;
         if (!isBlank(nls, nle) && matchContainers(nle, np, nc, false) == open.size()) {

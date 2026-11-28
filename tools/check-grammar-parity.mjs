@@ -89,6 +89,63 @@ function tmTest(pattern, str) {
   }
 }
 
+// Stateful line-by-line TextMate simulator for `inline.patterns` (handles both `match` and `begin`/`end` rules
+// across line boundaries, matching TextMate/Oniguruma's per-line scope carry-over).
+function tmInlineScopes(src) {
+  const rules = tmInline.map((p) => ({
+    name: p.name ?? null,
+    match: p.match ? new RegExp(p.match.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
+    begin: p.begin ? new RegExp(p.begin.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
+    end: p.end ? new RegExp(p.end.replace(/\(\?i:([^)]+)\)/g, '$1'), 'g') : null,
+  }));
+  const scopes = [];
+  let active = null;
+  const lines = src.split('\n');
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    let pos = 0;
+    while (pos <= line.length) {
+      if (active) {
+        active.end.lastIndex = pos;
+        const m = active.end.exec(line);
+        if (m) {
+          const endPos = m.index + m[0].length;
+          if (endPos > pos) scopes.push({ line: li, s: pos, e: endPos, name: active.name, text: line.slice(pos, endPos) });
+          pos = endPos;
+          active = null;
+          if (m[0].length === 0 && pos >= line.length) break;
+          continue;
+        }
+        if (pos < line.length) scopes.push({ line: li, s: pos, e: line.length, name: active.name, text: line.slice(pos) });
+        break;
+      }
+      if (pos >= line.length) break;
+      let best = null;
+      for (const r of rules) {
+        const re = r.match || r.begin;
+        if (!re) continue;
+        re.lastIndex = pos;
+        const m = re.exec(line);
+        if (!m) continue;
+        if (!best || m.index < best.m.index) best = { r, m };
+      }
+      if (!best) break;
+      const { r, m } = best;
+      const endPos = m.index + m[0].length;
+      if (r.match) {
+        if (r.name) scopes.push({ line: li, s: m.index, e: endPos, name: r.name, text: m[0] });
+        pos = Math.max(endPos, pos + 1);
+      } else {
+        if (r.name) scopes.push({ line: li, s: m.index, e: endPos, name: r.name, text: m[0] });
+        active = r;
+        pos = endPos;
+        if (pos >= line.length) break;
+      }
+    }
+  }
+  return scopes;
+}
+
 let failures = 0;
 const check = (cond, msg) => {
   if (!cond) {
@@ -194,40 +251,44 @@ const CASES = [
     expectTm: (src) => !tmTest(tmMatchOf('markup.italic.tsm'), src),
   },
   {
-    name: 'multiline inline math (Here $a +\\nb$ end.) in engine + tree-sitter',
+    name: 'multiline inline math (Here $a +\\nb$ end.) in all 3 frontends',
     src: 'Here $a +\nb$ end.\n',
     expectEng: (t) => t.some((x) => x.tag === 'type' && x.s === 5 && x.e === 12),
     expectTs: (ns) => ns.some((x) => x.type === 'math_span' && x.s === 5 && x.e === 12),
+    expectTm: (src) => {
+      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
+      return ms.length === 2 && ms[0].line === 0 && ms[0].text === '$a +' && ms[1].line === 1 && ms[1].text === 'b$';
+    },
   },
   {
-    name: 'multiline inline math allows >100 and #letter continuations in engine + tree-sitter',
+    name: 'multiline inline math allows >100 and #letter continuations in all 3 frontends',
     src: 'Here $a +\n>100$ and $a +\n#letter b$ end.\n',
     expectEng: (t) => t.filter((x) => x.tag === 'type').length === 2,
     expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 2,
+    expectTm: (src) => {
+      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
+      return ms.some((x) => x.line === 1 && x.text === '>100$') && ms.some((x) => x.line === 2 && x.text === '#letter b$');
+    },
   },
   {
-    name: 'multiline inline math stops at list item (- item), region (#!aside), and #export in engine + tree-sitter',
-    src: 'Here $a +\n- item$\n\nHere $a +\n#!aside\n$\n\nHere $a +\n#export x\nb$\n',
-    expectEng: (t) => !t.some((x) => x.tag === 'type'),
-    expectTs: (ns) => !ns.some((x) => x.type === 'math_span'),
-  },
-  {
-    name: 'failed currency math never bleeds into next prose line in all 3 frontends (incl. stateful TextMate)',
-    src: 'Costs $5/mo or $50/yr.\nNormal prose.\n',
+    name: 'multiline inline math stops at - item, #!aside, #export x, and bare #export in all 3 frontends',
+    src: 'Here $a +\n- item$\n\nHere $a +\n#!aside\n$\n\nHere $a +\n#export x\nb$\n\nHere $a +\n#export\nb$ end.\n',
     expectEng: (t) => !t.some((x) => x.tag === 'type'),
     expectTs: (ns) => !ns.some((x) => x.type === 'math_span'),
     expectTm: (src) => {
-      // Simulate stateful TextMate line-by-line tokenization for all math rules (both match and begin/end)
-      const mathRules = tmInline.filter((p) => p.name === 'string.other.math.tsm');
-      let openRule = null;
-      for (const line of src.split('\n')) {
-        if (openRule) return false; // scope bled onto subsequent line!
-        for (const r of mathRules) {
-          if (r.match && new RegExp(r.match).test(line)) return false;
-          if (r.begin && new RegExp(r.begin).test(line)) { openRule = r; break; }
-        }
-      }
-      return openRule === null;
+      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
+      // TextMate must abort on every directive/list line (lines 1, 4, 8, 12) and never scope them as math
+      return !ms.some((x) => x.line === 1 || x.line === 4 || x.line === 8 || x.line === 12);
+    },
+  },
+  {
+    name: 'failed currency math never bleeds into next prose line in all 3 frontends (incl. stateful TextMate)',
+    src: 'Costs $5/mo or $50/yr.\nNormal prose.\n\nCosts $5 or $x$.\nNormal prose.\n',
+    expectEng: (t) => t.filter((x) => x.tag === 'type').length === 1,
+    expectTs: (ns) => ns.filter((x) => x.type === 'math_span').length === 1,
+    expectTm: (src) => {
+      const ms = tmInlineScopes(src).filter((x) => x.name === 'string.other.math.tsm');
+      return ms.length === 1 && ms[0].line === 3 && ms[0].text === '$x$';
     },
   },
   {

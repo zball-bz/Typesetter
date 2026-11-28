@@ -7300,11 +7300,16 @@ static void unitPhase4() {
     CHECK(q3ml->doc.ast->kids().size() == 1);
     CHECK(q3ml->doc.ast->kids()[0]->kids().size() == 1);
 
-    // Multiline `#if` followed immediately by literal `[` must NOT swallow following heading as a splice arg
+    // Multiline `#if` and final `else [...]` followed immediately by literal `[` must NOT swallow following heading
     auto qTrail = compileSrc("#if (\ntrue) [yes][\n= Outside\n]\n");
     CHECK(qTrail->doc.diags.items.empty());
     CHECK(qTrail->doc.ast->kids().size() == 3);
     CHECK(qTrail->doc.ast->kids()[1]->isCall(SugarId::heading));
+
+    auto qElseTrail = compileSrc("#if (\nfalse) [no] else [\nyes\n][\n= Outside\n]\n");
+    CHECK(qElseTrail->doc.diags.items.empty());
+    CHECK(qElseTrail->doc.ast->kids().size() == 3);
+    CHECK(qElseTrail->doc.ast->kids()[1]->isCall(SugarId::heading));
   }
 
   // §3.1 Math `$` / `$$` / `\$` / `$$$x$` / `$$$$` / `$x$$y$` / `$ $` / currency / abort-on-first-invalid-closer / `$x$2` / `<eq>`
@@ -7480,6 +7485,17 @@ static void unitPhase4() {
     CHECK(o5->doc.js.js.find("/]/") != std::string::npos);
     auto o6 = compileSrc(makeDeepWrap(65));
     CHECK(hasDiagCode(o6->doc.diags, "nest-limit"));
+
+    // Mixed nesting: 20 `#g[...]` bodies around 45 trusted `#g(#[...])` literals = 65 > kMaxNesting -> nest-limit
+    std::string mixedWrap;
+    for (int d = 0; d < 20; d++) mixedWrap += "#g[";
+    for (int d = 0; d < 45; d++) mixedWrap += "#g(#[";
+    mixedWrap += "#g(/]/)";
+    for (int d = 0; d < 45; d++) mixedWrap += "])";
+    for (int d = 0; d < 20; d++) mixedWrap += "]";
+    mixedWrap += "\n";
+    auto oMix = compileSrc(mixedWrap);
+    CHECK(hasDiagCode(oMix->doc.diags, "nest-limit"));
   }
 
   // §5.1 Non-#!table region `|` removed; `#!table` `|` preserved as Arena U32Slice

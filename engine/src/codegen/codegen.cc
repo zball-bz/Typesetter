@@ -503,6 +503,7 @@ struct Gen {
   std::vector<CompiledContent> compiledContents{};
   std::vector<std::string> subHoleCodeForUsedScan{};
   u32 contentDepth = 0;
+  u32 astNestDepth = 0;
 
   u32 newHole() {
     holes.emplace_back();
@@ -597,7 +598,7 @@ struct Gen {
       return true;
     }
     if (v.k == PureVal::Content) {
-      if (contentDepth + 1 >= kLowerMaxConstDepth) return false;
+      if (contentDepth + 1 >= kLowerMaxConstDepth || astNestDepth >= kMaxNesting) return false;
       std::string_view bodyView = slice.substr(v.contentStart, v.contentEnd - v.contentStart);
       SourceText tmpSrc;
       tmpSrc.init(std::string(bodyView));
@@ -611,8 +612,8 @@ struct Gen {
       Arena tmpArena;
       Interner tmpStrs(tmpArena);
       DiagSink tmpDiags;
-      std::vector<AstNode*> kids = parseContentLines(tmpSrc, std::move(lines), tmpArena, tmpStrs, tmpDiags, 0);
-      Gen probe{&tmpSrc, &tmpStrs, w, {}, false, false, false, safe, 0, nullptr, nullptr, decls, {}, {}, contentDepth + 1};
+      std::vector<AstNode*> kids = parseContentLines(tmpSrc, std::move(lines), tmpArena, tmpStrs, tmpDiags, astNestDepth + 1);
+      Gen probe{&tmpSrc, &tmpStrs, w, {}, false, false, false, safe, 0, nullptr, nullptr, decls, {}, {}, contentDepth + 1, astNestDepth + 1};
       for (const AstNode* k : kids)
         if (!probe.subtreePure(k)) return false;
       return true;
@@ -853,8 +854,9 @@ struct Gen {
                       std::vector<std::string>& outHoles, std::vector<std::string>& outHoisted,
                       bool& outAsync, u32& outIdx) {
     outHoisted.clear();
-    const u32 maxContentDepth = requirePure ? kLowerMaxConstDepth : kMaxNesting;
-    if (contentDepth >= maxContentDepth) return false;
+    if (requirePure && contentDepth >= kLowerMaxConstDepth) return false;
+    if (astNestDepth >= kMaxNesting) return false;
+    const u32 effectiveDepth = std::max(astDepth, astNestDepth + 1);
     Arena subArena;
     Interner subStrs(subArena);
     DiagSink subDiags;
@@ -882,10 +884,10 @@ struct Gen {
         s0 = e + 1;
       }
     }
-    std::vector<AstNode*> parsed = parseContentLines(*parseSrc, std::move(lines), subArena, subStrs, subDiags, astDepth);
+    std::vector<AstNode*> parsed = parseContentLines(*parseSrc, std::move(lines), subArena, subStrs, subDiags, effectiveDepth);
     // Check pure requirement BEFORE emitting anything if requested.
     if (requirePure) {
-      Gen checker{parseSrc, &subStrs, w, {}, false, false, false, safe, 0, nullptr, nullptr, decls, {}, {}, contentDepth + 1};
+      Gen checker{parseSrc, &subStrs, w, {}, false, false, false, safe, 0, nullptr, nullptr, decls, {}, {}, contentDepth + 1, effectiveDepth};
       for (const AstNode* k : parsed)
         if (!checker.subtreePure(k)) return false;
     }
@@ -899,6 +901,7 @@ struct Gen {
     const bool savedInJsContent = inJsContent;
     const u32 savedBase = base;
     const Span* savedClamp = clamp;
+    const u32 savedAstNestDepth = astNestDepth;
 
     w.body.clear();
     holes.clear();
@@ -911,6 +914,7 @@ struct Gen {
     inMath = false;
     inJsContent = !requirePure;
     contentDepth++;
+    astNestDepth = effectiveDepth;
 
     if (!requirePure) {
       for (const AstNode* k : parsed) {
@@ -929,6 +933,7 @@ struct Gen {
     outHoles = std::move(holes);
     std::string contentBody = std::move(w.body);
 
+    astNestDepth = savedAstNestDepth;
     contentDepth--;
     clamp = savedClamp;
     base = savedBase;
@@ -1425,8 +1430,16 @@ struct Gen {
       }
       case AstKind::Comment:
         return strCall("comment", n, "text", n->str);
-      case AstKind::Call:
-        return call(n);
+      case AstKind::Call: {
+        const bool nests = n->sugar == SugarId::arg || n->sugar == SugarId::region || n->sugar == SugarId::quote ||
+                           n->sugar == SugarId::list || n->sugar == SugarId::item || n->sugar == SugarId::terms ||
+                           n->sugar == SugarId::note || n->sugar == SugarId::link || n->sugar == SugarId::strong ||
+                           n->sugar == SugarId::em;
+        if (nests) astNestDepth++;
+        const bool res = call(n);
+        if (nests) astNestDepth--;
+        return res;
+      }
       case AstKind::Splice:
         return splice(n);
       case AstKind::Error:
@@ -1441,10 +1454,14 @@ struct Gen {
         if (frag) return literal(n);
         if (safe) return unsafeError(n, "statements are not allowed");
         return stmt(n);
-      case AstKind::Keyword:
+      case AstKind::Keyword: {
         if (frag) return literal(n);
         if (safe) return unsafeError(n, "control-flow scripts are not allowed");
-        return keyword(n);
+        astNestDepth++;
+        const bool res = keyword(n);
+        astNestDepth--;
+        return res;
+      }
       case AstKind::Branch:
       case AstKind::Doc:
         emptyText();
