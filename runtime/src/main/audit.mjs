@@ -35,13 +35,12 @@ export function auditTypeset(root) {
 
   for (const line of root.querySelectorAll('.tsr-line')) {
     report.lines++;
-    // Collect text rects from in-flow children only: absolutely positioned
-    // gutter markers sit outside the line box and are not line fragments
-    // (their rect top differs from the text's on mixed-script lines), and
-    // zero-height inline-block spacers (tsr-sp) are filtered by height.
+    // Collect text rects from in-flow content children only: gutter markers
+    // sit outside the line box and are not line fragments, and zero-height
+    // inline-block spacers (tsr-sp) are filtered by height.
     const rects = [];
     for (const el of line.children) {
-      if (getComputedStyle(el).position === 'absolute') continue;
+      if (el.classList.contains('tsr-marker') || getComputedStyle(el).position === 'absolute') continue;
       // one engine-defined fragment: a formula, an inline raw box (its own
       // lines are its content's, plan P3-28)
       const obj = el.tagName === 'A' ? el.querySelector('.tsr-math, .tsr-iraw, .tsr-iimg') : null;
@@ -89,6 +88,7 @@ export function auditTypeset(root) {
       const lineRect = line.getBoundingClientRect();
       let contentRight = -Infinity;
       for (const el of line.children) {
+        if (el.classList.contains('tsr-marker') || el.dataset.syn === 'anchor') continue;
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;
         const mr = parseFloat(getComputedStyle(el).marginRight) || 0;
@@ -146,7 +146,7 @@ export function auditTypeset(root) {
     for (const l of para.querySelectorAll('.tsr-line')) {
       const ws = parseFloat(l.style.wordSpacing || '0');
       if (!(ws < AUDIT.wordSpacingFloorPx)) continue;
-      const first = l.querySelector('span');
+      const first = l.querySelector('span:not(.tsr-marker)');
       const limit = -AUDIT.shrinkShare * spaceAdvance(first ? canvasFont(first) : '') - AUDIT.shrinkSlackPx;
       if (ws < Math.min(AUDIT.wordSpacingFloorPx, limit)) {
         report.failures.push({ audit: 'compression', pid: para.dataset.pid, ws });

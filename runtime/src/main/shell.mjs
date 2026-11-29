@@ -58,9 +58,17 @@ const LAYOUT_CSS = `
 /* no 'paint' containment: list markers render in the gutter (right:100%),
    outside the line box — paint containment would clip them */
 .tsr-doc { font-family: var(--tsr-font-body); }
-.tsr-marker { position: absolute; right: 100%; padding-right: 0.55em;
-              user-select: none; -webkit-user-select: none; }
-.tsr-marker.tsr-code { padding-top: 0.15em; }
+/* zero-width in-flow baseline anchor hanging in the left gutter: aligns the
+   marker's real alphabetic baseline to the line's (CJK, tall inline math,
+   code rows) while negative block margins keep its contribution to the line
+   box height at zero so smaller runs (e.g. inline code) never shift */
+.tsr-line > .tsr-marker { position: relative; right: calc(0.55em + var(--tsr-mgap, 0px));
+                          display: inline-flex; justify-content: flex-end; width: 0;
+                          overflow: visible; vertical-align: baseline; margin-block: -2em;
+                          word-spacing: normal; user-select: none; -webkit-user-select: none; }
+.tsr-line > .tsr-marker:dir(rtl) { position: absolute; right: 100%; display: inline; width: auto;
+                                   margin-block: 0; padding-right: 0.55em;
+                                   margin-right: var(--tsr-mgap, 0px); }
 .tsr-doc [data-syn="cont"] { user-select: none; -webkit-user-select: none; }
 .tsr-rule { position: absolute; height: 0; border-top: 1px solid currentColor; opacity: 0.35; }
 /* (plan P3-14) a framed block's border and background, under its lines */

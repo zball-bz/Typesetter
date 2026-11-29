@@ -318,7 +318,7 @@ static void writeNode(std::string& out, const DLBlock& blk, const DLNode& n, Su 
     } else {
       runCss(t, mst, basePx, strs);
     }
-    if (gapPx > 0) t.px("margin-right", gapPx);
+    if (gapPx > 0) t.px("--tsr-mgap", gapPx);
     t.open();
     escapeHtml(out, strs.get(mRef));
     out += "</span>";

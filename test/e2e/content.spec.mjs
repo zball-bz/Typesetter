@@ -176,3 +176,86 @@ test('content: dir attributes, list + numbered wrapping code, emoji clusters, an
   expect(info.hasLineNo1).toBe(true);
   expect(info.hasEmoji).toBe(true);
 });
+
+test('content: list and code markers align with line alphabetic baseline across CJK, tall inline math, inline code, and numbered code rows', async ({ page }) => {
+  await openHarness(page);
+  const src = [
+    '1. 连续傅里叶变换与离散采样在任意精度乘法中的核心联系。',
+    '2. 把大数切成 $M = frac(N, K)$ 块并在 $sum_(i=0)^(N-1) a_i omega_N^(i k)$ 上做 $x^(N/2)$ 变换。',
+    '',
+    '- 复数域与有限域上的数论变换对比。',
+    '- 若 $i + j = k$ 则取 $ceil(frac(i q, N))$ 防止溢出。',
+    '- `onlyInlineCodeOnFirstLine`',
+    '- ```js(lineNo: 1)',
+    '  const a = 1;',
+    '  const b = 2;',
+    '  ```',
+  ].join('\n');
+
+  const r = await page.evaluate(async (s) => await window.__tsr.typeset(s, { widthPx: 420 }), src);
+  expect(r.diags).toBe('');
+  const report = await page.evaluate(() => window.__tsr.audit());
+  expect(report.failures).toEqual([]);
+
+  const metrics = await page.evaluate(() => {
+    const out = document.getElementById('out');
+    const ctx = document.createElement('canvas').getContext('2d');
+    const fontOf = (el) => {
+      const cs = getComputedStyle(el);
+      return `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    };
+    const results = [];
+    for (const line of out.querySelectorAll('.tsr-line')) {
+      const markers = [...line.querySelectorAll(':scope > .tsr-marker')];
+      if (!markers.length) continue;
+      // Measure real browser alphabetic baseline of the line
+      const probe = document.createElement('span');
+      probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+      line.appendChild(probe);
+      const lineBaseY = probe.getBoundingClientRect().bottom;
+      probe.remove();
+
+      const firstContent = [...line.children].find((e) => !e.classList.contains('tsr-marker') && e.dataset.syn !== 'anchor');
+      const contentLeft = firstContent ? firstContent.getBoundingClientRect().left : line.getBoundingClientRect().left;
+
+      const lineMarkers = markers.map((m) => {
+        const range = document.createRange();
+        range.selectNodeContents(m);
+        const rr = range.getBoundingClientRect();
+        const box = m.getBoundingClientRect();
+        ctx.font = fontOf(m);
+        const tm = ctx.measureText('1.');
+        const asc = tm.fontBoundingBoxAscent;
+        const desc = tm.fontBoundingBoxDescent;
+        const cs = getComputedStyle(m);
+        const lh = parseFloat(cs.lineHeight);
+        const halfLead = Number.isFinite(lh) ? (lh - (asc + desc)) / 2 : 0;
+        const markerBaseY = box.top + halfLead + asc;
+        return {
+          text: m.textContent.trim(),
+          deltaBasePx: Math.round((markerBaseY - lineBaseY) * 100) / 100,
+          rangeRight: Math.round(rr.right * 100) / 100,
+          rangeLeft: Math.round(rr.left * 100) / 100,
+          contentLeft: Math.round(contentLeft * 100) / 100,
+          boxHeight: Math.round(box.height * 100) / 100,
+        };
+      });
+      results.push({ lineText: (line.textContent || '').slice(0, 32), markers: lineMarkers });
+    }
+    return results;
+  });
+
+  // Expect 7 lines with markers: 2 ordered, 3 unordered text/code, 2 numbered code rows (row 1 has both '1' and '•')
+  expect(metrics.length).toBeGreaterThanOrEqual(7);
+  for (const row of metrics) {
+    for (const m of row.markers) {
+      expect(Math.abs(m.deltaBasePx), `${row.lineText} [${m.text}] delta=${m.deltaBasePx}`).toBeLessThanOrEqual(1.0);
+      expect(m.rangeRight, `${row.lineText} [${m.text}] overlaps content`).toBeLessThan(m.contentLeft - 1);
+      expect(m.boxHeight, `${row.lineText} [${m.text}] natural box height`).toBeGreaterThan(8);
+    }
+    // When a code row carries both line number ('1') and list bullet ('•'), bullet sits strictly left of line number
+    if (row.markers.length === 2) {
+      expect(row.markers[1].rangeRight).toBeLessThan(row.markers[0].rangeLeft - 1);
+    }
+  }
+});
